@@ -19,8 +19,9 @@ const FIRST_TURN_BUILD_HELPER_SHOW_DELAY_MS = 500;
 const FIRST_TURN_BUILD_HELPER_FADE_MS = 150;
 const VIEWPORT_INSET = 12;
 
-function DesktopDiceHelper({ slot }: {
+function DesktopDiceHelper({ slot, side }: {
   slot: LeftRailViewModel['diceManipulationSlots']['left'][number];
+  side: 'left' | 'right';
 }) {
   const definition = slot.sourceShipDefId === 'CUB'
     ? null
@@ -55,12 +56,16 @@ function DesktopDiceHelper({ slot }: {
   };
 
   if (isChronoswarm) {
+    const mirrorColumns = side === 'left' && values.length > 1;
+    const shipColumn = mirrorColumns ? 'col-start-2' : 'col-start-1';
+    const extraDiceColumn = mirrorColumns ? 'col-start-1' : 'col-start-2';
+
     return (
       <div className="grid grid-cols-[repeat(2,var(--ss-helper-die-size))] grid-rows-[repeat(2,var(--ss-helper-die-size))] gap-[4px] place-items-center">
-        <div className="col-start-1 row-start-1">{renderDie(0)}</div>
-        <div className="col-start-2 row-start-1">{renderDie(1)}</div>
-        <div className="col-start-1 row-start-2">{sourceGraphic}</div>
-        <div className="col-start-2 row-start-2">{renderDie(2)}</div>
+        <div className={`${shipColumn} row-start-1`}>{renderDie(0)}</div>
+        <div className={`${extraDiceColumn} row-start-1`}>{renderDie(1)}</div>
+        <div className={`${shipColumn} row-start-2`}>{sourceGraphic}</div>
+        <div className={`${extraDiceColumn} row-start-2`}>{renderDie(2)}</div>
       </div>
     );
   }
@@ -214,14 +219,14 @@ export function DesktopDicePresentation({
         <div className="pointer-events-none absolute right-[calc(100%+var(--ss-dice-helper-gap))] top-1/2 w-max -translate-y-1/2">
           <div className="flex flex-nowrap items-center gap-[var(--ss-dice-helper-gap)]">
             {diceManipulationSlots.left.map((slot) => (
-              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} />
+              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="left" />
             ))}
           </div>
         </div>
         <div className="pointer-events-none absolute left-[calc(100%+var(--ss-dice-helper-gap))] top-1/2 w-max -translate-y-1/2">
           <div className="flex flex-nowrap items-center gap-[var(--ss-dice-helper-gap)]">
             {diceManipulationSlots.right.map((slot) => (
-              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} />
+              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="right" />
             ))}
           </div>
         </div>
