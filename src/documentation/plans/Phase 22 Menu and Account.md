@@ -1719,3 +1719,11 @@ Cross-device updates appear at the specified synchronization triggers; concurren
 - **Validation:** `npm run typecheck` PASS; `npm run test:client` PASS (**80 files passed / 1 skipped; 1,612 tests passed / 7 skipped**, unchanged); `npm run lint` PASS (**0 errors / 28 existing warnings**, none added); `npm run build` PASS (existing sessionManager import and chunk-size warnings); `git diff --check` PASS.
 - **Supplemental checks:** existing client lint rules applied to ClaimNamePanel in memory, without config changes: **0 errors / 0 warnings**, unchanged from HEAD. All requested pill utilities are present in generated CSS. Only the two allowed files changed; this plan retains CRLF line endings.
 - **Browser: Not run — browser/Vite testing handled by user.** No commit.
+
+### 22B.6 — Entry password hint — 2 December 2026
+
+- **Pass / layer:** Small Client/UI Pass, display only. Guest play, account behavior, server authority and existing error placement are unchanged.
+- **Changed files:** `src/components/panels/AlphaEntryPanel.tsx`; this main plan’s §15 record only.
+- **Presentation / accessibility:** claimed-name Entry now shows "10+ characters. No other requirements." and "Password resets are via Discord." on two lines directly after the password field, before Turnstile/PLAY. The hint uses the existing helper typography, inherited white and form spacing; Discord uses the existing URL and safe new-tab attributes. PasswordInput references the hint through aria-describedby; the hint remains visible during errors.
+- **Validation:** `npm run typecheck` PASS; `npm run test:client` PASS (**80 files passed / 1 skipped; 1,612 tests passed / 7 skipped**, unchanged); `npm run lint` PASS (**0 errors / 28 existing warnings**, none added); `npm run build` PASS (existing sessionManager import and chunk-size warnings); `git diff --check` PASS. Supplemental panel lint with existing client rules applied in memory: **0 errors / 0 warnings**, unchanged from HEAD.
+- **Browser: Not run — browser/Vite testing handled by user.** No tests added. No commit.

@@ -190,7 +190,11 @@ export function AlphaEntryPanel({ actions, notice, initialCaptchaRequired = fals
             </div>
             {state.mode === 'claimed' && <PasswordInput inputRef={passwordRef} id={`${id}-password`} name="password"
               value={password} onChange={setPassword} placeholder="Password" align="center" autoComplete="current-password"
-              disabled={submitting || retrying} />}
+              disabled={submitting || retrying} aria-describedby={`${id}-password-hint`} />}
+            {state.mode === 'claimed' && <p id={`${id}-password-hint`} className="text-center font-normal text-[12px] leading-[16px] sm:text-[16px] sm:leading-[22px]">
+              10+ characters. No other requirements.<br />
+              Password resets are via <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="underline">Discord</a>.
+            </p>}
             {state.mode === 'claimed' && captchaRequired && <TurnstileWidget ref={widgetRef} action="sign-in"
               onTokenChange={setToken} onUnavailable={() => setError({ code: 'CAPTCHA_UNAVAILABLE' })} />}
             <PrimaryButton disabled={!enabled} loading={submitting} loadingLabel="ENTERING VOID..." className="w-full">{primaryButtonLabel}</PrimaryButton>
