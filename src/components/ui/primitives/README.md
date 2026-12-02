@@ -124,7 +124,7 @@ Blue:           #2555FF
 - Labels use 20px mobile / 24px desktop; messages use 14px mobile / 16px desktop with 22px desktop line-height. Label/control/message gaps are 12px mobile and 20px desktop. The parent supplies spacing between fields.
 
 ```tsx
-<FormField htmlFor="claim-password" messageId="claim-password-message" label="Set password" hint="10+ characters. No other requirements." error={passwordError}>
+<FormField htmlFor="claim-password" messageId="claim-password-message" label="Set password" hint="10+ characters, case sensitive." error={passwordError}>
   <PasswordInput id="claim-password" name="password" value={password} onChange={setPassword} autoComplete="new-password" aria-describedby="claim-password-message" error={Boolean(passwordError)} />
 </FormField>
 ```

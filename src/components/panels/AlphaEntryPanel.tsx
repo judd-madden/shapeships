@@ -192,7 +192,7 @@ export function AlphaEntryPanel({ actions, notice, initialCaptchaRequired = fals
               value={password} onChange={setPassword} placeholder="Password" align="center" autoComplete="current-password"
               disabled={submitting || retrying} aria-describedby={`${id}-password-hint`} />}
             {state.mode === 'claimed' && <p id={`${id}-password-hint`} className="text-center font-normal text-[12px] leading-[16px] sm:text-[16px] sm:leading-[22px]">
-              10+ characters. No other requirements.<br />
+              10+ characters, case sensitive.<br />
               Password resets are via <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="underline">Discord</a>.
             </p>}
             {state.mode === 'claimed' && captchaRequired && <TurnstileWidget ref={widgetRef} action="sign-in"
