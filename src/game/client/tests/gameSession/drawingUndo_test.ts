@@ -6,9 +6,11 @@ import {
   canUndoDrawingActions,
   createEmptyDrawingDraft,
   getDrawingUndoReset,
+  isDrawingSubmitInFlight,
   updateDrawingSubmissionMirror,
   type DrawingDraftReset,
   type DrawingSubmissionKind,
+  type DrawingSubmitInFlightInput,
   type DrawingUndoAvailabilityInput,
 } from '../../gameSession/drawingUndo';
 import { getCanonicalDraftFingerprint } from '../../gameSession/currentTurnPreview';
@@ -37,6 +39,74 @@ function availability(overrides: Partial<DrawingUndoAvailabilityInput> = {}): Dr
     ...overrides,
   };
 }
+
+function submitInFlight(overrides: Partial<DrawingSubmitInFlightInput> = {}): DrawingSubmitInFlightInput {
+  return {
+    ...availability(),
+    buildSubmittedForTurn: false,
+    ...overrides,
+  };
+}
+
+Deno.test('Drawing submit is not in flight while idle and not sending', () => {
+  expect(isDrawingSubmitInFlight(submitInFlight())).toBe(false);
+});
+
+Deno.test('Drawing submit is in flight while READY is sending', () => {
+  expect(isDrawingSubmitInFlight(submitInFlight({ readySendingNow: true }))).toBe(true);
+});
+
+for (const buildSubmissionKind of ['submission_pending', 'uncertain', 'accepted', 'accepted_stored'] as const) {
+  Deno.test('Drawing submit is in flight with submission ' + buildSubmissionKind, () => {
+    expect(isDrawingSubmitInFlight(submitInFlight({ buildSubmissionKind }))).toBe(true);
+  });
+}
+
+Deno.test('Drawing submit stays in flight with an idle runtime and the local submitted lock', () => {
+  expect(isDrawingSubmitInFlight(submitInFlight({ buildSubmittedForTurn: true }))).toBe(true);
+});
+
+for (const drawingStageKind of ['submitted', 'prelude', 'blocked', 'passive'] as const) {
+  Deno.test('Drawing submit is not in flight at stage ' + drawingStageKind, () => {
+    for (const signal of [
+      { readySendingNow: true },
+      { buildSubmissionKind: 'uncertain' as const },
+      { buildSubmittedForTurn: true },
+    ]) {
+      expect(isDrawingSubmitInFlight(submitInFlight({ drawingStageKind, ...signal }))).toBe(false);
+    }
+  });
+}
+
+const excludedSubmitCases: Array<[string, Partial<DrawingSubmitInFlightInput>]> = [
+  ['other phases', { phaseKey: 'battle.reveal' }],
+  ['spectators', { isParticipantPlayer: false }],
+  ['finished games', { isFinished: true }],
+];
+for (const [name, overrides] of excludedSubmitCases) {
+  Deno.test('Drawing submit is not in flight for ' + name, () => {
+    for (const signal of [
+      { readySendingNow: true },
+      { buildSubmissionKind: 'submission_pending' as const },
+      { buildSubmittedForTurn: true },
+    ]) {
+      expect(isDrawingSubmitInFlight(submitInFlight({ ...overrides, ...signal }))).toBe(false);
+    }
+  });
+}
+
+Deno.test('Drawing submit is no longer in flight after rejection', () => {
+  const input = submitInFlight({
+    readySendingNow: true,
+    buildSubmissionKind: 'submission_pending',
+    buildSubmittedForTurn: true,
+  });
+  expect(isDrawingSubmitInFlight(input)).toBe(true);
+  input.readySendingNow = false;
+  input.buildSubmissionKind = 'idle';
+  input.buildSubmittedForTurn = false;
+  expect(isDrawingSubmitInFlight(input)).toBe(false);
+});
 
 for (const drawingStageKind of ['prelude', 'normal', 'submitted', 'blocked', 'passive'] as const) {
   Deno.test(`Drawing Undo availability at stage ${drawingStageKind}`, () => {

@@ -860,6 +860,7 @@ export interface BottomActionRailViewModel {
   
   // Ready controls
   canUndoActions: boolean;
+  drawingSubmitInFlight: boolean;
   /** If false, BottomActionRail must not render the Ready button at all (game finished). */
   readyButtonVisible: boolean;
   readyButtonLabel: string; // e.g., "READY", "WAITING", "GAME OVER"

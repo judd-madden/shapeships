@@ -247,6 +247,7 @@ export function mapGameSessionVm(args: {
   // Ready UX state (SENDING/WAITING labels)
   readyUx: ReadyUxState;
   canUndoActions?: boolean;
+  drawingSubmitInFlight?: boolean;
   
   // Server availableActions for charge panels
   availableActions: any[] | null;
@@ -369,6 +370,7 @@ export function mapGameSessionVm(args: {
     resultReason,
     readyUx,
     canUndoActions = false,
+    drawingSubmitInFlight = false,
     availableActions,
     selectedChoiceIdBySourceInstanceId,
     allocatedDestroyTargetIdsBySourceInstanceId,
@@ -1552,6 +1554,7 @@ export function mapGameSessionVm(args: {
       mobileSubphaseTitleExtra,
       subphaseSubheading,
       canUndoActions,
+      drawingSubmitInFlight,
       readyButtonVisible: !isFinished && !isSpectator,
       readyButtonLabel,
       readyButtonNote,

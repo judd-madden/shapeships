@@ -218,6 +218,7 @@ import {
   captureDrawingUndoFleetSnapshot,
   getDrawingUndoReset,
   hasDrawingDraftChanges,
+  isDrawingSubmitInFlight,
   retainDrawingUndoFleetSnapshot,
   updateDrawingSubmissionMirror,
   type DrawingUndoAvailabilityInput,
@@ -6906,6 +6907,10 @@ useEffect(() => {
     draftCounts: activeBuildPreviewCounts,
     evolverChoicesByRowId,
   };
+  const drawingSubmitInFlight = isDrawingSubmitInFlight({
+    ...drawingUndoAvailability,
+    buildSubmittedForTurn: buildSubmittedByTurn[turnNumber] === true,
+  });
   const drawingUndoClickContextRef = useRef<{
     availability: DrawingUndoAvailabilityInput;
     identityKey: string;
@@ -7039,6 +7044,7 @@ useEffect(() => {
     // Ready UX state (SENDING/WAITING labels)
     readyUx: readyUxForCurrentPhase,
     canUndoActions: canUndoDrawingActions(drawingUndoAvailability),
+    drawingSubmitInFlight,
 
     // Server availableActions for charge panels
     availableActions: Array.isArray(availableActions) ? availableActions : null,
@@ -8820,6 +8826,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
         mobileSubphaseTitleExtra: null,
         subphaseSubheading: '',
         canUndoActions: false,
+        drawingSubmitInFlight: false,
         readyButtonVisible: true,
         readyButtonLabel: 'READY',
         readyButtonNote: null,

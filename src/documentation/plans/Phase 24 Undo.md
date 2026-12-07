@@ -117,6 +117,7 @@ The control is the word **Undo**, underlined, in exactly the font the phase subh
 **Mobile (≤767, `MobileBottomPhase.tsx`; 24.2; owner refinement 7 Dec).** Undo **replaces the subheading** in its own spot while it's available, so the row only ever shows one or the other. The title and subheading layout is unchanged, and nothing sits over the board.
 
 - When `canUndoActions` is true, the right-hand column shows the Undo button instead of the subheading paragraph: the subheading's font and line height (12px regular white, leading 20px), right-aligned, underlined and never truncated (`shrink-0 whitespace-nowrap`). Otherwise the subheading renders exactly as before.
+- **24.2 R3:** after READY is clicked, the mobile right-hand slot is blank while normal Drawing is sending, uncertain or locally submitted, including accepted-but-not-yet-authoritative state. An aria-hidden paragraph with the original subheading classes and one non-breaking space preserves the measured line box, title and READY positions at 360 and 412. On rejection, Undo returns for a changed draft or the original text for an empty draft; clicking Undo before READY restores the original text. The submitted stage keeps "Opponent drawing..." and desktop is unchanged.
 - Undo sits in normal flow on the row's shared baseline: no absolute positioning, no extra height and no change to READY or the board. (Superseded: the 24.2 plan's Undo-above-the-subheading placement and its Q2 spacing.)
 
 **Both layouts:**
@@ -336,3 +337,12 @@ At 768 / 900 / 1023, the expected ordinary one-line, no-spectator height is appr
 - Applied all eight requested roadmap edits above the records. Both existing implementation records are retained byte-for-byte before this appended note; shared tooltip logic, callback wiring and pure tests are unchanged. Guest behavior continues through the existing VM/actions.
 - Validation rerun: typecheck passed; client tests 1,658 passed / 7 skipped (83 passed / 1 skipped files); lint 0 errors / 28 existing warnings; build passed with existing warnings; `git diff --check` passed. LF endings preserved. No commit or ZIP created.
 - Browser/Vite: Not run — browser/Vite testing handled by user. Owner checks remain for mobile baseline/no shift and the desktop lower hit area at 768 / 900 / 1023.
+
+### 24.2 R3 — 7 December 2026
+
+- Files: `src/game/client/gameSession/drawingUndo.ts`, `src/game/client/tests/gameSession/drawingUndo_test.ts`, `src/game/client/useGameSession.ts`, `src/game/client/gameSession/mapVm.ts`, `src/game/client/gameSession/types.ts`, `src/game/display/mobile/MobileBottomPhase.tsx` and this document.
+- Behaviour: the pure `isDrawingSubmitInFlight` helper projects sending, non-idle submission runtime and the current turn local submitted lock through the VM. Mobile keeps Undo first, then shows a single aria-hidden non-breaking space in the original subheading paragraph while submission is in flight. Rejection restores the existing Undo/subheading choice; authoritative submitted Drawing restores "Opponent drawing...".
+- Client/UI presentation only. No deviations; desktop rail, phase-label text, READY labels, Undo availability, P6 guards and server are unchanged. Existing line endings are preserved, including mixed endings. No commit created.
+- Tests: 15 new pure cases cover idle, SENDING, each non-idle submission kind, the local lock, submitted/prelude/blocked/passive stages, other phases, spectators, finished games and rejection.
+- Validation: `npm run typecheck` passed; `npm run test:client` passed with 1,673 passed / 7 skipped (83 passed / 1 skipped files); `npm run lint` passed with 0 errors / 28 existing warnings; `npm run build` passed with the existing mixed static/dynamic import and large-chunk warnings; `git diff --check` passed.
+- Browser/Vite: Not run — browser/Vite testing handled by user. Visual verification at 360 and 412 remains with the user.

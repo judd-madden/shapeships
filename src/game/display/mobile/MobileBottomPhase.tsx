@@ -40,6 +40,11 @@ export function MobileBottomPhase({ vm, mainPhaseControl, onUndoActions }: Mobil
               </button>
             )}
           />
+        ) : vm.drawingSubmitInFlight ? (
+          <p
+            className="min-w-0 truncate whitespace-nowrap text-right text-[12px] font-normal leading-5"
+            aria-hidden="true"
+          >{'\u00a0'}</p>
         ) : (
           <p className="min-w-0 truncate whitespace-nowrap text-right text-[12px] font-normal leading-5">
             <AnimatedEllipsisText text={vm.subphaseSubheading} />

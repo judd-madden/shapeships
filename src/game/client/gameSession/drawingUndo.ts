@@ -51,6 +51,26 @@ export interface DrawingUndoAvailabilityInput {
   evolverChoicesByRowId: Readonly<Record<string, EvolverChoiceId>>;
 }
 
+export interface DrawingSubmitInFlightInput {
+  isParticipantPlayer: boolean;
+  isFinished: boolean;
+  phaseKey: string;
+  drawingStageKind: DrawingStage['kind'];
+  readySendingNow: boolean;
+  buildSubmissionKind: DrawingSubmissionKind;
+  buildSubmittedForTurn: boolean;
+}
+
+export function isDrawingSubmitInFlight(input: DrawingSubmitInFlightInput): boolean {
+  return input.isParticipantPlayer &&
+    !input.isFinished &&
+    input.phaseKey === 'build.drawing' &&
+    input.drawingStageKind === 'normal' &&
+    (input.readySendingNow ||
+      input.buildSubmissionKind !== 'idle' ||
+      input.buildSubmittedForTurn);
+}
+
 export function canUndoDrawingActions(input: DrawingUndoAvailabilityInput): boolean {
   return input.isParticipantPlayer &&
     !input.isFinished &&
