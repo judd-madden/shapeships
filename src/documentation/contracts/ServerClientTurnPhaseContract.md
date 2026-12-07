@@ -51,6 +51,7 @@ Client/runtime code may:
 - gate UI using authoritative server state
 - provide previews and diagnostics
 - submit intents based on current authoritative state
+- discard its own uncommitted Drawing draft (Undo); this sends nothing and is not an intent
 
 Client/runtime code must not:
 - invent phase advancement

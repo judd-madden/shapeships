@@ -246,6 +246,7 @@ export function mapGameSessionVm(args: {
   
   // Ready UX state (SENDING/WAITING labels)
   readyUx: ReadyUxState;
+  canUndoActions?: boolean;
   
   // Server availableActions for charge panels
   availableActions: any[] | null;
@@ -367,6 +368,7 @@ export function mapGameSessionVm(args: {
     winnerPlayerId,
     resultReason,
     readyUx,
+    canUndoActions = false,
     availableActions,
     selectedChoiceIdBySourceInstanceId,
     allocatedDestroyTargetIdsBySourceInstanceId,
@@ -1549,7 +1551,7 @@ export function mapGameSessionVm(args: {
       subphaseTitleSuffix,
       mobileSubphaseTitleExtra,
       subphaseSubheading,
-      canUndoActions: false,
+      canUndoActions,
       readyButtonVisible: !isFinished && !isSpectator,
       readyButtonLabel,
       readyButtonNote,

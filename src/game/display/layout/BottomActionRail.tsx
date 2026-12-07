@@ -39,7 +39,15 @@ export function BottomActionRail({ vm, actions, mainPhaseControl }: BottomAction
           <p
             className="font-normal relative shrink-0 text-[16px] w-full min-[768px]:max-[1599px]:text-[13px]"
           >
-            <AnimatedEllipsisText text={vm.subphaseSubheading} />
+            <AnimatedEllipsisText text={vm.subphaseSubheading} />{vm.canUndoActions && (
+              <button
+                type="button"
+                className="ml-[16px] inline-block shrink-0 whitespace-nowrap cursor-pointer font-normal leading-[normal] text-[16px] text-white underline decoration-solid [text-underline-position:from-font] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-[768px]:max-[1599px]:text-[13px]"
+                onClick={actions.onUndoActions}
+              >
+                Undo
+              </button>
+            )}
           </p>
         </div>
       </div>
@@ -49,17 +57,7 @@ export function BottomActionRail({ vm, actions, mainPhaseControl }: BottomAction
         className="content-stretch flex gap-[20px] items-center justify-center pb-0 pt-[16px] px-0 relative shrink-0 min-[768px]:max-[1599px]:gap-[12px]"
         data-name="Ready Wrapper"
       >
-        {vm.canUndoActions && (
-          <p
-            className="[text-underline-position:from-font] decoration-solid font-normal leading-[normal] relative shrink-0 text-[16px] text-right text-white underline w-[130px] cursor-pointer min-[768px]:max-[1599px]:w-[80px]"
-            onClick={actions.onUndoActions}
-          >
-            Undo Actions
-          </p>
-        )}
-        {!vm.canUndoActions && (
-          <div className="w-[130px] min-[768px]:max-[1599px]:w-[40px]" />
-        )}
+        <div className="w-[130px] min-[768px]:max-[1599px]:w-[40px]" />
         {isGameOver ? (
           <p className="flex h-[50px] w-[300px] shrink-0 items-center justify-center font-black leading-[normal] text-[36px] text-white min-[768px]:max-[1599px]:text-[30px]">
             {vm.subphaseTitle}

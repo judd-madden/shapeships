@@ -213,6 +213,17 @@ import {
 import { useBuildPreviewResetEffect } from './gameSession/clienteffects/usePhaseAutomationEffects';
 import { useFleetOrder } from './gameSession/clienteffects/useFleetOrder';
 import {
+  canEditDrawingDraftNow,
+  canUndoDrawingActions,
+  captureDrawingUndoFleetSnapshot,
+  getDrawingUndoReset,
+  hasDrawingDraftChanges,
+  retainDrawingUndoFleetSnapshot,
+  updateDrawingSubmissionMirror,
+  type DrawingUndoAvailabilityInput,
+  type DrawingUndoFleetSnapshot,
+} from './gameSession/drawingUndo';
+import {
   useFleetAnimTokens,
   type AnimTokenMap,
   type ResolvedFleetActivationEvent,
@@ -1285,6 +1296,8 @@ export function useGameSession(
   const prevFrigateDemandCountRef = useRef(0);
   const prevQuantumMysticDemandCountRef = useRef(0);
   const prevEvolverRowIdsRef = useRef<Set<string>>(new Set());
+  const [drawingUndoSequence, setDrawingUndoSequence] = useState(0);
+  const lastSeenDrawingUndoSequenceRef = useRef(0);
   const finishedRedirectHandledGameIdRef = useRef<string | null>(null);
   const lastSpeciesSelectionEntryKeyRef = useRef<string | null>(null);
   const deferredHandoffAutoOpenEntryKeyRef = useRef<string | null>(null);
@@ -1305,6 +1318,7 @@ export function useGameSession(
   const prevOpponentRenderedFleetRef = useRef<BoardFleetSummary[]>([]);
   const prevShouldShowPreviewRef = useRef(false);
   const lastCommittedPreviewRenderedMyFleetRef = useRef<BoardFleetSummary[]>([]);
+  const drawingUndoFleetSnapshotRef = useRef<DrawingUndoFleetSnapshot | null>(null);
   
   const getLastAcceptedFullFingerprint = useCallback(
     (): AcceptedFullStateFingerprint | null => lastAcceptedFullFingerprintRef.current,
@@ -1360,8 +1374,12 @@ export function useGameSession(
   // Build submitted tracking: maps turnNumber → submitted flag
   // Used to gate ship clicks after submission
   const [buildSubmittedByTurn, setBuildSubmittedByTurn] = useState<Record<number, boolean>>({});
-  const [buildSubmissionRuntime, setBuildSubmissionRuntime] =
+  const [buildSubmissionRuntime, setBuildSubmissionRuntimeState] =
     useState<BuildSubmissionRuntime>({ kind: 'idle' });
+  const buildSubmissionRuntimeRef = useRef<BuildSubmissionRuntime>({ kind: 'idle' });
+  const setBuildSubmissionRuntime = useCallback((next: React.SetStateAction<BuildSubmissionRuntime>) => {
+    setBuildSubmissionRuntimeState(updateDrawingSubmissionMirror(buildSubmissionRuntimeRef, next));
+  }, []);
 
   useEffect(() => {
     setBuildSubmittedByTurn({});
@@ -2344,6 +2362,12 @@ export function useGameSession(
   const committedDrawingProjectionKey = [
     effectiveGameId ?? 'nogame',
     meReadyKey ?? me?.id ?? 'unresolved',
+    turnNumber,
+  ].join('::');
+  // Presentation identity deliberately excludes the transient Drawing stage.
+  const drawingUndoSnapshotKey = [
+    effectiveGameId ?? 'nogame',
+    isViewerPlayer ? meReadyKey ?? me?.id ?? 'unresolved' : 'non_participant',
     turnNumber,
   ].join('::');
   const carrierPreludeActionValidation =
@@ -4630,7 +4654,7 @@ useEffect(() => {
   const myFleetRenderKeys = myFleetWithPreview.map((summary) => summary.renderKey);
   const opponentFleetRenderKeys = opponentFleetRendered.map((summary) => summary.renderKey);
 
-  const { myFleetRenderOrder, opponentFleetRenderOrder } = useFleetOrder({
+  const { myFleetRenderOrder, opponentFleetRenderOrder, restoreMyFleetRenderOrder } = useFleetOrder({
     myFleetRenderKeys,
     opponentFleetRenderKeys,
   });
@@ -4642,12 +4666,35 @@ useEffect(() => {
     );
     prevMyRenderedFleetRef.current = orderedMyRenderedFleet;
 
+    const readyAccepted = hasAuthoritativeDrawingCommitment ||
+      ((buildSubmissionRuntime.kind === 'accepted' || buildSubmissionRuntime.kind === 'accepted_stored') &&
+        buildSubmissionRuntime.turnNumber === turnNumber);
+    let undoSnapshot = retainDrawingUndoFleetSnapshot(
+      drawingUndoFleetSnapshotRef.current,
+      drawingUndoSnapshotKey,
+      readyAccepted,
+    );
+    if (
+      !readyAccepted && isViewerPlayer && phaseKey === 'build.drawing' &&
+      drawingStage.kind === 'normal' && !undoSnapshot?.frozen &&
+      !hasDrawingDraftChanges(activeBuildPreviewCounts, evolverChoicesByRowId)
+    ) {
+      undoSnapshot = captureDrawingUndoFleetSnapshot(
+        drawingUndoSnapshotKey, orderedMyRenderedFleet, myFleetRenderOrder,
+      );
+    }
+    drawingUndoFleetSnapshotRef.current = undoSnapshot;
+
     if (shouldShowPreview) {
       lastCommittedPreviewRenderedMyFleetRef.current = orderedMyRenderedFleet;
     }
 
     prevShouldShowPreviewRef.current = shouldShowPreview;
-  }, [myFleetWithPreview, myFleetRenderOrder, shouldShowPreview]);
+  }, [
+    myFleetWithPreview, myFleetRenderOrder, shouldShowPreview, drawingUndoSnapshotKey,
+    hasAuthoritativeDrawingCommitment, buildSubmissionRuntime, turnNumber,
+    isViewerPlayer, phaseKey, drawingStage.kind, activeBuildPreviewCounts, evolverChoicesByRowId,
+  ]);
 
   useLayoutEffect(() => {
     prevOpponentRenderedFleetRef.current = orderFleetSummariesByRenderKey(
@@ -6517,9 +6564,11 @@ useEffect(() => {
     const previousQuantumMysticDemandCount = prevQuantumMysticDemandCountRef.current;
     const previousEvolverRowIds = prevEvolverRowIdsRef.current;
 
+    const isDrawingUndoReset = lastSeenDrawingUndoSequenceRef.current !== drawingUndoSequence;
+    lastSeenDrawingUndoSequenceRef.current = drawingUndoSequence;
     let nextRouteRequest: BuildDrawingRouteRequest = null;
 
-    if (isBuildDrawing) {
+    if (isBuildDrawing && !isDrawingUndoReset) {
       if (!wasBuildDrawing && hasEvolverDrawingAction) {
         nextRouteRequest = 'evolver-entry';
       } else if (
@@ -6566,7 +6615,7 @@ useEffect(() => {
     prevEvolverRowIdsRef.current = isBuildDrawing
       ? new Set(evolverRowIdsSet)
       : new Set();
-  }, [evolverRowIdsKey, frigateDemandCount, hasEvolverDrawingAction, phaseInstanceKey, phaseKey, quantumMysticDemandCount]);
+  }, [evolverRowIdsKey, frigateDemandCount, hasEvolverDrawingAction, phaseInstanceKey, phaseKey, quantumMysticDemandCount, drawingUndoSequence]);
 
   useEffect(() => {
     if (phaseKey !== 'build.drawing') {
@@ -6843,6 +6892,67 @@ useEffect(() => {
       missionChallenge: normalizedMissionChallenge,
     }),
   });
+  const drawingUndoAvailability: DrawingUndoAvailabilityInput = {
+    isParticipantPlayer: isViewerPlayer,
+    isFinished,
+    phaseKey,
+    drawingStageKind: drawingStage.kind,
+    canEditCurrentDrawingBuild,
+    readySendingNow: readyUxForCurrentPhase.sendingNow,
+    buildSubmissionKind: buildSubmissionRuntime.kind,
+    normalDrawingInteractionHeld,
+    resumeSyncLocked,
+    healthResolutionPresentationActive,
+    draftCounts: activeBuildPreviewCounts,
+    evolverChoicesByRowId,
+  };
+  const drawingUndoClickContextRef = useRef<{
+    availability: DrawingUndoAvailabilityInput;
+    identityKey: string;
+    gameId: string | null;
+    participantId: string | null;
+    turnNumber: number;
+    phaseInstanceKey: string;
+    selfCataloguePanelId: ActionPanelId;
+    renderOrder: string[];
+  } | null>(null);
+  useLayoutEffect(() => {
+    drawingUndoClickContextRef.current = {
+      availability: drawingUndoAvailability,
+      identityKey: drawingUndoSnapshotKey,
+      gameId: effectiveGameId,
+      participantId: meReadyKey ?? me?.id ?? null,
+      turnNumber,
+      phaseInstanceKey,
+      selfCataloguePanelId,
+      renderOrder: myFleetRenderOrder,
+    };
+  });
+
+  function canChangeDrawingDraftNow(): boolean {
+    return canEditDrawingDraftNow(
+      buildSubmissionRuntimeRef,
+      drawingUndoClickContextRef.current?.availability.readySendingNow ?? true,
+    );
+  }
+
+  function freezeDrawingUndoFleet(): void {
+    const context = drawingUndoClickContextRef.current;
+    if (!context) return;
+    const snapshot = retainDrawingUndoFleetSnapshot(
+      drawingUndoFleetSnapshotRef.current, context.identityKey, false,
+    );
+    if (snapshot) {
+      drawingUndoFleetSnapshotRef.current = snapshot.frozen ? snapshot : { ...snapshot, frozen: true };
+    } else if (!hasDrawingDraftChanges(
+      getActiveBuildPreviewCountsRefForTurn(context.turnNumber), evolverChoicesByRowIdRef.current,
+    )) {
+      drawingUndoFleetSnapshotRef.current = captureDrawingUndoFleetSnapshot(
+        context.identityKey, prevMyRenderedFleetRef.current, context.renderOrder, true,
+      );
+    }
+  }
+
   const vm: GameSessionViewModel = mapGameSessionVm({
     isBootstrapping,
     viewer: {
@@ -6928,6 +7038,7 @@ useEffect(() => {
     
     // Ready UX state (SENDING/WAITING labels)
     readyUx: readyUxForCurrentPhase,
+    canUndoActions: canUndoDrawingActions(drawingUndoAvailability),
 
     // Server availableActions for charge panels
     availableActions: Array.isArray(availableActions) ? availableActions : null,
@@ -7528,7 +7639,55 @@ useEffect(() => {
     },
 
     onUndoActions: () => {
-      console.log('[useGameSession] Undo actions clicked (no-op)');
+      const context = drawingUndoClickContextRef.current;
+      const latestState = rawStateRef.current;
+      if (!context || !canChangeDrawingDraftNow() ||
+        getPhaseKey(latestState) !== context.availability.phaseKey ||
+        getTurnNumber(latestState) !== context.turnNumber ||
+        (typeof latestState?.gameId === 'string' && latestState.gameId !== context.gameId) ||
+        isGameFinished(latestState) ||
+        isCommitmentCommitted(getCommitmentForPlayer(
+          latestState, `BUILD_${context.turnNumber}`, context.participantId,
+        ))) return;
+      const reset = getDrawingUndoReset({
+        ...context.availability,
+        resumeSyncLocked: resumeSyncLockedRef.current,
+        buildSubmissionKind: buildSubmissionRuntimeRef.current.kind,
+        draftCounts: getActiveBuildPreviewCountsRefForTurn(context.turnNumber),
+        evolverChoicesByRowId: evolverChoicesByRowIdRef.current,
+      });
+      if (!reset) return;
+
+      buildPreviewCountsRef.current = reset.buildPreviewCounts;
+      buildPreviewTurnNumberRef.current = reset.buildPreviewTurnNumber;
+      buildGroupOrderRef.current = reset.buildGroupOrder;
+      frigateSelectedTriggersRef.current = reset.frigateSelectedTriggers;
+      frigatePreviewTriggerByRowIdRef.current = reset.frigatePreviewTriggerByRowId;
+      quantumMysticSelectedNumbersRef.current = reset.quantumMysticSelectedNumbers;
+      quantumMysticPreviewNumberByRowIdRef.current = reset.quantumMysticPreviewNumberByRowId;
+      evolverChoicesByRowIdRef.current = reset.evolverChoicesByRowId;
+      setBuildPreviewCounts(reset.buildPreviewCounts);
+      setBuildPreviewTurnNumber(reset.buildPreviewTurnNumber);
+      setBuildGroupOrder(reset.buildGroupOrder);
+      setFrigateSelectedTriggers(reset.frigateSelectedTriggers);
+      setQuantumMysticSelectedNumbers(reset.quantumMysticSelectedNumbers);
+      setEvolverChoicesByRowId(reset.evolverChoicesByRowId);
+      setBuildDrawingFamilyByPhaseInstanceKey((previous) => {
+        const { [context.phaseInstanceKey]: _removed, ...remaining } = previous;
+        return remaining;
+      });
+      setBuildDrawingRouteRequest(null);
+      setDrawingUndoSequence((sequence) => sequence + 1);
+      setActivePanelId(context.selfCataloguePanelId);
+
+      const snapshot = retainDrawingUndoFleetSnapshot(
+        drawingUndoFleetSnapshotRef.current, context.identityKey, false,
+      );
+      if (snapshot) {
+        prevMyRenderedFleetRef.current = snapshot.renderedFleet;
+        restoreMyFleetRenderOrder(snapshot.renderOrder);
+        drawingUndoFleetSnapshotRef.current = { ...snapshot, frozen: false };
+      }
     },
     
     onOpenMenu: () => {
@@ -7786,6 +7945,7 @@ useEffect(() => {
     },
     
     onBuildShip: (shipDefId: ShipDefId) => {
+      if (!canChangeDrawingDraftNow()) return;
       // CHUNK 8: Hard stop if game finished (silent)
       if (isFinished) return;
       if (resumeSyncLocked) return;
@@ -7843,6 +8003,7 @@ useEffect(() => {
         return;
       }
 
+      freezeDrawingUndoFleet();
       // All gates passed - update preview buffer
       console.log('[useGameSession] onBuildShip:', shipDefId, 'turn:', uiTurnNumber);
 
@@ -7925,6 +8086,7 @@ useEffect(() => {
     },
     
 onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
+  if (!canChangeDrawingDraftNow()) return;
   if (!canEditCurrentDrawingBuild) return;
   if (!Number.isInteger(triggerNumber) || triggerNumber < 1 || triggerNumber > 6) {
     return;
@@ -7953,6 +8115,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
 },
 
     onSelectQuantumMysticNumber: (quantumMysticIndex: number, selectedNumber: number) => {
+      if (!canChangeDrawingDraftNow()) return;
       if (!canEditCurrentDrawingBuild) return;
       if (!Number.isInteger(selectedNumber) || selectedNumber < 1 || selectedNumber > 6) {
         return;
@@ -7987,6 +8150,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
     },
 
     onSelectEvolverChoice: (rowId: string, choiceId: EvolverChoiceId) => {
+      if (!canChangeDrawingDraftNow()) return;
       if (!canEditCurrentDrawingBuild) return;
       if (choiceId !== 'hold' && choiceId !== 'oxite' && choiceId !== 'asterite') {
         return;
@@ -7996,6 +8160,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
         return;
       }
 
+      if (choiceId !== 'hold') freezeDrawingUndoFleet();
       const previousChoicesByRowId = evolverChoicesByRowIdRef.current;
       const previousProducedShipDefId = getEvolverProducedShipDefId(
         previousChoicesByRowId[rowId],

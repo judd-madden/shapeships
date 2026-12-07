@@ -46,6 +46,7 @@ Historical phase roadmaps and planning records retained as implementation contex
 - [Phase 22 Addendum - Account Streak Design](<plans/Phase 22 Addendum - Account Streak Design.md>) - account streak design and implementation records
 - [Phase 22 Addendum - Integration Review](<plans/Phase 22 Addendum - Integration Review.md>) - account integration review and operational guidance
 - [Phase 23 Music](<plans/Phase 23 Music.md>) - background music roadmap and 23.1–23.3 implementation records
+- [Phase 24 Undo](<plans/Phase 24 Undo.md>) - Drawing Undo roadmap and implementation records
 
 Use [the current repository status](../VERSION.md) for current implementation posture, the canonical definitions and authoritative server implementation for current gameplay, and the contracts for stable architecture and ownership rules.
 

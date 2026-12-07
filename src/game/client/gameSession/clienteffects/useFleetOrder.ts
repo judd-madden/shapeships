@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
-function deriveStableRenderOrder(previousOrder: string[], currentKeys: string[]): string[] {
+export function deriveStableRenderOrder(previousOrder: string[], currentKeys: string[]): string[] {
   const currentKeySet = new Set(currentKeys);
   const retained = previousOrder.filter((renderKey) => currentKeySet.has(renderKey));
   const retainedSet = new Set(retained);
@@ -35,10 +35,14 @@ export function useFleetOrder(params: {
     opponentFleetRenderKeys
   );
 
+  const restoreMyFleetRenderOrder = useCallback((order: readonly string[]) => {
+    prevMyOrderRef.current = [...order];
+  }, []);
+
   useLayoutEffect(() => {
     prevMyOrderRef.current = myFleetRenderOrder;
     prevOpponentOrderRef.current = opponentFleetRenderOrder;
   }, [myFleetRenderOrder, opponentFleetRenderOrder]);
 
-  return { myFleetRenderOrder, opponentFleetRenderOrder };
+  return { myFleetRenderOrder, opponentFleetRenderOrder, restoreMyFleetRenderOrder };
 }

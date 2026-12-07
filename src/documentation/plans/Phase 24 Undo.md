@@ -228,3 +228,66 @@ Pure-logic tests only (no UI or layout tests):
 - **O5** Touch: tap undoes immediately with no tooltip (default). The alternative is long-press to show the tooltip without undoing.
 - **O6** Tooltip sizing: in-game label (16px, 12 × 6 padding; default) or the larger Claim Name box (20 × 16 padding).
 - **Resolved 7 Dec:** O1 copy "Undo"; O2 mobile placement (designs); O3 after READY hidden (owner leaning, designs show no disabled state; reopen if a disabled state is wanted).
+
+
+## 24.1 implementation record — 7 December 2026
+
+**Pass:** Client/UI, runtime and desktop control, with owner refinements P1–P6. This record supersedes earlier roadmap descriptions where those refinements differ.
+
+### Files and ownership
+
+- `src/game/client/useGameSession.ts`: Undo availability/reset, synchronous submission mirror, fleet snapshot/restore, sequence-based routing suppression, and sending guards on `onBuildShip`, `onSelectEvolverChoice`, `onSelectFrigateTrigger` and `onSelectQuantumMysticNumber`.
+- `src/game/client/gameSession/drawingUndo.ts` (new): deterministic draft/reset/availability helpers, submission mirror/click guard and snapshot copying/retention.
+- `src/game/client/gameSession/mapVm.ts`: optional `canUndoActions` input defaulting false. Existing VM/action types and bootstrap fallback are unchanged.
+- `src/game/client/gameSession/clienteffects/useFleetOrder.ts`: local-player order restore callback and exported existing pure order derivation.
+- `src/game/display/layout/BottomActionRail.tsx`: inline desktop Undo button and unconditional Ready spacer.
+- `src/game/client/tests/gameSession/drawingUndo_test.ts`, `drawingUndoFleetOrder_test.ts` (new): pure tests described below.
+- `src/documentation/INDEX.md`, `src/documentation/contracts/ServerClientTurnPhaseContract.md` and this document: index, client draft-discard contract and record.
+
+The runtime owns local draft mutation and presentation identity; the rail renders the VM and invokes its callback. No server, SQL, config, mobile, tooltip, intent serializer, provisional evaluator, preview scheduler, animation hook or catalogue eligibility changes.
+
+### Behaviour and refinements
+
+- Undo clears build counts, draft turn, group order, Frigate/Quantum Mystic numbers and both row maps, and Evolver choices (missing means Hold), synchronously in refs and in one React handler. It clears the current Drawing family and pending route request and lands on the player's ship catalogue.
+- Availability follows §4.2. The click rechecks committed gate context, current draft/submission refs, resume lock and latest authoritative phase/turn/game/finish/commitment. Missing fleet snapshots never block a reset; slots then use existing append order.
+- P3: an Undo state sequence is a route-detector dependency. A last-seen ref skips route generation only on the reset run while all previous-demand refs advance. A DEF-only Undo cannot swallow the next legitimate action route.
+- P4: snapshot identity is game + participant + turn. Refresh while normal Drawing is empty, freeze before its first successful build/conversion, and restore original summaries/member IDs/render keys/order. Keep snapshots through transient blocked/resume/stage changes. Discard only on identity change or READY acceptance, including recovered acceptance. Restore only the local fleet's reconciliation input/order; existing preview-to-authoritative handoff remains intact.
+- P5: all nine existing submission setter sites, including game and turn resets, use the synchronous mirror wrapper. Their values, call order and timing are unchanged. The wrapper has no additional lifecycle effects.
+- P6 / R1 fixed: all four draft-edit handlers refuse edits while the mirror is non-idle or sending is active, including same-tick READY → edit. Rejection → idle and sending clearance re-enable them. Catalogue VM eligibility and the already-snapshotted payload path are unchanged.
+- Undo itself sends no request, creates no intent/event entry, changes no readiness or clock and logs no draft. Existing requester-only preview scheduling reacts normally, with cache and stale-response fencing unchanged. Guest play gains only the Undo control.
+
+### Desktop layout reasoning (P2; browser measurement pending)
+
+Keep the full-width subheading paragraph. The button immediately follows `AnimatedEllipsisText` with no whitespace text node, `ml-[16px]`, atomic inline layout and `whitespace-nowrap`. It matches the regular white caption font/normal line-height (16px, or 13px at 768–1599), with underline and white focus-visible ring. Always keep the Ready Wrapper's 130px spacer (40px at 768–1599).
+
+For an ordinary one/two-digit “N lines available” heading without a joining suffix:
+
+| Width | Caption column after padding | Subheading with Undo | Estimated rail height |
+|---|---:|---|---:|
+| 1024 | 151px | Undo on line 2 | about 104px |
+| 1100 | 189px | Undo on line 2 | about 104px |
+| 1280 | 279px | one line | 66px |
+| 1600 | 295px | one line | 66px |
+
+At 1024/1100, the heading also wraps to two normal 30px text lines: `max(66px, heading height + 3px + caption height)`, roughly `2 × 35px + 3px + 2 × 15px`. Actual font metrics and longer/joining headings can increase the result. At 1280/1600, Ready Wrapper top padding (16px) + READY height (50px) sets 66px. P2 intentionally permits one caption line of narrow-width growth versus no Undo; READY width/padding remain fixed. These are reasoning estimates, not measurements.
+
+### Tests and validation
+
+- Pure availability/reset tests cover all stages, all submission kinds, sending, held dice, resume/health locks, finished/spectator, empty/Hold-only/Evolver-only drafts and repeat-reset refusal.
+- Mirror/guard tests retain rendered idle state while the mirror becomes pending, verify click-time refusal and functional updates, and verify rejection/idle plus sending clearance re-enables all four edit families.
+- Reset/evaluator/payload/fingerprint invariants cover existing and newly drawn DEF + FIG → FRI with numbers; LEG's four joining lines spent on FUR; ZEN's free ANT; EAR consuming baseline CAR(0) while its prelude FIG stays; EVO + XEN + an existing OXI → OXF; QUA with a number; and the twelve-line saved cap. Every dirty fixture is valid before reset.
+- Fleet tests cover complete/partial consumption, original non-seed keys and indices, copied metadata, depleted Carrier restoration, repeat cycles, identity/acceptance invalidation and later authoritative handoff.
+- `npm run typecheck`: passed (corrected a widened string literal in a new guard test, then reran successfully).
+- `npm run test:client -- --reporter=dot`: 1,649 passed + 7 skipped across 82 passed / 1 skipped test files; includes 37 new passing pure tests in the two new files.
+- `npm run lint`: passed, 0 errors / 28 existing warnings; no new warnings.
+- `npm run build`: passed; existing large-chunk warning remains. Development gallery compiled unchanged.
+- `git diff --check`: passed. The original roadmap was also verified retained byte-for-byte; new files have no trailing whitespace.
+- Browser/Vite: Not run — browser/Vite testing handled by user.
+
+### Deviations, risks and owner work
+
+- P1 source confirmed by owner as `C:\Design\Shapeships\shapeships\src\documentation\plans\Phase 24 Undo.md`, the existing repository roadmap. That complete roadmap is retained verbatim and this record appended. There is no separate source/destination version to replace or compare, so no original roadmap edits were dropped or separately merged.
+- Existing mixed line endings in `useGameSession.ts` and `mapVm.ts` are preserved; no whole-file normalization.
+- Accepted animation batching edge: manual stack-add suppression can survive a batch with no visible count increase and later match a returned-stack increase. Recorded only; `useFleetAnimTokens` is unchanged.
+- Owner/browser review remains for rail height/wrapping, opponent/spectator isolation, clocks, rejection, in-flight preview Undo, and the specified desktop widths. Mobile, tooltip and hit-area work remain for 24.2.
+- No commit or ZIP created.
