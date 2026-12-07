@@ -913,6 +913,7 @@ export function MobileGameLayout({
               <MobileBottomPhase
                 vm={bottomActionRailVm}
                 mainPhaseControl={mainPhaseControl}
+                onUndoActions={mobileActions.onUndoActions}
               />
             ) : (
               <MobileSpeciesConfirmPhase

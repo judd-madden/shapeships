@@ -1,13 +1,15 @@
 import { AnimatedEllipsisText } from '../../../components/ui/primitives/AnimatedEllipsisText';
 import type { BottomActionRailViewModel } from '../../client/useGameSession';
 import type { MainPhaseControl } from '../shared/mainPhaseControl';
+import { HoverTextLabel } from '../shared/HoverTextLabel';
 
 interface MobileBottomPhaseProps {
   vm: BottomActionRailViewModel;
   mainPhaseControl: MainPhaseControl;
+  onUndoActions: () => void;
 }
 
-export function MobileBottomPhase({ vm, mainPhaseControl }: MobileBottomPhaseProps) {
+export function MobileBottomPhase({ vm, mainPhaseControl, onUndoActions }: MobileBottomPhaseProps) {
   const isBack = mainPhaseControl.mode === 'back';
   const readyNote = isBack
     ? null
@@ -23,9 +25,26 @@ export function MobileBottomPhase({ vm, mainPhaseControl }: MobileBottomPhasePro
             <span className="font-normal"> {vm.subphaseTitleSuffix}</span>
           ) : null}
         </p>
-        <p className="min-w-0 truncate whitespace-nowrap text-right text-[12px] font-normal leading-5">
-          <AnimatedEllipsisText text={vm.subphaseSubheading} />
-        </p>
+        {vm.canUndoActions ? (
+          <HoverTextLabel
+            text="Reset your actions from this Drawing phase"
+            placement="top"
+            renderTrigger={(triggerProps) => (
+              <button
+                {...triggerProps}
+                type="button"
+                onClick={onUndoActions}
+                className="relative shrink-0 whitespace-nowrap cursor-pointer text-right text-[12px] font-normal leading-5 text-white underline decoration-solid [text-underline-position:from-font] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white before:absolute before:inset-x-0 before:top-0 before:-bottom-[4px] before:content-['']"
+              >
+                Undo
+              </button>
+            )}
+          />
+        ) : (
+          <p className="min-w-0 truncate whitespace-nowrap text-right text-[12px] font-normal leading-5">
+            <AnimatedEllipsisText text={vm.subphaseSubheading} />
+          </p>
+        )}
       </div>
 
       {vm.readyButtonVisible ? (
