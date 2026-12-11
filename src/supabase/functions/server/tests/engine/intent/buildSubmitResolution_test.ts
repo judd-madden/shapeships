@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { materializeQueuedSimulacrumCopiesAtTurnStart } from '../../../engine/ancient/simulacrumSolarPower.ts';
 import { resolveBuildSubmitAuthoritatively } from '../../../engine/intent/buildSubmitResolution.ts';
+import { getBotAdaptationState } from '../../../engine/bot/botAdaptationEvidence.ts';
 import {
   buildBattleLogTurnSummaryFromScratch,
   foldBattleLogCaptureEventsIntoScratch,
@@ -49,6 +50,37 @@ function resolve(state: any) {
     nowMs: 1000,
   });
 }
+
+Deno.test('whole-reveal bot evidence uses successful purchases and distinguishes manual ANT from Zenith production', () => {
+  for (const paidAnt of [false, true]) {
+    const state = createResolutionState({ faction: 'xenite', lines: 40, payload: {
+      builds: [{ shipDefId: 'ZEN', count: 3 }, { shipDefId: 'ANT', count: paidAnt ? 4 : 3 }],
+    } });
+    state.players.push({ id: 'bot', role: 'player', faction: 'human', health: 25, lines: 0, joiningLines: 0 });
+    state.controllersByPlayerId = { p1: { kind: 'human' }, bot: { kind: 'bot', speciesId: 'HUM', chosenPlanId: 'hum_orbital_carrier_earthship_shell' } };
+    const result = resolve(state);
+    const metadata = getBotAdaptationState(state.controllersByPlayerId.bot)!;
+    assert.equal(metadata.opening.status, paidAnt ? 'disqualified' : 'qualified');
+    assert.equal(result.events.filter((event: any) => event.type === 'BATTLE_LOG_CAPTURE_BUILD_MANUAL' && event.shipDefId === 'ANT').length, paidAnt ? 1 : 0);
+    const before = structuredClone(metadata);
+    assert.equal(resolve(state).alreadyApplied, true);
+    assert.deepEqual(getBotAdaptationState(state.controllersByPlayerId.bot), before);
+  }
+});
+
+Deno.test('successful fourth TAC latches completion after real component consumption and once across retries', () => {
+  const state = createResolutionState({ faction: 'human', lines: 3, payload: { builds: [{ shipDefId: 'TAC', count: 1 }] }, ships: [
+    ...Array.from({ length: 3 }, (_, index) => ({ instanceId: `tac-${index}`, shipDefId: 'TAC' })),
+    { instanceId: 'def-a', shipDefId: 'DEF' }, { instanceId: 'def-b', shipDefId: 'DEF' }, { instanceId: 'fig', shipDefId: 'FIG' },
+  ] });
+  state.players.push({ id: 'enemy', role: 'player', faction: 'human', health: 25, lines: 0, joiningLines: 0 });
+  state.controllersByPlayerId = { p1: { kind: 'bot', speciesId: 'HUM', chosenPlanId: 'hum_carrier_tactical_wall' }, enemy: { kind: 'human' } };
+  resolve(state);
+  assert.equal(state.gameData.ships.p1.length, 4);
+  assert.deepEqual(getBotAdaptationState(state.controllersByPlayerId.p1)!.completion!.milestones, ['TAC4']);
+  const before = structuredClone(state.controllersByPlayerId.p1);
+  resolve(state); assert.deepEqual(state.controllersByPlayerId.p1, before);
+});
 
 Deno.test('submission carries equal-count manual display order into authoritative archive formatting', () => {
   const payload = {

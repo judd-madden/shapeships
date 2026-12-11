@@ -26,12 +26,16 @@ import { getAncientAuthoredPlanByStrategyId } from './ancientAuthoredPlans.ts';
 import {
   planBotBuildDecision,
   planBotBuildSubmit,
+  type BotPlanProgressUpdate,
 } from './buildPlanner.ts';
+import { decideBotAdaptation, resolveEffectiveBotPolicy } from './botAdaptations.ts';
+import { getBotAdaptationState } from './botAdaptationEvidence.ts';
 import { completeAncientBuildSubmitPayload } from './ancientBuildPayload.ts';
 import { planAncientChargeDeclaration } from './ancientBotPlanner.ts';
 import type {
   AuthoredBotPlan,
   BotPlanProgress,
+  BotContinuationId,
   BotSpeciesId,
   CarrierChoiceId,
   FrigateTriggerPolicy,
@@ -63,6 +67,14 @@ export const MAX_BOT_STEPS_PER_REQUEST = 8;
 const CARRIER_ACTION_ID = 'CAR#0';
 const FIRST_STRIKE_PHASE_KEY = 'battle.first_strike';
 const FIRST_STRIKE_TARGET_SHIP_DEF_IDS = ['GUA', 'SAC', 'DOM', 'SPI'] as const;
+
+type PlannedBotIntent = IntentRequest & {
+  botProposal?: {
+    continuationId?: BotContinuationId;
+    continuationScope: boolean;
+    progressUpdate?: BotPlanProgressUpdate;
+  };
+};
 
 type FirstStrikeTargetShipDefId = (typeof FIRST_STRIKE_TARGET_SHIP_DEF_IDS)[number];
 type KnoRerollPassIndex = 1 | 2 | 3;
@@ -416,6 +428,7 @@ export function chooseCarrierDrawingPreludeChoiceId(args: {
   plan: AuthoredBotPlan;
   legalChoiceIds: CarrierChoiceId[];
   sourceInstanceId?: string;
+  componentCounts?: { DEF: number; FIG: number };
 }): CarrierChoiceId | null {
   const { state, playerId, plan, legalChoiceIds } = args;
   if (legalChoiceIds.length === 0) {
@@ -424,6 +437,17 @@ export function chooseCarrierDrawingPreludeChoiceId(args: {
 
   const legalChoiceIdSet = new Set<CarrierChoiceId>(legalChoiceIds);
   const carrierPolicy = plan?.drawingPrelude?.CAR;
+
+  if (carrierPolicy?.mode === 'tactical_components') {
+    const counts = args.componentCounts ?? {
+      DEF: countFleetShipsByDefId(state, playerId, 'DEF'),
+      FIG: countFleetShipsByDefId(state, playerId, 'FIG'),
+    };
+    const completed = Math.min(Math.floor(counts.DEF / 2), counts.FIG);
+    const preferred = counts.DEF - completed * 2 < 2 ? 'defender' : 'fighter';
+    if (legalChoiceIdSet.has(preferred)) return preferred;
+    return (['defender', 'fighter', 'hold'] as const).find((choice) => legalChoiceIdSet.has(choice)) ?? null;
+  }
 
   if (carrierPolicy?.mode === 'deterministic_seeded_legal_choice') {
     const nonHoldChoices = [...legalChoiceIdSet]
@@ -705,6 +729,9 @@ export function buildDrawingPreludeCarrierIntentForBot(args: {
   if (projectedActions.length === 0) return null;
 
   const actions: PowerActionPayload[] = [];
+  const componentCounts = plan.drawingPrelude?.CAR?.mode === 'tactical_components'
+    ? { DEF: countFleetShipsByDefId(state, playerId, 'DEF'), FIG: countFleetShipsByDefId(state, playerId, 'FIG') }
+    : undefined;
   for (const projected of projectedActions) {
     const legalChoiceIds = projected.choices.map((choice) => choice.choiceId);
     const choiceId = plan.drawingPrelude?.CAR
@@ -714,9 +741,13 @@ export function buildDrawingPreludeCarrierIntentForBot(args: {
           plan,
           legalChoiceIds,
           sourceInstanceId: projected.sourceInstanceId,
+          componentCounts,
         })
       : chooseDefaultCarrierChoiceId({ state, playerId, legalChoiceIds });
     if (!choiceId || !legalChoiceIds.includes(choiceId)) return null;
+    if (componentCounts && choiceId !== 'hold') {
+      componentCounts[choiceId === 'defender' ? 'DEF' : 'FIG'] += 1;
+    }
     actions.push({
       actionType: 'power',
       actionId: projected.actionId,
@@ -1045,7 +1076,7 @@ function buildBotIntent(args: {
   playerId: string;
   phaseKey: string;
   loopStep: number;
-}): IntentRequest | null | { debugReason: string } {
+}): PlannedBotIntent | null | { debugReason: string } {
   const { state, playerId, phaseKey, loopStep } = args;
   const player = (state?.players ?? []).find((entry: any) => entry?.id === playerId);
   const controller = state?.controllersByPlayerId?.[playerId];
@@ -1060,7 +1091,7 @@ function buildBotIntent(args: {
   }
 
   const isAncientBot = controller.speciesId === 'ANC';
-  let ancientStrategy = null;
+  let ancientStrategy: AncientBotStrategy | null = null;
   if (isAncientBot && controller.chosenPlanId !== null) {
     ancientStrategy = typeof controller.chosenPlanId === 'string'
       ? getAncientBotStrategyById(controller.chosenPlanId)
@@ -1083,6 +1114,23 @@ function buildBotIntent(args: {
       return resolvedPlan;
     }
     plan = resolvedPlan;
+  }
+
+  const sourcePlan = plan;
+  const sourceStrategy = ancientStrategy;
+  let effectiveProgress: BotPlanProgress | undefined;
+  let continuationScope = false;
+  let proposedContinuation: BotContinuationId | undefined;
+  if (sourcePlan) {
+    const effective = resolveEffectiveBotPolicy({
+      controller,
+      sourcePlan,
+      sourceStrategy: sourceStrategy ?? undefined,
+    });
+    plan = effective.plan;
+    ancientStrategy = effective.strategy ?? null;
+    effectiveProgress = effective.progress;
+    continuationScope = plan.id !== sourcePlan.id;
   }
 
   if (phaseKey === 'setup.species_selection') {
@@ -1144,25 +1192,33 @@ function buildBotIntent(args: {
       };
     }
 
-    let plannedBuildPayload: BuildSubmitPayload;
-    if (isAncientBot) {
-      const buildDecision = planBotBuildDecision(
+    if (sourcePlan) {
+      const adaptation = decideBotAdaptation({
         state,
         playerId,
-        plan,
-        controller.planProgress,
+        sourcePlan,
+        sourceStrategy: sourceStrategy ?? undefined,
+      });
+      if (adaptation) {
+        plan = adaptation.plan;
+        ancientStrategy = adaptation.strategy ?? null;
+        effectiveProgress = adaptation.progress;
+        proposedContinuation = adaptation.continuationId;
+        continuationScope = Boolean(proposedContinuation);
+      }
+    }
+    let plannedBuildPayload: BuildSubmitPayload;
+    let proposedProgressUpdate: BotPlanProgressUpdate | undefined;
+    if (isAncientBot) {
+      const buildDecision = planBotBuildDecision(
+        state, playerId, plan, effectiveProgress,
       );
       if (!buildDecision.ok) {
         return {
           debugReason: `ancient_build_planning_failed:${buildDecision.reason}`,
         };
       }
-      if (buildDecision.proposedPlanProgressUpdate?.kind === 'set') {
-        controller.planProgress =
-          buildDecision.proposedPlanProgressUpdate.progress;
-      } else if (buildDecision.proposedPlanProgressUpdate?.kind === 'clear') {
-        delete controller.planProgress;
-      }
+      proposedProgressUpdate = buildDecision.proposedPlanProgressUpdate;
       plannedBuildPayload = buildDecision.payload;
     } else {
       plannedBuildPayload = planBotBuildSubmit(state, playerId, plan);
@@ -1191,6 +1247,13 @@ function buildBotIntent(args: {
       intentType: 'BUILD_SUBMIT',
       turnNumber,
       payload: completedBuildSubmitPayload.payload,
+      ...((proposedContinuation || proposedProgressUpdate)
+        ? { botProposal: {
+            continuationId: proposedContinuation,
+            continuationScope,
+            progressUpdate: proposedProgressUpdate,
+          } }
+        : {}),
       nonce: buildBotNonce({
         state,
         phaseKey,
@@ -1448,7 +1511,7 @@ export async function runBotsUntilSettled(args: {
         continue;
       }
 
-      let botIntent: IntentRequest | null | { debugReason: string };
+      let botIntent: PlannedBotIntent | null | { debugReason: string };
 
       if (
         controller.speciesId === 'ANC' &&
@@ -1545,7 +1608,8 @@ export async function runBotsUntilSettled(args: {
         continue;
       }
 
-      const result = await applyIntent(state, player.id, botIntent, args.nowMs);
+      const { botProposal, ...submittedIntent } = botIntent;
+      const result = await applyIntent(state, player.id, submittedIntent, args.nowMs);
 
       if (!result.ok) {
         console.warn('[BotRunner] Bot intent rejected', {
@@ -1567,12 +1631,55 @@ export async function runBotsUntilSettled(args: {
       }
 
       state = result.state;
+      if (botIntent.intentType === 'BUILD_SUBMIT' && botProposal) {
+        const acceptedController = state.controllersByPlayerId?.[player.id];
+        if (acceptedController?.kind === 'bot') {
+          const nextController = { ...acceptedController };
+          const metadata = getBotAdaptationState(acceptedController);
+          if (metadata && botProposal.continuationId && !metadata.continuation) {
+            nextController.adaptation = {
+              ...metadata,
+              continuation: {
+                id: botProposal.continuationId,
+                sourcePlanId: acceptedController.chosenPlanId,
+                acceptedTurn: botIntent.turnNumber,
+                ...(botProposal.progressUpdate?.kind === 'set'
+                  ? { progress: botProposal.progressUpdate.progress }
+                  : {}),
+              },
+            };
+          } else if (botProposal.continuationScope && metadata?.continuation && botProposal.progressUpdate) {
+            const continuation = { ...metadata.continuation };
+            if (botProposal.progressUpdate.kind === 'set') {
+              continuation.progress = botProposal.progressUpdate.progress;
+            } else {
+              delete continuation.progress;
+            }
+            nextController.adaptation = { ...metadata, continuation };
+          } else if (!botProposal.continuationScope && botProposal.progressUpdate) {
+            if (botProposal.progressUpdate.kind === 'set') {
+              nextController.planProgress = botProposal.progressUpdate.progress;
+            } else {
+              delete nextController.planProgress;
+            }
+          }
+          state.controllersByPlayerId = { ...state.controllersByPlayerId, [player.id]: nextController };
+        }
+      }
       if (botIntent.intentType === 'CHARGE_DECLARATION_SUBMIT') {
         const acceptedController = state?.controllersByPlayerId?.[player.id];
-        const acceptedStrategy =
+        const openingStrategy =
           typeof acceptedController?.chosenPlanId === 'string'
             ? getAncientBotStrategyById(acceptedController.chosenPlanId)
             : null;
+        const openingPlan = openingStrategy ? getAncientAuthoredPlanByStrategyId(openingStrategy.id) : null;
+        const acceptedStrategy = openingPlan && openingStrategy
+          ? resolveEffectiveBotPolicy({
+              controller: acceptedController,
+              sourcePlan: openingPlan,
+              sourceStrategy: openingStrategy,
+            }).strategy
+          : null;
         const declarationId = (botIntent.payload as any)?.declarationId;
         if (acceptedStrategy && typeof declarationId === 'string') {
           advanceAcceptedStagedSimulacrumProgress({

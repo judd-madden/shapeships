@@ -1,4 +1,5 @@
 import { getCommitRecord } from './CommitStore.ts';
+import { recordBotDrawingEvidence } from '../bot/botAdaptationEvidence.ts';
 import { getBuildCommitKey, type BuildSubmitPayload } from './IntentTypes.ts';
 import {
   evaluateForeignBuildLegality,
@@ -1292,6 +1293,7 @@ export function resolveBuildSubmitAuthoritatively(
     );
   }
 
+  recordBotDrawingEvidence(state, turnNumber, events);
   state.gameData.turnData.buildAppliedTurnNumber = turnNumber;
 
   return {

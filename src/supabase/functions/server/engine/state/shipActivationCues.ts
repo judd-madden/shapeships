@@ -2,6 +2,7 @@ import type { Effect } from '../../engine_shared/effects/Effect.ts';
 import { EffectKind } from '../../engine_shared/effects/Effect.ts';
 import type { EffectEvent } from '../../engine_shared/effects/applyEffects.ts';
 import { debugLog } from '../../utils/serverLogger.ts';
+import { recordBotRemovalEvidence } from '../bot/botAdaptationEvidence.ts';
 import type {
   GameState,
   ResolvedActivationOutcome,
@@ -268,9 +269,11 @@ export function appendShipActivationCueBatch(
     key?: string;
   }
 ): GameState {
+  // Authoritative provenance survives every presentation-only return and failure.
+  const resolvedOutcomes = normalizeOutcomes(args.resolvedOutcomes);
+  state = recordBotRemovalEvidence(state, resolvedOutcomes);
   try {
     const sources = dedupeShipActivationCueSources(args.sources);
-    const resolvedOutcomes = normalizeOutcomes(args.resolvedOutcomes);
     if (sources.length === 0 && resolvedOutcomes.length === 0) return state;
 
     const turnData = state.gameData?.turnData ?? {};

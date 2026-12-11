@@ -95,6 +95,9 @@ export type CarrierDrawingPreludePolicy =
     }
   | {
       mode: 'deterministic_seeded_legal_choice';
+    }
+  | {
+      mode: 'tactical_components';
     };
 
 export type DamageHealChargePolicy = {
@@ -155,6 +158,42 @@ export type BotPlanProgress = {
   simulacrum?: AncientSimulacrumBotProgress;
 };
 
+export type BotContinuationId =
+  | 'human_tactical'
+  | 'human_leviathan_pressure'
+  | 'xenite_standard_pressure'
+  | 'xenite_double_pressure'
+  | 'xenite_hive_pressure'
+  | 'centaur_dom_pressure'
+  | 'centaur_redemption_pressure'
+  | 'centaur_greed_pressure'
+  | 'ancient_protected_trios'
+  | 'ancient_protected_vortex'
+  | 'ancient_mer_pressure';
+
+/** Server-private provenance; never part of the public controller projection. */
+export type BotAdaptationState = {
+  version: 1;
+  lastDrawingTurn: number;
+  historyComplete: boolean;
+  unresolvedOnlyBanked: boolean;
+  opening: {
+    opponentId: string;
+    speciesId: BotSpeciesId;
+    status: 'tracking' | 'qualified' | 'disqualified' | 'unknown';
+    count: number;
+    qualifiedTurn?: number;
+  };
+  completion?: { planId: string; known: boolean; milestones: string[] };
+  losses: Array<{ turnNumber: number; shipDefIds: string[] }>;
+  continuation?: {
+    id: BotContinuationId;
+    sourcePlanId: string;
+    acceptedTurn: number;
+    progress?: BotPlanProgress;
+  };
+};
+
 // `kind: 'human'` is the legacy persisted/internal discriminator for a
 // player-controlled seat. Public/product projections expose `kind: 'player'`;
 // this discriminator is unrelated to the Human (`HUM`) species.
@@ -165,12 +204,16 @@ export type SeatController =
       speciesId: BotSpeciesId | null;
       chosenPlanId: BotPlanId | null;
       planProgress?: BotPlanProgress;
+      adaptation?: BotAdaptationState;
     };
 
 export type AuthoredBotPlan = {
   id: BotPlanId;
   name?: string;
   speciesId: BotSpeciesId;
+  /** Used only by opted-in effective continuations, outside opening registries. */
+  continuationBuild?: BotContinuationId;
+  priorityReadyUpgrade?: string;
   buildGoals: BotBuildGoal[];
   loopGoals?: BotBuildGoal[];
   adaptiveBuildRules?: BotAdaptiveBuildRule[];

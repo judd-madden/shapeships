@@ -1,5 +1,6 @@
 import type { BuildSubmitPayload } from '../intent/IntentTypes.ts';
 import type { ShipInstance } from '../state/GameStateTypes.ts';
+import { getEffectiveDiceRollForPlayer } from '../../engine_shared/resolve/phaseComputedEffects.ts';
 import {
   getShipById,
   SHIP_DEFINITIONS_CORE_SERVER,
@@ -2552,6 +2553,243 @@ function draftGoals(args: {
   };
 }
 
+
+
+/** Component coverage is intentionally independent of the resources for joining. */
+export function probeBotRouteDependency(args: {
+  state: any;
+  playerId: string;
+  upgradeShipDefId?: string;
+  dependencyShipDefId: string;
+  requiredCount?: number;
+}): { requiredCount: number; availableCount: number; componentsReady: boolean; joinAffordable: boolean } {
+  const fleet = buildWorkingFleet(args.state?.gameData?.ships?.[args.playerId] ?? []);
+  const requirements = (getShipById(args.upgradeShipDefId ?? '')?.componentShips ?? [])
+    .map(parseComponentRequirement).filter((item) => item.shipDefId === args.dependencyShipDefId);
+  const depleted = requirements.some((item) => item.mustBeDepleted);
+  const requiredCount = args.requiredCount ?? requirements.length;
+  const availableCount = fleet.filter((ship) =>
+    ship.shipDefId === args.dependencyShipDefId && (!depleted || ship.chargesCurrent === 0)
+  ).length;
+  const player = args.state?.players?.find((entry: any) => entry.id === args.playerId);
+  const componentsReady = Boolean(args.upgradeShipDefId && reserveUpgradeComponents(fleet, args.upgradeShipDefId).ok);
+  const joinAffordable = Boolean(componentsReady && tryAddShipToDraft({
+    workingFleet: structuredClone(fleet),
+    nativeSpecies: getPlayerNativeSpeciesId(player),
+    shipDefId: args.upgradeShipDefId!,
+    remainingOrdinaryLines: normalizeResource(player?.lines),
+    remainingJoiningLines: normalizeResource(player?.joiningLines),
+  }).ok);
+  return { requiredCount, availableCount, componentsReady, joinAffordable };
+}
+
+export function getBotOrderedProgressCount(state: any, playerId: string, shipDefId: string): number {
+  return countOrderedProgressShips(buildWorkingFleet(state?.gameData?.ships?.[playerId] ?? []), shipDefId);
+}
+
+type ContinuationDraft = {
+  workingFleet: WorkingShipEntry[];
+  draftCounts: Map<string, number>;
+  draftOrder: string[];
+  evolverChoices: EvolverBuildChoiceEntry[];
+  remainingOrdinaryLines: number;
+  remainingJoiningLines: number;
+};
+
+const CENTAUR_DOM_TERROR_TARGETS = [[20, 1], [12, 2], [8, 3]];
+const CENTAUR_REDEMPTION_TERROR_TARGETS = [[20, 1], [16, 2], [14, 3], [12, 5], [8, 7]];
+
+function getContinuationTerrorTarget(kind: string, health: number): number {
+  const targets = kind === 'centaur_dom_pressure'
+    ? CENTAUR_DOM_TERROR_TARGETS
+    : CENTAUR_REDEMPTION_TERROR_TARGETS;
+  return Math.max(0, ...targets.filter(([threshold]) => health <= threshold).map(([, target]) => target));
+}
+
+function planContinuationBuild(args: {
+  state: any;
+  playerId: string;
+  plan: AuthoredBotPlan;
+  player: any;
+  workingFleet: WorkingShipEntry[];
+  draftCounts: Map<string, number>;
+  draftOrder: string[];
+  remainingOrdinaryLines: number;
+  remainingJoiningLines: number;
+}): BuildSubmitPayload {
+  const kind = args.plan.continuationBuild!;
+  const nativeSpecies = getPlayerNativeSpeciesId(args.player);
+  let draft: ContinuationDraft = {
+    workingFleet: args.workingFleet,
+    draftCounts: args.draftCounts,
+    draftOrder: args.draftOrder,
+    evolverChoices: [],
+    remainingOrdinaryLines: args.remainingOrdinaryLines,
+    remainingJoiningLines: args.remainingJoiningLines,
+  };
+  const count = (id: string) => countWorkingFleetShips(draft.workingFleet, id);
+  const buy = (candidate: ContinuationDraft, id: string): boolean => {
+    const result = tryDraftShip({ ...candidate, nativeSpecies, shipDefId: id });
+    if (!result.ok) return false;
+    candidate.remainingOrdinaryLines = result.remainingOrdinaryLines;
+    candidate.remainingJoiningLines = result.remainingJoiningLines;
+    return true;
+  };
+  const held = (id: string): ContinuationDraft | null => {
+    const candidate = structuredClone(draft);
+    return buy(candidate, id) ? candidate : null;
+  };
+  // Whole-path probes are disposable: a failed Face cannot leave an EVO quota.
+  const path = (id: string): ContinuationDraft | null => {
+    const candidate = structuredClone(draft);
+    if (buy(candidate, id)) return candidate;
+    if (id === 'ASF' || id === 'OXF') {
+      const missing = getMissingEvolvedComponentCounts({ targetShipDefId: id, workingFleet: candidate.workingFleet });
+      const conversions = [...missing.values()].reduce((sum, amount) => sum + amount, 0);
+      if (candidate.evolverChoices.length + conversions > 2) return null;
+      while (countWorkingFleetShips(candidate.workingFleet, 'XEN') < conversions) {
+        if (!buy(candidate, 'XEN')) return null;
+      }
+      // Newly bought EVO can convert before one is consumed by the Face.
+      const neededEvolvers = Math.max(1, candidate.evolverChoices.length + conversions);
+      while (countWorkingFleetShips(candidate.workingFleet, 'EVO') < neededEvolvers) {
+        if (!buy(candidate, 'EVO')) return null;
+      }
+      emitTargetedOrderedEvolverChoices({
+        plan: args.plan,
+        targetShipDefId: id,
+        workingFleet: candidate.workingFleet,
+        evolverChoices: candidate.evolverChoices,
+      });
+    }
+    for (let bridge = 0; bridge < 8; bridge += 1) {
+      if (buy(candidate, id)) return candidate;
+      const missing = findFirstMissingComponentRequirement({ workingFleet: candidate.workingFleet, shipDefId: id });
+      if (!missing || missing.mustBeDepleted || isEvolvedXeniteShipDefId(missing.shipDefId) ||
+        isUpgradedShipDefId(missing.shipDefId) || !buy(candidate, missing.shipDefId)) return null;
+    }
+    return null;
+  };
+  const cheapComponent = (id: string): boolean => {
+    const missing = findFirstMissingComponentRequirement({ workingFleet: draft.workingFleet, shipDefId: id });
+    return Boolean(missing && !missing.mustBeDepleted && !isEvolvedXeniteShipDefId(missing.shipDefId) && buy(draft, missing.shipDefId));
+  };
+  const firstPath = (ids: string[]): ContinuationDraft | null => {
+    for (const id of ids) {
+      const ready = held(id);
+      if (ready) return ready;
+    }
+    for (const id of ids) {
+      const complete = path(id);
+      if (complete) return complete;
+    }
+    return null;
+  };
+  const facePath = (): ContinuationDraft | null => {
+    const candidates = ['ASF', 'OXF'].flatMap((id) => {
+      const candidate = path(id);
+      return candidate ? [{ id, candidate }] : [];
+    });
+    candidates.sort((a, b) =>
+      b.candidate.remainingOrdinaryLines - a.candidate.remainingOrdinaryLines || a.id.localeCompare(b.id)
+    );
+    return candidates[0]?.candidate ?? null;
+  };
+  const health = Number(args.player.health);
+  for (let pass = 0; pass < MAX_ORDERED_END_LOOP_PASSES_PER_SUBMIT; pass += 1) {
+    if (kind === 'human_tactical' || kind === 'human_leviathan_pressure') {
+      const frigateFirst = kind === 'human_leviathan_pressure' && getEffectiveDiceRollForPlayer(args.state, args.playerId) === 6;
+      const ids = kind === 'human_tactical' ? ['TAC'] : frigateFirst ? ['FRI', 'TAC'] : ['TAC', 'FRI'];
+      const complete = firstPath(ids);
+      if (complete) { draft = complete; continue; }
+      if (ids.some(cheapComponent)) continue;
+      break;
+    }
+    if (kind.startsWith('centaur_')) {
+      const needsTerror = count('TER') < getContinuationTerrorTarget(kind, health);
+      const ids = needsTerror ? ['TER', 'FUR'] : ['FUR'];
+      let complete: ContinuationDraft | null = null;
+      for (const id of ids) {
+        complete = path(id);
+        if (complete) break;
+      }
+      if (complete) { draft = complete; continue; }
+      if (ids.some(cheapComponent)) continue;
+      break;
+    }
+    if (kind === 'xenite_standard_pressure' || kind === 'xenite_double_pressure') {
+      const standard = kind === 'xenite_standard_pressure';
+      const target = standard ? (health <= 20 ? 1 : 0) : health <= 14 ? 3 : health <= 17 ? 2 : health <= 20 ? 1 : 0;
+      const needsSwarm = count('DSW') < target;
+      if (standard && needsSwarm) {
+        const swarm = path('DSW');
+        if (swarm) { draft = swarm; continue; }
+        if (cheapComponent('DSW')) continue;
+        if (buy(draft, 'ANT')) continue;
+        break;
+      }
+      const face = facePath();
+      if (standard && face) { draft = face; continue; }
+      const wideIds = needsSwarm ? ['DSW', 'AAR'] : ['AAR'];
+      const candidates = wideIds.flatMap((id) => {
+        const candidate = path(id);
+        return candidate ? [{ candidate, ready: Boolean(held(id)), wide: true }] : [];
+      });
+      if (face) candidates.push({ candidate: face, ready: Boolean(held('ASF') || held('OXF')), wide: false });
+      candidates.sort((a, b) =>
+        Number(b.ready) - Number(a.ready) || b.candidate.remainingOrdinaryLines - a.candidate.remainingOrdinaryLines ||
+        Number(b.wide) - Number(a.wide)
+      );
+      if (candidates[0]) { draft = candidates[0].candidate; continue; }
+      if (needsSwarm && cheapComponent('DSW')) continue;
+      if (buy(draft, 'ANT') || buy(draft, 'XEN')) continue;
+      break;
+    }
+    if (kind === 'xenite_hive_pressure') {
+      const face = count('EVO') + count('XEN') + count('AST') > 0 ? path('ASF') : null;
+      if (face) { draft = face; continue; }
+      if (count('XEN') + count('AST') + count('OXI') >= 2 && buy(draft, 'HEL')) continue;
+      if (buy(draft, 'ANT') || (count('EVO') > 0 && buy(draft, 'XEN'))) continue;
+      break;
+    }
+    if (kind === 'ancient_protected_vortex') {
+      const nextBlueTier = 2 * (Math.floor(count('NEP') / 2) + 1);
+      if (count('NEP') < 6 && Math.min(count('PLU'), count('MER')) >= nextBlueTier) {
+        if (buy(draft, 'NEP')) continue;
+        break;
+      }
+      const id = count('PLU') < count('MER') ? 'PLU' : count('MER') < count('PLU') ? 'MER' : health < 20 ? 'PLU' : 'MER';
+      if (buy(draft, id)) continue;
+      break;
+    }
+    if (kind === 'ancient_mer_pressure' && buy(draft, 'MER')) continue;
+    break;
+  }
+  if (kind === 'centaur_dom_pressure') {
+    const preferred = count('TER') < getContinuationTerrorTarget(kind, health) ? 'TER' : 'FUR';
+    const reservations = new Map<string, number>();
+    for (const token of getShipById(preferred)?.componentShips ?? []) {
+      const id = parseComponentRequirement(token).shipDefId;
+      reservations.set(id, (reservations.get(id) ?? 0) + 1);
+    }
+    for (const id of ['DES', 'KNO', 'POW']) {
+      const salvage = held(id);
+      if (salvage && [...reservations].every(([component, required]) =>
+        countWorkingFleetShips(salvage.workingFleet, component) >= Math.min(required, count(component))
+      )) draft = salvage;
+    }
+  }
+  if (kind === 'xenite_hive_pressure') {
+    const choices = deriveEvolverChoices({
+      plan: args.plan,
+      workingFleet: draft.workingFleet,
+      existingChoiceCount: draft.evolverChoices.length,
+    });
+    draft.evolverChoices.push(...choices);
+  }
+  return buildSubmitFromDraft(draft.draftOrder, draft.draftCounts, draft.evolverChoices);
+}
+
 function planBotBuildPayload(
   state: any,
   botPlayerId: string,
@@ -2572,6 +2810,19 @@ function planBotBuildPayload(
   const workingFleet = buildWorkingFleet(state?.gameData?.ships?.[botPlayerId] ?? []);
   const draftCounts = new Map<string, number>();
   const draftOrder: string[] = [];
+
+  if (plan.continuationBuild) {
+    return planContinuationBuild({ state, playerId: botPlayerId, plan, player, workingFleet, draftCounts,
+      draftOrder, remainingOrdinaryLines, remainingJoiningLines });
+  }
+  if (plan.priorityReadyUpgrade) {
+    const ready = tryDraftShip({ workingFleet, draftCounts, draftOrder, nativeSpecies,
+      shipDefId: plan.priorityReadyUpgrade, remainingOrdinaryLines, remainingJoiningLines });
+    if (ready.ok) {
+      remainingOrdinaryLines = ready.remainingOrdinaryLines;
+      remainingJoiningLines = ready.remainingJoiningLines;
+    }
+  }
 
   const adaptiveDraft = draftAdaptiveBuildRules({
     plan,
