@@ -1,4 +1,5 @@
 import type { BuildSubmitPayload } from '../intent/IntentTypes.ts';
+import { MAX_BUILD_COUNT } from '../intent/buildSubmitValidation.ts';
 import type { ShipInstance } from '../state/GameStateTypes.ts';
 import { getEffectiveDiceRollForPlayer } from '../../engine_shared/resolve/phaseComputedEffects.ts';
 import {
@@ -2628,7 +2629,10 @@ function planContinuationBuild(args: {
     remainingJoiningLines: args.remainingJoiningLines,
   };
   const count = (id: string) => countWorkingFleetShips(draft.workingFleet, id);
+  const hasCapacity = (candidate: ContinuationDraft, id: string): boolean =>
+    (candidate.draftCounts.get(id) ?? 0) < MAX_BUILD_COUNT;
   const buy = (candidate: ContinuationDraft, id: string): boolean => {
+    if (!hasCapacity(candidate, id)) return false;
     const result = tryDraftShip({ ...candidate, nativeSpecies, shipDefId: id });
     if (!result.ok) return false;
     candidate.remainingOrdinaryLines = result.remainingOrdinaryLines;
@@ -2641,6 +2645,7 @@ function planContinuationBuild(args: {
   };
   // Whole-path probes are disposable: a failed Face cannot leave an EVO quota.
   const path = (id: string): ContinuationDraft | null => {
+    if (!hasCapacity(draft, id)) return null;
     const candidate = structuredClone(draft);
     if (buy(candidate, id)) return candidate;
     if (id === 'ASF' || id === 'OXF') {
@@ -2671,6 +2676,7 @@ function planContinuationBuild(args: {
     return null;
   };
   const cheapComponent = (id: string): boolean => {
+    if (!hasCapacity(draft, id)) return false;
     const missing = findFirstMissingComponentRequirement({ workingFleet: draft.workingFleet, shipDefId: id });
     return Boolean(missing && !missing.mustBeDepleted && !isEvolvedXeniteShipDefId(missing.shipDefId) && buy(draft, missing.shipDefId));
   };

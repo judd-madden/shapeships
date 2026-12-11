@@ -416,13 +416,27 @@ function decideDestructionAdaptation(
   const proactive = source.speciesId === "XEN" && !coveredLoss &&
     probes.some((probe) => hasLiveThreat(publicState, playerId, probe.id));
   if (!confirmed && !proactive) return null;
+  // An earlier economy quota can be short while the pending Ark is ready to join.
+  const pendingArk = source.id === "cen_redemption"
+    ? "RED"
+    : source.id === "cen_greed_dom"
+    ? "DOM"
+    : undefined;
+  const rescueUpgrade = pendingArk ?? route.upgrade;
+  const joinAffordable = pendingArk
+    ? probeBotRouteDependency({
+      state,
+      playerId,
+      upgradeShipDefId: pendingArk,
+      dependencyShipDefId: "VIG",
+    }).joinAffordable
+    : probes[0]?.joinAffordable;
   // Rescue only the qualified pending milestone. TAC is the Wall deferral itself.
   if (
-    source.id !== "hum_carrier_tactical_wall" && route.upgrade &&
-    probes[0]?.joinAffordable
+    source.id !== "hum_carrier_tactical_wall" && rescueUpgrade && joinAffordable
   ) {
     return {
-      plan: { ...source, priorityReadyUpgrade: route.upgrade },
+      plan: { ...source, priorityReadyUpgrade: rescueUpgrade },
       strategy: args.sourceStrategy,
       progress: state.controllersByPlayerId[playerId].planProgress,
     };

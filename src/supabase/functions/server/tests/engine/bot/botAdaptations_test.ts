@@ -409,6 +409,163 @@ Deno.test("Ancient turn-one banking retains opening proof through normal later p
   assert.equal(decide(gap), null);
 });
 
+for (const lines of [200, 204]) {
+  Deno.test(`Spiral NEP greed with ${lines} lines accepts 50 MER and resolves Drawing`, async () => {
+    const id = "anc_spiral_nep_aggro";
+    const state = create(id);
+    state.players[0].lines = lines;
+    qualifyGreed(state);
+    const run = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.equal(
+      run.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+      false,
+    );
+    assert.ok(run.events.some((event) => event.type === "BUILD_SUBMITTED"));
+    assert.deepEqual(submitted(run.state).builds, [{
+      shipDefId: "MER",
+      count: 50,
+    }]);
+    const pivot = run.state.controllersByPlayerId.bot.adaptation.continuation;
+    assert.equal(pivot.id, "ancient_mer_pressure");
+    assert.equal(pivot.sourcePlanId, id);
+    assert.equal(pivot.acceptedTurn, 3);
+    assert.equal(run.state.controllersByPlayerId.bot.chosenPlanId, id);
+    const resolved = await applyIntent(run.state, "enemy", {
+      gameId: state.gameId,
+      intentType: "BUILD_SUBMIT",
+      turnNumber: 3,
+      nonce: `enemy-50-mer-${lines}`,
+      payload: { builds: [] },
+    }, 101);
+    assert.equal(resolved.ok, true, JSON.stringify(resolved.rejected));
+    assert.equal(
+      resolved.events.some((event) => event.type === "BUILD_ATTEMPT_SKIPPED"),
+      false,
+    );
+    assert.equal(
+      resolved.state.gameData.ships.bot.filter((entry: any) =>
+        entry.shipDefId === "MER"
+      ).length,
+      50,
+    );
+    assert.ok(
+      resolved.events.some((event) =>
+        event.type === "BUILD_RESOURCES_PERSISTED" &&
+        event.playerId === "bot" && event.ordinaryLines === lines - 200
+      ),
+    );
+    assert.notEqual(
+      `${resolved.state.gameData.currentPhase}.${resolved.state.gameData.currentSubPhase}`,
+      "build.drawing",
+    );
+    assert.deepEqual(
+      resolved.state.controllersByPlayerId.bot.adaptation.continuation,
+      pivot,
+    );
+    const controller = JSON.parse(
+      JSON.stringify(resolved.state.controllersByPlayerId.bot),
+    );
+    assert.equal(
+      resolveEffectiveBotPolicy({
+        controller,
+        sourcePlan: source(id),
+        sourceStrategy: getAncientBotStrategyById(id)!,
+      }).plan.continuationBuild,
+      "ancient_mer_pressure",
+    );
+  });
+}
+
+for (
+  const [id, stock, upgrade, joiningLines, depletedComponent] of [
+    ["cen_redemption", { VIG: 2, WIS: 3 }, "RED", 3, "WIS"],
+    ["cen_greed_dom", { VIG: 1, FEA: 1, FAM: 2, LEG: 1 }, "DOM", 12, "FAM"],
+  ] as const
+) {
+  Deno.test(`${id} rescues a ready ${upgrade} despite its earlier Vigor shortage`, async () => {
+    const state = create(id, stock, "VIG");
+    state.players[0].lines = 0;
+    state.players[0].joiningLines = joiningLines;
+    const withoutLoss = structuredClone(state);
+    withoutLoss.controllersByPlayerId.bot.adaptation.losses = [];
+    assert.equal(decide(withoutLoss), null);
+    const before = structuredClone(state);
+    const rescue = decide(state);
+    assert.equal(rescue?.plan.priorityReadyUpgrade, upgrade);
+    assert.equal(rescue?.continuationId, undefined);
+    assert.deepEqual(state, before);
+    const run = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.deepEqual(submitted(run.state).builds, [{
+      shipDefId: upgrade,
+      count: 1,
+    }]);
+    assert.equal(
+      run.state.controllersByPlayerId.bot.adaptation.continuation,
+      undefined,
+    );
+    const resolved = await applyIntent(run.state, "enemy", {
+      gameId: state.gameId,
+      intentType: "BUILD_SUBMIT",
+      turnNumber: 3,
+      nonce: `enemy-rescue-${upgrade}`,
+      payload: { builds: [] },
+    }, 101);
+    assert.equal(resolved.ok, true, JSON.stringify(resolved.rejected));
+    assert.equal(
+      resolved.events.some((event) => event.type === "BUILD_ATTEMPT_SKIPPED"),
+      false,
+    );
+    assert.equal(
+      resolved.state.gameData.ships.bot.filter((entry: any) =>
+        entry.shipDefId === upgrade
+      ).length,
+      1,
+    );
+    assert.equal(
+      resolved.state.gameData.ships.bot.some((entry: any) =>
+        entry.shipDefId === depletedComponent
+      ),
+      false,
+    );
+    assert.equal(
+      resolved.state.controllersByPlayerId.bot.adaptation.continuation,
+      undefined,
+    );
+    assert.ok(
+      resolved.state.controllersByPlayerId.bot.adaptation.completion.milestones
+        .includes(`${upgrade}1`),
+    );
+  });
+
+  Deno.test(`${id} still pivots when the ready Ark lacks resources or depleted components`, async () => {
+    for (const unavailable of ["joining_lines", "charged_component"]) {
+      const state = create(id, stock, "VIG");
+      state.players[0].lines = 0;
+      state.players[0].joiningLines = joiningLines;
+      if (unavailable === "joining_lines") state.players[0].joiningLines -= 1;
+      else {state.gameData.ships.bot.find((entry: any) =>
+          entry.shipDefId === depletedComponent
+        ).chargesCurrent = 1;}
+      const response = decide(state);
+      assert.equal(response?.plan.priorityReadyUpgrade, undefined);
+      assert.equal(
+        response?.continuationId,
+        BOT_ADAPTATION_OPT_INS[id].continuation,
+      );
+      const run = await runBotsUntilSettled({ state, nowMs: 100 });
+      assert.ok(run.events.some((event) => event.type === "BUILD_SUBMITTED"));
+      assert.equal(
+        run.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+        false,
+      );
+      assert.equal(
+        run.state.controllersByPlayerId.bot.adaptation.continuation.id,
+        BOT_ADAPTATION_OPT_INS[id].continuation,
+      );
+    }
+  });
+}
+
 Deno.test("stored-pivot validation consistently frees stale slots and preserves valid accepted pivots", async () => {
   for (
     const stale of [

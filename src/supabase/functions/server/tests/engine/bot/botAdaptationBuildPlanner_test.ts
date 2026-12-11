@@ -10,7 +10,10 @@ import { getXeniteBotPlanById } from "../../../engine/bot/xenitePlans.ts";
 import { getCentaurBotPlanById } from "../../../engine/bot/centaurPlans.ts";
 import { getAncientAuthoredPlanByStrategyId } from "../../../engine/bot/ancientAuthoredPlans.ts";
 import { resolvePlayerBuildSubmitAuthoritatively } from "../../../engine/intent/buildSubmitResolution.ts";
-import { validateBuildSubmitPayload } from "../../../engine/intent/buildSubmitValidation.ts";
+import {
+  MAX_BUILD_COUNT,
+  validateBuildSubmitPayload,
+} from "../../../engine/intent/buildSubmitValidation.ts";
 import {
   BOT_ADAPTATION_OPT_INS,
   BOT_GREED_CONTINUATIONS,
@@ -182,6 +185,64 @@ Deno.test("continuation payloads stay legal across small budgets, mixed stock an
       }
     }
   }
+});
+
+Deno.test("continuation limits count this submit's purchases and preserve ordinary unspent resources", () => {
+  const { payload, resolved } = draftAndResolve(
+    create("anc_spiral_nep_aggro", { MER: 7 }, 204),
+  );
+  assert.deepEqual(payload.builds, [{
+    shipDefId: "MER",
+    count: MAX_BUILD_COUNT,
+  }]);
+  assert.equal(
+    resolved.gameData.ships.bot.filter((ship: any) => ship.shipDefId === "MER")
+      .length,
+    57,
+  );
+  assert.equal(resolved.players[0].lines, 4);
+});
+
+Deno.test("capped Human upgrades retain components for existing alternatives instead of buying extra bridges", () => {
+  const { payload, resolved } = draftAndResolve(
+    create("hum_leviathan", { DEF: 150, FIG: 100 }, 4, 300),
+  );
+  assert.equal(built(payload, "TAC"), MAX_BUILD_COUNT);
+  assert.equal(built(payload, "FRI"), MAX_BUILD_COUNT);
+  assert.equal(built(payload, "DEF") + built(payload, "FIG"), 0);
+  assert.equal(
+    resolved.gameData.ships.bot.some((ship: any) =>
+      ["DEF", "FIG"].includes(ship.shipDefId)
+    ),
+    false,
+  );
+  assert.equal(resolved.players[0].lines, 4);
+});
+
+Deno.test("capped Faces do not acquire extra conversion ingredients and leave existing alternatives available", () => {
+  const state = create(
+    "xen_chrono_queen_standard",
+    { AST: 100, OXI: 100, EVO: 102, XEN: 2 },
+    6,
+    408,
+  );
+  const { payload, resolved } = draftAndResolve(state);
+  assert.equal(built(payload, "ASF"), MAX_BUILD_COUNT);
+  assert.equal(built(payload, "OXF"), MAX_BUILD_COUNT);
+  assert.equal(built(payload, "EVO") + built(payload, "XEN"), 0);
+  assert.equal(payload.evolverChoices?.length ?? 0, 0);
+  assert.equal(built(payload, "ANT"), 2);
+  assert.equal(
+    resolved.gameData.ships.bot.filter((ship: any) => ship.shipDefId === "EVO")
+      .length,
+    2,
+  );
+  assert.equal(
+    resolved.gameData.ships.bot.filter((ship: any) => ship.shipDefId === "XEN")
+      .length,
+    2,
+  );
+  assert.equal(resolved.players[0].lines, 0);
 });
 
 Deno.test("Standard completes a Face from ordinary Chrono Queen stock with zero EVO, ahead of a cheaper DSW", () => {
