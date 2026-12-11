@@ -28,7 +28,11 @@ import {
   planBotBuildSubmit,
   type BotPlanProgressUpdate,
 } from './buildPlanner.ts';
-import { decideBotAdaptation, resolveEffectiveBotPolicy } from './botAdaptations.ts';
+import {
+  decideBotAdaptation,
+  getAcceptedBotContinuation,
+  resolveEffectiveBotPolicy,
+} from './botAdaptations.ts';
 import { getBotAdaptationState } from './botAdaptationEvidence.ts';
 import { completeAncientBuildSubmitPayload } from './ancientBuildPayload.ts';
 import { planAncientChargeDeclaration } from './ancientBotPlanner.ts';
@@ -70,6 +74,7 @@ const FIRST_STRIKE_TARGET_SHIP_DEF_IDS = ['GUA', 'SAC', 'DOM', 'SPI'] as const;
 
 type PlannedBotIntent = IntentRequest & {
   botProposal?: {
+    sourcePlan: AuthoredBotPlan;
     continuationId?: BotContinuationId;
     continuationScope: boolean;
     progressUpdate?: BotPlanProgressUpdate;
@@ -1168,7 +1173,7 @@ function buildBotIntent(args: {
   }
 
   if (phaseKey === 'build.drawing') {
-    if (!plan) {
+    if (!plan || !sourcePlan) {
       return { debugReason: 'missing_matching_plan' };
     }
 
@@ -1218,7 +1223,10 @@ function buildBotIntent(args: {
           debugReason: `ancient_build_planning_failed:${buildDecision.reason}`,
         };
       }
-      proposedProgressUpdate = buildDecision.proposedPlanProgressUpdate;
+      proposedProgressUpdate = buildDecision.proposedPlanProgressUpdate ??
+        (proposedContinuation && effectiveProgress
+          ? { kind: 'set', progress: effectiveProgress }
+          : undefined);
       plannedBuildPayload = buildDecision.payload;
     } else {
       plannedBuildPayload = planBotBuildSubmit(state, playerId, plan);
@@ -1249,6 +1257,7 @@ function buildBotIntent(args: {
       payload: completedBuildSubmitPayload.payload,
       ...((proposedContinuation || proposedProgressUpdate)
         ? { botProposal: {
+            sourcePlan,
             continuationId: proposedContinuation,
             continuationScope,
             progressUpdate: proposedProgressUpdate,
@@ -1309,7 +1318,7 @@ function buildBotIntent(args: {
       state,
       playerId,
       strategy: ancientStrategy,
-      planProgress: controller.planProgress,
+      planProgress: effectiveProgress,
     });
     if (declarationPlan.kind === 'no_input') {
       return {
@@ -1395,7 +1404,15 @@ export function advanceAcceptedStagedSimulacrumProgress(args: {
     return;
   }
 
-  const currentProgress = controller.planProgress?.simulacrum;
+  const sourcePlan = getAncientAuthoredPlanByStrategyId(controller.chosenPlanId);
+  if (!sourcePlan) return;
+  const continuation = getAcceptedBotContinuation(controller, sourcePlan);
+  const strategyId = continuation
+    ? `${sourcePlan.id}:continuation:${continuation.id}`
+    : sourcePlan.id;
+  if (args.strategy.id !== strategyId) return;
+  const planProgress = continuation ? continuation.progress : controller.planProgress;
+  const currentProgress = planProgress?.simulacrum;
   let completedGoalCount = 0;
   if (typeof currentProgress !== 'undefined') {
     if (
@@ -1470,14 +1487,21 @@ export function advanceAcceptedStagedSimulacrumProgress(args: {
   if (completedGoalCount === 0) return;
 
   const nextProgress: BotPlanProgress = {
-    ...(controller.planProgress ?? {}),
+    ...(planProgress ?? {}),
     simulacrum: {
       strategyId: args.strategy.id,
       completedGoalCount,
       openingComplete: completedGoalCount === policy.costGoals.length,
     },
   };
-  controller.planProgress = nextProgress;
+  if (continuation) {
+    controller.adaptation = {
+      ...controller.adaptation,
+      continuation: { ...continuation, progress: nextProgress },
+    };
+  } else {
+    controller.planProgress = nextProgress;
+  }
 }
 
 export async function runBotsUntilSettled(args: {
@@ -1636,7 +1660,10 @@ export async function runBotsUntilSettled(args: {
         if (acceptedController?.kind === 'bot') {
           const nextController = { ...acceptedController };
           const metadata = getBotAdaptationState(acceptedController);
-          if (metadata && botProposal.continuationId && !metadata.continuation) {
+          const acceptedContinuation = getAcceptedBotContinuation(
+            acceptedController, botProposal.sourcePlan,
+          );
+          if (metadata && botProposal.continuationId && !acceptedContinuation) {
             nextController.adaptation = {
               ...metadata,
               continuation: {
@@ -1648,8 +1675,8 @@ export async function runBotsUntilSettled(args: {
                   : {}),
               },
             };
-          } else if (botProposal.continuationScope && metadata?.continuation && botProposal.progressUpdate) {
-            const continuation = { ...metadata.continuation };
+          } else if (botProposal.continuationScope && acceptedContinuation && botProposal.progressUpdate) {
+            const continuation = { ...acceptedContinuation };
             if (botProposal.progressUpdate.kind === 'set') {
               continuation.progress = botProposal.progressUpdate.progress;
             } else {
@@ -1681,7 +1708,11 @@ export async function runBotsUntilSettled(args: {
             }).strategy
           : null;
         const declarationId = (botIntent.payload as any)?.declarationId;
-        if (acceptedStrategy && typeof declarationId === 'string') {
+        const freshlyAccepted = result.events.some((event: any) =>
+          event.type === 'CHARGE_DECLARATION_ACCEPTED' &&
+          event.playerId === player.id && event.declarationId === declarationId
+        );
+        if (acceptedStrategy && typeof declarationId === 'string' && freshlyAccepted) {
           advanceAcceptedStagedSimulacrumProgress({
             state,
             playerId: player.id,

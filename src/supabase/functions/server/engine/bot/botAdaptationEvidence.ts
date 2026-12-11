@@ -14,7 +14,7 @@ type Milestone = {
   dependencies: string[];
 };
 type OptIn = {
-  trigger: "destruction" | "greed";
+  trigger: "destruction";
   continuation: BotContinuationId;
   milestones: Milestone[];
 };
@@ -24,7 +24,7 @@ const milestone = (
   dependencies: string[],
 ): Milestone => ({ id, counts, dependencies });
 
-/** Authored opt-ins, deliberately separate from every seeded starting pool. */
+/** Authored destruction opt-ins, separate from every seeded starting pool. */
 export const BOT_ADAPTATION_OPT_INS: Readonly<Record<string, OptIn>> = {
   hum_carrier_tactical_wall: {
     trigger: "destruction",
@@ -35,11 +35,6 @@ export const BOT_ADAPTATION_OPT_INS: Readonly<Record<string, OptIn>> = {
     trigger: "destruction",
     continuation: "human_leviathan_pressure",
     milestones: [milestone("LEV1", { LEV: 1 }, ["CAR", "STA"])],
-  },
-  hum_orbital_carrier_earthship_shell: {
-    trigger: "greed",
-    continuation: "human_tactical",
-    milestones: [],
   },
   xen_chrono_queen_standard: {
     trigger: "destruction",
@@ -60,11 +55,6 @@ export const BOT_ADAPTATION_OPT_INS: Readonly<Record<string, OptIn>> = {
       milestone("QUE2", { QUE: 2 }, ["BUG"]),
     ],
   },
-  xen_hive: {
-    trigger: "greed",
-    continuation: "xenite_hive_pressure",
-    milestones: [],
-  },
   cen_greed_dom: {
     trigger: "destruction",
     continuation: "centaur_dom_pressure",
@@ -74,11 +64,6 @@ export const BOT_ADAPTATION_OPT_INS: Readonly<Record<string, OptIn>> = {
     trigger: "destruction",
     continuation: "centaur_redemption_pressure",
     milestones: [milestone("RED1", { RED: 1 }, ["VIG", "WIS"])],
-  },
-  cen_greed_kno_des: {
-    trigger: "greed",
-    continuation: "centaur_greed_pressure",
-    milestones: [],
   },
   anc_cube_quantum_solar_snowball: {
     trigger: "destruction",
@@ -102,11 +87,15 @@ export const BOT_ADAPTATION_OPT_INS: Readonly<Record<string, OptIn>> = {
       ]),
     ],
   },
-  anc_small_econ_siphon: {
-    trigger: "greed",
-    continuation: "ancient_mer_pressure",
-    milestones: [],
-  },
+};
+
+export const BOT_GREED_CONTINUATIONS: Readonly<
+  Record<BotSpeciesId, BotContinuationId>
+> = {
+  HUM: "human_tactical",
+  XEN: "xenite_hive_pressure",
+  CEN: "centaur_greed_pressure",
+  ANC: "ancient_mer_pressure",
 };
 
 const ECON_OPENINGS: Record<

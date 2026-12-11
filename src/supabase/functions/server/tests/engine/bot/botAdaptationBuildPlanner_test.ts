@@ -11,7 +11,10 @@ import { getCentaurBotPlanById } from "../../../engine/bot/centaurPlans.ts";
 import { getAncientAuthoredPlanByStrategyId } from "../../../engine/bot/ancientAuthoredPlans.ts";
 import { resolvePlayerBuildSubmitAuthoritatively } from "../../../engine/intent/buildSubmitResolution.ts";
 import { validateBuildSubmitPayload } from "../../../engine/intent/buildSubmitValidation.ts";
-import { BOT_ADAPTATION_OPT_INS } from "../../../engine/bot/botAdaptationEvidence.ts";
+import {
+  BOT_ADAPTATION_OPT_INS,
+  BOT_GREED_CONTINUATIONS,
+} from "../../../engine/bot/botAdaptationEvidence.ts";
 import type { AuthoredBotPlan } from "../../../engine/bot/botTypes.ts";
 
 function source(id: string): AuthoredBotPlan {
@@ -95,7 +98,8 @@ function create(
           losses: [],
           continuation: {
             sourcePlanId: id,
-            id: BOT_ADAPTATION_OPT_INS[id].continuation,
+            id: BOT_ADAPTATION_OPT_INS[id]?.continuation ??
+              BOT_GREED_CONTINUATIONS[plan.speciesId],
             acceptedTurn: 3,
           },
         },

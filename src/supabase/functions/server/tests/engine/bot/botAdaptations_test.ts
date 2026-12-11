@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {
   BOT_ADAPTATION_OPT_INS,
+  BOT_GREED_CONTINUATIONS,
   recordBotDrawingEvidence,
 } from "../../../engine/bot/botAdaptationEvidence.ts";
 import {
   decideBotAdaptation,
+  getAcceptedBotContinuation,
   resolveEffectiveBotPolicy,
 } from "../../../engine/bot/botAdaptations.ts";
 import {
@@ -36,7 +38,11 @@ import { planBotBuildSubmit } from "../../../engine/bot/buildPlanner.ts";
 import { projectPublicSeatControllers } from "../../../engine/bot/botControllerProjection.ts";
 import { applyIntent } from "../../../engine/intent/IntentReducer.ts";
 import { replaceChargeDeclarationVisibilityState } from "../../../engine/state/chargeDeclarationVisibility.ts";
-import type { AuthoredBotPlan } from "../../../engine/bot/botTypes.ts";
+import { planAncientChargeDeclaration } from "../../../engine/bot/ancientBotPlanner.ts";
+import type {
+  AuthoredBotPlan,
+  BotSpeciesId,
+} from "../../../engine/bot/botTypes.ts";
 
 function source(id: string): AuthoredBotPlan {
   const plan = getHumanBotPlanById(id) ?? getXeniteBotPlanById(id) ??
@@ -241,7 +247,7 @@ for (const [id, stock, loss] of positives) {
   });
 }
 
-Deno.test("all opt-ins retain base choices before evidence and unlisted plans ignore identical evidence", async () => {
+Deno.test("all opt-ins retain base choices before evidence and unlisted plans ignore destruction alone", async () => {
   for (const [id, stock] of positives) {
     const state = create(id, stock);
     state.gameData.ships.enemy = [];
@@ -257,7 +263,6 @@ Deno.test("all opt-ins retain base choices before evidence and unlisted plans ig
     ]
   ) {
     const state = create(id);
-    qualifyGreed(state);
     state.controllersByPlayerId.bot.adaptation.losses = [{
       turnNumber: 2,
       shipDefIds: ["CAR", "ZEN", "VIG", "CUB"],
@@ -266,6 +271,235 @@ Deno.test("all opt-ins retain base choices before evidence and unlisted plans ig
     const expected = planBotBuildSubmit(state, "bot", source(id));
     const result = await runBotsUntilSettled({ state, nowMs: 100 });
     assert.deepEqual(submitted(result.state), expected);
+  }
+});
+
+Deno.test("every starting plan responds to each opponent's recorded exact opening only after reveal", () => {
+  const plans = [
+    ...ACTIVE_HUMAN_BOT_PLANS,
+    ...ACTIVE_XENITE_BOT_PLANS,
+    ...ACTIVE_CENTAUR_BOT_PLANS,
+    ...ACTIVE_ANCIENT_BOT_STRATEGIES,
+  ];
+  for (const plan of plans) {
+    for (
+      const [faction, shipDefId, count] of [
+        ["human", "ORB", 4],
+        ["xenite", "ZEN", 3],
+        ["centaur", "VIG", 4],
+        ["ancient", "NEP", 4],
+      ] as const
+    ) {
+      const state = create(plan.id);
+      state.players[1].faction = faction;
+      state.gameData.ships.enemy = [];
+      state.gameData.turnData.buildDrawingPublicFleetByPlayerId.enemy = [];
+      delete state.controllersByPlayerId.bot.adaptation;
+      recordBotDrawingEvidence(state, 1, []);
+      recordBotDrawingEvidence(
+        state,
+        2,
+        Array.from({ length: count }, () => ({
+          type: "BATTLE_LOG_CAPTURE_BUILD_MANUAL",
+          playerId: "enemy",
+          shipDefId,
+        })),
+      );
+      const before = structuredClone(state);
+      assert.equal(
+        decide(state)?.continuationId,
+        BOT_GREED_CONTINUATIONS[plan.speciesId as BotSpeciesId],
+        `${plan.id} vs ${faction}`,
+      );
+      assert.deepEqual(state, before);
+      state.gameData.turnNumber = 2;
+      assert.equal(decide(state), null);
+    }
+  }
+});
+
+for (
+  const id of [
+    "hum_defense_orbit",
+    "xen_mass_bug_basics",
+    "cen_fury_rush",
+    "anc_mer_aggro",
+    "anc_spiral_nep_aggro",
+  ]
+) {
+  Deno.test(`newly eligible ${id} submits and reloads its species greed continuation`, async () => {
+    const state = create(id);
+    qualifyGreed(state);
+    const originalPayload = planBotBuildSubmit(state, "bot", source(id));
+    const run = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.ok(run.events.some((event) => event.type === "BUILD_SUBMITTED"));
+    assert.equal(
+      run.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+      false,
+    );
+    const controller = JSON.parse(
+      JSON.stringify(run.state.controllersByPlayerId.bot),
+    );
+    assert.equal(controller.chosenPlanId, id);
+    assert.equal(controller.adaptation.continuation.sourcePlanId, id);
+    const expectedId = BOT_GREED_CONTINUATIONS[source(id).speciesId];
+    assert.equal(controller.adaptation.continuation.id, expectedId);
+    const policy = resolveEffectiveBotPolicy({
+      controller,
+      sourcePlan: source(id),
+      sourceStrategy: getAncientBotStrategyById(id) ?? undefined,
+    });
+    assert.equal(policy.plan.continuationBuild, expectedId);
+    if (id === "anc_spiral_nep_aggro") {
+      assert.notDeepEqual(submitted(run.state), originalPayload);
+      assert.ok(
+        submitted(run.state).builds.some((build: any) =>
+          build.shipDefId === "MER"
+        ),
+      );
+      assert.equal(
+        submitted(run.state).builds.some((build: any) =>
+          build.shipDefId === "SPI"
+        ),
+        false,
+      );
+    }
+  });
+}
+
+Deno.test("Ancient turn-one banking retains opening proof through normal later plan selection", async () => {
+  const state = create("anc_mer_aggro");
+  state.gameId = "representative-3";
+  state.controllersByPlayerId.bot.chosenPlanId = null;
+  delete state.controllersByPlayerId.bot.adaptation;
+  recordBotDrawingEvidence(
+    state,
+    1,
+    Array.from({ length: 4 }, () => ({
+      type: "BATTLE_LOG_CAPTURE_BUILD_MANUAL",
+      playerId: "enemy",
+      shipDefId: "ORB",
+    })),
+  );
+  recordBotDrawingEvidence(state, 2, []);
+  const run = await runBotsUntilSettled({ state, nowMs: 100 });
+  const controller = run.state.controllersByPlayerId.bot;
+  const chosen = chooseAncientOpeningStrategy({
+    gameId: state.gameId,
+    turnNumber: 3,
+    availableOrdinaryLines: 12,
+  });
+  assert.equal(chosen.kind, "selected");
+  if (chosen.kind !== "selected") return;
+  assert.equal(controller.chosenPlanId, chosen.strategyId);
+  assert.equal(controller.adaptation.continuation.id, "ancient_mer_pressure");
+  assert.equal(controller.adaptation.opening.qualifiedTurn, 1);
+
+  const gap = create("anc_spiral_nep_aggro");
+  delete gap.controllersByPlayerId.bot.adaptation;
+  recordBotDrawingEvidence(
+    gap,
+    2,
+    Array.from({ length: 4 }, () => ({
+      type: "BATTLE_LOG_CAPTURE_BUILD_MANUAL",
+      playerId: "enemy",
+      shipDefId: "ORB",
+    })),
+  );
+  assert.equal(decide(gap), null);
+});
+
+Deno.test("stored-pivot validation consistently frees stale slots and preserves valid accepted pivots", async () => {
+  for (
+    const stale of [
+      { sourcePlanId: "hum_defense_orbit", acceptedTurn: 1 },
+      { sourcePlanId: "hum_leviathan", id: "human_tactical", acceptedTurn: 1 },
+      {
+        sourcePlanId: "hum_defense_orbit",
+        id: "xenite_hive_pressure",
+        acceptedTurn: 1,
+      },
+      {
+        sourcePlanId: "hum_defense_orbit",
+        id: "human_leviathan_pressure",
+        acceptedTurn: 1,
+      },
+    ]
+  ) {
+    const state = create("hum_defense_orbit");
+    qualifyGreed(state);
+    state.controllersByPlayerId.bot.adaptation.continuation = structuredClone(
+      stale,
+    );
+    assert.equal(
+      getAcceptedBotContinuation(
+        state.controllersByPlayerId.bot,
+        source("hum_defense_orbit"),
+      ),
+      undefined,
+    );
+    assert.equal(
+      resolveEffectiveBotPolicy({
+        controller: state.controllersByPlayerId.bot,
+        sourcePlan: source("hum_defense_orbit"),
+      }).plan.id,
+      "hum_defense_orbit",
+    );
+    assert.equal(decide(state)?.continuationId, "human_tactical");
+    state.gameData.turnData.commitments.BUILD_3 = {
+      bot: { commitHash: "existing" },
+    };
+    const rejected = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.ok(
+      rejected.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+    );
+    assert.deepEqual(
+      rejected.state.controllersByPlayerId.bot.adaptation.continuation,
+      stale,
+    );
+    delete rejected.state.gameData.turnData.commitments.BUILD_3;
+    const accepted = await runBotsUntilSettled({
+      state: rejected.state,
+      nowMs: 101,
+    });
+    const controller = JSON.parse(
+      JSON.stringify(accepted.state.controllersByPlayerId.bot),
+    );
+    assert.equal(controller.adaptation.continuation.id, "human_tactical");
+    assert.equal(
+      controller.adaptation.continuation.sourcePlanId,
+      "hum_defense_orbit",
+    );
+    assert.equal(controller.adaptation.continuation.acceptedTurn, 3);
+    const next = create("hum_defense_orbit");
+    next.controllersByPlayerId.bot = controller;
+    qualifyGreed(next);
+    assert.equal(decide(next), null);
+  }
+
+  for (
+    const [id, continuationId] of [
+      ["hum_orbital_carrier_earthship_shell", "human_tactical"],
+      ["hum_leviathan", "human_leviathan_pressure"],
+    ]
+  ) {
+    const state = create(id);
+    const legacy = { sourcePlanId: id, id: continuationId, acceptedTurn: 1 };
+    state.controllersByPlayerId.bot.adaptation.continuation = legacy;
+    qualifyGreed(state);
+    assert.equal(decide(state), null);
+    assert.equal(
+      resolveEffectiveBotPolicy({
+        controller: state.controllersByPlayerId.bot,
+        sourcePlan: source(id),
+      }).plan.continuationBuild,
+      continuationId,
+    );
+    const run = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.deepEqual(
+      run.state.controllersByPlayerId.bot.adaptation.continuation,
+      legacy,
+    );
   }
 });
 
@@ -311,6 +545,103 @@ Deno.test("proactive rescue is restricted to a qualified pending milestone, neve
     XEN: 6,
   }, "ZEN");
   assert.equal(decide(second), null);
+});
+
+Deno.test("destruction wins every overlapping authored response and a persistent pivot owns later draws", async () => {
+  for (
+    const [id, stock, loss] of positives.filter(([id]) =>
+      BOT_ADAPTATION_OPT_INS[id]
+    )
+  ) {
+    const state = create(id, stock, loss);
+    const destruction = decide(state);
+    assert.ok(destruction, id);
+    qualifyGreed(state);
+    assert.deepEqual(decide(state), destruction, id);
+    const run = await runBotsUntilSettled({ state, nowMs: 100 });
+    assert.ok(run.events.some((event) => event.type === "BUILD_SUBMITTED"));
+    const accepted =
+      run.state.controllersByPlayerId.bot.adaptation.continuation;
+    if (id === "hum_carrier_tactical_wall") {
+      assert.equal(accepted, undefined);
+    } else {
+      assert.equal(accepted.id, BOT_ADAPTATION_OPT_INS[id].continuation);
+      const next = create(id);
+      next.controllersByPlayerId.bot = structuredClone(
+        run.state.controllersByPlayerId.bot,
+      );
+      assert.equal(decide(next), null);
+    }
+  }
+});
+
+Deno.test("Wall deferral and affordable rescue defer greed for one draw, then reconsider", async () => {
+  const wall = create("hum_carrier_tactical_wall", { DEF: 2, FIG: 1 }, "CAR");
+  qualifyGreed(wall);
+  const deferred = decide(wall)!;
+  assert.equal(deferred.continuationId, undefined);
+  assert.deepEqual(
+    deferred.plan.drawingPrelude,
+    source("hum_carrier_tactical_wall").drawingPrelude,
+  );
+  const first = await runBotsUntilSettled({ state: wall, nowMs: 100 });
+  assert.equal(
+    first.state.controllersByPlayerId.bot.adaptation.continuation,
+    undefined,
+  );
+  const next = create("hum_carrier_tactical_wall");
+  next.controllersByPlayerId.bot = JSON.parse(
+    JSON.stringify(first.state.controllersByPlayerId.bot),
+  );
+  next.gameData.ships.enemy = [];
+  next.gameData.turnData.buildDrawingPublicFleetByPlayerId.enemy = [];
+  next.gameData.turnNumber = 4;
+  next.gameData.turnData.turnNumber = 4;
+  for (
+    const entry of Object.values(
+      next.gameData.turnData.drawingPreludeByPlayerId,
+    ) as any[]
+  ) entry.turnNumber = 4;
+  const greed = decide(next)!;
+  assert.equal(greed.continuationId, "human_tactical");
+  assert.deepEqual(greed.plan.drawingPrelude?.CAR, {
+    mode: "tactical_components",
+  });
+  const second = await runBotsUntilSettled({ state: next, nowMs: 101 });
+  const controller = JSON.parse(
+    JSON.stringify(second.state.controllersByPlayerId.bot),
+  );
+  assert.equal(controller.adaptation.continuation.id, "human_tactical");
+  assert.deepEqual(
+    resolveEffectiveBotPolicy({
+      controller,
+      sourcePlan: source("hum_carrier_tactical_wall"),
+    }).plan.drawingPrelude?.CAR,
+    { mode: "tactical_components" },
+  );
+
+  const rescue = create("xen_chrono_queen_standard", { ZEN: 1, XEN: 6 });
+  qualifyGreed(rescue);
+  assert.equal(decide(rescue)?.plan.priorityReadyUpgrade, "CHR");
+  const rescued = await runBotsUntilSettled({ state: rescue, nowMs: 102 });
+  assert.equal(
+    rescued.state.controllersByPlayerId.bot.adaptation.continuation,
+    undefined,
+  );
+  const reconsidered = create("xen_chrono_queen_standard");
+  reconsidered.controllersByPlayerId.bot = structuredClone(
+    rescued.state.controllersByPlayerId.bot,
+  );
+  reconsidered.gameData.ships.enemy = [];
+  reconsidered.gameData.turnData.buildDrawingPublicFleetByPlayerId.enemy = [];
+  reconsidered.gameData.turnNumber = 4;
+  reconsidered.gameData.turnData.turnNumber = 4;
+  for (
+    const entry of Object.values(
+      reconsidered.gameData.turnData.drawingPreludeByPlayerId,
+    ) as any[]
+  ) entry.turnNumber = 4;
+  assert.equal(decide(reconsidered)?.continuationId, "xenite_hive_pressure");
 });
 
 Deno.test("Human recurrence requires latest loss in each of the preceding two distinct battles", () => {
@@ -613,7 +944,258 @@ Deno.test("Ancient effective Solar strategy disables future Simulacrum without e
   ]);
 });
 
-Deno.test("TAC Carrier policy fills successive shortages within a batch and source prelude remains unchanged before acceptance", () => {
+Deno.test("Vortex greed inherits staged progress, advances only a fresh declaration and skips completed stages next battle", async () => {
+  const id = "anc_vortex_simulacrum";
+  const state = create(id, { NEP: 3 });
+  qualifyGreed(state);
+  const oldProgress = {
+    simulacrum: {
+      strategyId: id,
+      completedGoalCount: 1,
+      openingComplete: false,
+    },
+    committedBuildGroup: {
+      planId: id,
+      groupKey: "source-only",
+      branchId: "plu",
+      shipDefId: "PLU",
+      startingCount: 0,
+      targetCount: 3,
+    },
+  };
+  state.controllersByPlayerId.bot.planProgress = structuredClone(oldProgress);
+  const earlierCopy = {
+    pendingCopyId: "earlier-copy",
+    declarationId: "earlier-declaration",
+    ownerPlayerId: "bot",
+    sourceTargetInstanceId: "earlier-def",
+    copiedShipDefId: "DEF",
+    queuedTurnNumber: 2,
+    materializationTurnNumber: 4,
+    queueOrder: 0,
+    capturedStartOfBattleCharges: 0,
+    permanentConfiguration: {},
+    sourceMode: "primary",
+    status: "queued",
+  };
+  state.gameData.ancient.pendingSimulacrumCopies = [
+    structuredClone(earlierCopy),
+  ];
+  // Inherited progress is a proposal until the build is accepted.
+  state.gameData.turnData.commitments.BUILD_3 = {
+    bot: { commitHash: "existing" },
+  };
+  const rejected = await runBotsUntilSettled({ state, nowMs: 100 });
+  assert.ok(
+    rejected.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+  );
+  assert.equal(
+    rejected.state.controllersByPlayerId.bot.adaptation.continuation,
+    undefined,
+  );
+  assert.deepEqual(
+    rejected.state.controllersByPlayerId.bot.planProgress,
+    oldProgress,
+  );
+  delete rejected.state.gameData.turnData.commitments.BUILD_3;
+  const pivot = await runBotsUntilSettled({
+    state: rejected.state,
+    nowMs: 101,
+  });
+  let controller = JSON.parse(
+    JSON.stringify(pivot.state.controllersByPlayerId.bot),
+  );
+  const strategyId = `${id}:continuation:ancient_mer_pressure`;
+  assert.deepEqual(controller.adaptation.continuation.progress, {
+    simulacrum: { strategyId, completedGoalCount: 1, openingComplete: false },
+  });
+  assert.deepEqual(controller.planProgress, oldProgress);
+  assert.deepEqual(pivot.state.gameData.ancient.pendingSimulacrumCopies, [
+    earlierCopy,
+  ]);
+  const effective = resolveEffectiveBotPolicy({
+    controller,
+    sourcePlan: source(id),
+    sourceStrategy: getAncientBotStrategyById(id)!,
+  });
+  assert.deepEqual(
+    effective.strategy!.solarPolicy,
+    getAncientBotStrategyById(id)!.solarPolicy,
+  );
+
+  const chargeState = (turn: number, copies: any[]) => {
+    const charge = create(id, { NEP: 3 });
+    charge.controllersByPlayerId.bot = structuredClone(controller);
+    charge.turnNumber = turn;
+    charge.gameData.turnNumber = turn;
+    charge.gameData.currentPhase = "battle";
+    charge.gameData.currentSubPhase = "charge_declaration";
+    charge.gameData.turnData.turnNumber = turn;
+    charge.gameData.turnData.currentMajorPhase = "battle";
+    charge.gameData.turnData.currentSubPhase = "charge_declaration";
+    charge.gameData.ships.enemy = [
+      ship("enemy-def", "DEF"),
+      ship("enemy-fig", "FIG"),
+    ];
+    charge.gameData.turnData.chargeDeclarationEligibleSourceIdsByPlayerId = {
+      bot: [],
+      enemy: [],
+    };
+    charge.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId =
+      structuredClone(charge.gameData.ships);
+    charge.gameData.ancient.pendingSimulacrumCopies = structuredClone(copies);
+    charge.gameData.ancient.energyByPlayerId = {
+      bot: {
+        battleTurnNumber: turn,
+        pool: { green: 4, red: 4, blue: 5 },
+        sources: [],
+      },
+      enemy: {
+        battleTurnNumber: turn,
+        pool: { green: 0, red: 0, blue: 0 },
+        sources: [],
+      },
+    };
+    replaceChargeDeclarationVisibilityState(charge);
+    return charge;
+  };
+  const charge = chargeState(3, [earlierCopy]);
+  const planned = planAncientChargeDeclaration({
+    state: charge,
+    playerId: "bot",
+    strategy: effective.strategy!,
+    planProgress: effective.progress,
+  });
+  assert.equal(planned.kind, "submit");
+  if (planned.kind !== "submit") return;
+  assert.deepEqual(
+    planned.payload.solarCasts.filter((cast) => cast.solarPowerId === "SSIM"),
+    [
+      { solarPowerId: "SSIM", targetInstanceId: "enemy-fig" },
+    ],
+  );
+  const declared = await runBotsUntilSettled({ state: charge, nowMs: 102 });
+  assert.equal(
+    declared.events.filter((event) =>
+      event.type === "CHARGE_DECLARATION_ACCEPTED" &&
+      event.playerId === "bot" &&
+      event.declarationId === planned.payload.declarationId
+    ).length,
+    1,
+  );
+  controller = JSON.parse(
+    JSON.stringify(declared.state.controllersByPlayerId.bot),
+  );
+  assert.deepEqual(controller.adaptation.continuation.progress, {
+    simulacrum: { strategyId, completedGoalCount: 2, openingComplete: true },
+  });
+  assert.deepEqual(controller.planProgress, oldProgress);
+  const copies = declared.state.gameData.ancient.pendingSimulacrumCopies;
+  assert.deepEqual(copies[0], earlierCopy);
+  assert.equal(copies.length, 2);
+  assert.equal(copies[1].copiedShipDefId, "FIG");
+
+  const beforeRetry = structuredClone(declared.state);
+  const retried = await applyIntent(declared.state, "bot", {
+    gameId: charge.gameId,
+    intentType: "CHARGE_DECLARATION_SUBMIT",
+    turnNumber: 3,
+    payload: planned.payload,
+    nonce: "greed-staged-retry",
+  }, 103);
+  assert.equal(retried.ok, true);
+  assert.deepEqual(retried.events, []);
+  assert.deepEqual(retried.state, beforeRetry);
+  const retriedRunner = await runBotsUntilSettled({
+    state: retried.state,
+    nowMs: 104,
+  });
+  assert.equal(retriedRunner.botStepsApplied, 0);
+  assert.deepEqual(retriedRunner.state.controllersByPlayerId.bot, controller);
+
+  const nextBattle = await runBotsUntilSettled({
+    state: chargeState(4, copies),
+    nowMs: 105,
+  });
+  assert.ok(
+    nextBattle.events.some((event) =>
+      event.type === "CHARGE_DECLARATION_ACCEPTED"
+    ),
+  );
+  const nextAccepted =
+    nextBattle.state.gameData.ancient.acceptedDeclarationByPlayerId.bot;
+  assert.equal(
+    nextAccepted.solarCasts.some((cast: any) => cast.solarPowerId === "SSIM"),
+    false,
+  );
+  assert.ok(
+    nextAccepted.solarCasts.some((cast: any) => cast.solarPowerId === "SVOR"),
+  );
+  assert.deepEqual(nextBattle.state.controllersByPlayerId.bot, controller);
+  assert.deepEqual(
+    nextBattle.state.gameData.ancient.pendingSimulacrumCopies,
+    copies,
+  );
+});
+
+Deno.test("greed inherits only valid progress belonging to a retained staged Solar policy", () => {
+  for (
+    const progress of [
+      {
+        strategyId: "anc_silly_simulacrum",
+        completedGoalCount: 1,
+        openingComplete: false,
+      },
+      {
+        strategyId: "anc_vortex_simulacrum",
+        completedGoalCount: -1,
+        openingComplete: false,
+      },
+      {
+        strategyId: "anc_vortex_simulacrum",
+        completedGoalCount: 3,
+        openingComplete: false,
+      },
+      {
+        strategyId: "anc_vortex_simulacrum",
+        completedGoalCount: 1,
+        openingComplete: true,
+      },
+      {
+        strategyId: "anc_vortex_simulacrum",
+        completedGoalCount: 1,
+        openingComplete: false,
+        unrelated: true,
+      },
+    ]
+  ) {
+    const state = create("anc_vortex_simulacrum");
+    qualifyGreed(state);
+    state.controllersByPlayerId.bot.planProgress = { simulacrum: progress };
+    assert.equal(decide(state)?.progress, undefined);
+    assert.deepEqual(state.controllersByPlayerId.bot.planProgress, {
+      simulacrum: progress,
+    });
+  }
+  const complete = create("anc_vortex_simulacrum");
+  qualifyGreed(complete);
+  complete.controllersByPlayerId.bot.planProgress = {
+    simulacrum: {
+      strategyId: "anc_vortex_simulacrum",
+      completedGoalCount: 2,
+      openingComplete: true,
+    },
+  };
+  assert.equal(decide(complete)?.progress?.simulacrum?.completedGoalCount, 2);
+  const unrelated = create("anc_silly_simulacrum");
+  qualifyGreed(unrelated);
+  unrelated.controllersByPlayerId.bot.planProgress = structuredClone(
+    complete.controllersByPlayerId.bot.planProgress,
+  );
+  assert.equal(decide(unrelated)?.progress, undefined);
+});
+
+Deno.test("TAC Carrier policy fills successive shortages within a batch and source prelude remains unchanged before acceptance", async () => {
   const state = create("hum_orbital_carrier_earthship_shell", { CAR: 3 });
   qualifyGreed(state);
   state.gameData.ships.bot.forEach((entry: any) => entry.chargesCurrent = 6);
@@ -650,6 +1232,53 @@ Deno.test("TAC Carrier policy fills successive shortages within a batch and sour
     (adapted!.payload as any).actions.map((action: any) => action.choiceId),
     ["defender", "defender", "fighter"],
   );
+  const run = await runBotsUntilSettled({ state, nowMs: 100 });
+  assert.equal(
+    run.events.some((event) => event.type === "BOT_INTENT_REJECTED"),
+    false,
+    JSON.stringify(run.events),
+  );
+  assert.deepEqual(
+    run.events.filter((event) =>
+      event.type === "POWER_USED" && event.actionId === "CAR#0"
+    )
+      .map((event) => event.choiceId),
+    ["defender", "defender", "defender"],
+  );
+  assert.equal(
+    run.state.controllersByPlayerId.bot.adaptation.continuation.id,
+    "human_tactical",
+  );
+});
+
+Deno.test("every Human greed continuation applies TAC Carrier production, including Tactical Wall after reload", () => {
+  for (const plan of ACTIVE_HUMAN_BOT_PLANS) {
+    const state = create(plan.id);
+    qualifyGreed(state);
+    state.gameData.ships.enemy = [];
+    state.gameData.turnData.buildDrawingPublicFleetByPlayerId.enemy = [];
+    const greed = decide(state)!;
+    assert.equal(greed.continuationId, "human_tactical");
+    assert.deepEqual(greed.plan.drawingPrelude?.CAR, {
+      mode: "tactical_components",
+    }, plan.id);
+    state.controllersByPlayerId.bot.adaptation.continuation = {
+      sourcePlanId: plan.id,
+      id: "human_tactical",
+      acceptedTurn: 2,
+    };
+    const reloaded = JSON.parse(
+      JSON.stringify(state.controllersByPlayerId.bot),
+    );
+    assert.deepEqual(
+      resolveEffectiveBotPolicy({
+        controller: reloaded,
+        sourcePlan: plan,
+      }).plan.drawingPrelude?.CAR,
+      { mode: "tactical_components" },
+      plan.id,
+    );
+  }
 });
 
 Deno.test("effective plans never mutate active registries or seeded choices and public projection omits all private metadata", () => {

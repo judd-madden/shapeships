@@ -7,6 +7,7 @@ import type {
 import type { AncientBotStrategy } from "./ancientPlans.ts";
 import {
   BOT_ADAPTATION_OPT_INS,
+  BOT_GREED_CONTINUATIONS,
   getBotAdaptationState,
 } from "./botAdaptationEvidence.ts";
 import {
@@ -38,6 +39,7 @@ function continuationPolicy(
   source: AuthoredBotPlan,
   id: BotContinuationId,
   strategy?: AncientBotStrategy,
+  persistent = true,
 ): EffectiveBotPolicy {
   const plan: AuthoredBotPlan = {
     ...source,
@@ -50,7 +52,7 @@ function continuationPolicy(
   };
   if (
     id === "human_tactical" &&
-    source.id === "hum_orbital_carrier_earthship_shell"
+    persistent
   ) {
     plan.drawingPrelude = {
       ...source.drawingPrelude,
@@ -103,18 +105,30 @@ function continuationPolicy(
   return { plan, strategy: effectiveStrategy };
 }
 
+/** A stale record neither changes policy nor occupies the persistent pivot slot. */
+export function getAcceptedBotContinuation(
+  controller: any,
+  sourcePlan: AuthoredBotPlan,
+): BotAdaptationState["continuation"] {
+  const accepted = getBotAdaptationState(controller)?.continuation;
+  const destruction = BOT_ADAPTATION_OPT_INS[sourcePlan.id];
+  if (
+    !accepted || controller.chosenPlanId !== sourcePlan.id ||
+    controller.speciesId !== sourcePlan.speciesId ||
+    accepted.sourcePlanId !== sourcePlan.id ||
+    (accepted.id !== BOT_GREED_CONTINUATIONS[sourcePlan.speciesId] &&
+      (!destruction || accepted.id !== destruction.continuation))
+  ) return undefined;
+  return accepted;
+}
+
 export function resolveEffectiveBotPolicy(args: {
   controller: any;
   sourcePlan: AuthoredBotPlan;
   sourceStrategy?: AncientBotStrategy;
 }): EffectiveBotPolicy {
-  const metadata = getBotAdaptationState(args.controller);
-  const accepted = metadata?.continuation;
-  const config = BOT_ADAPTATION_OPT_INS[args.sourcePlan.id];
-  if (
-    !accepted || accepted.sourcePlanId !== args.sourcePlan.id ||
-    config?.continuation !== accepted.id
-  ) {
+  const accepted = getAcceptedBotContinuation(args.controller, args.sourcePlan);
+  if (!accepted) {
     return {
       plan: args.sourcePlan,
       strategy: args.sourceStrategy,
@@ -124,6 +138,35 @@ export function resolveEffectiveBotPolicy(args: {
   return {
     ...continuationPolicy(args.sourcePlan, accepted.id, args.sourceStrategy),
     progress: accepted.progress,
+  };
+}
+
+function inheritStagedSimulacrumProgress(
+  controller: any,
+  sourceStrategy: AncientBotStrategy | undefined,
+  effectiveStrategy: AncientBotStrategy | undefined,
+): BotPlanProgress | undefined {
+  const policy = effectiveStrategy?.solarPolicy?.simulacrum;
+  const progress = controller.planProgress?.simulacrum;
+  if (
+    !effectiveStrategy || policy?.mode !== "staged_cost_goals" ||
+    !progress || typeof progress !== "object" ||
+    Object.keys(progress).some((key) =>
+      !["strategyId", "completedGoalCount", "openingComplete"].includes(key)
+    ) ||
+    progress?.strategyId !== sourceStrategy?.id ||
+    !Number.isSafeInteger(progress?.completedGoalCount) ||
+    progress.completedGoalCount < 0 ||
+    progress.completedGoalCount > policy.costGoals.length ||
+    progress.openingComplete !==
+      (progress.completedGoalCount === policy.costGoals.length)
+  ) return undefined;
+  return {
+    simulacrum: {
+      strategyId: effectiveStrategy.id,
+      completedGoalCount: progress.completedGoalCount,
+      openingComplete: progress.openingComplete,
+    },
   };
 }
 
@@ -186,7 +229,9 @@ function pendingRoute(
 ): Route | null {
   const config = BOT_ADAPTATION_OPT_INS[source.id];
   const completion = metadata.completion;
-  if (!completion?.known || completion.planId !== source.id) return null;
+  if (!config || !completion?.known || completion.planId !== source.id) {
+    return null;
+  }
   const pending = config.milestones.find((item) =>
     !completion.milestones.includes(item.id)
   );
@@ -294,8 +339,7 @@ export function decideBotAdaptation(args: {
   const { state, playerId, sourcePlan: source } = args;
   const controller = state.controllersByPlayerId?.[playerId];
   const metadata = getBotAdaptationState(controller);
-  const config = BOT_ADAPTATION_OPT_INS[source.id];
-  if (!metadata || !config || metadata.continuation) return null;
+  if (!metadata || getAcceptedBotContinuation(controller, source)) return null;
   const turn = state.gameData.turnNumber;
   const projection = projectDrawingPreludeFleetsForViewerWithAvailability(
     state,
@@ -303,22 +347,39 @@ export function decideBotAdaptation(args: {
     playerId,
   );
   if (!projection.projectionAvailable) return null;
-  if (config.trigger === "greed") {
-    if (
-      metadata.opening.status !== "qualified" ||
-      metadata.opening.qualifiedTurn! >= turn
-    ) return null;
-    return {
-      ...continuationPolicy(source, config.continuation, args.sourceStrategy),
-      continuationId: config.continuation,
-    };
-  }
-  const route = pendingRoute(state, playerId, source, metadata);
-  if (!route) return null;
   const publicState = {
     ...state,
     gameData: { ...state.gameData, ships: projection.fleets },
   };
+  const destruction = decideDestructionAdaptation(args, metadata, publicState);
+  if (destruction) return destruction;
+  if (
+    metadata.opening.status !== "qualified" ||
+    metadata.opening.qualifiedTurn! >= turn
+  ) return null;
+  const id = BOT_GREED_CONTINUATIONS[source.speciesId];
+  const policy = continuationPolicy(source, id, args.sourceStrategy);
+  return {
+    ...policy,
+    continuationId: id,
+    progress: inheritStagedSimulacrumProgress(
+      controller,
+      args.sourceStrategy,
+      policy.strategy,
+    ),
+  };
+}
+
+function decideDestructionAdaptation(
+  args: Parameters<typeof decideBotAdaptation>[0],
+  metadata: BotAdaptationState,
+  publicState: any,
+): BotAdaptationDecision | null {
+  const { state, playerId, sourcePlan: source } = args;
+  const config = BOT_ADAPTATION_OPT_INS[source.id];
+  const route = pendingRoute(state, playerId, source, metadata);
+  if (!route) return null;
+  const turn = state.gameData.turnNumber;
   const latest = new Set(
     metadata.losses.find((loss) => loss.turnNumber === turn - 1)?.shipDefIds ??
       [],
@@ -363,13 +424,14 @@ export function decideBotAdaptation(args: {
     return {
       plan: { ...source, priorityReadyUpgrade: route.upgrade },
       strategy: args.sourceStrategy,
-      progress: controller.planProgress,
+      progress: state.controllersByPlayerId[playerId].planProgress,
     };
   }
   const policy = continuationPolicy(
     source,
     config.continuation,
     args.sourceStrategy,
+    source.id !== "hum_carrier_tactical_wall",
   );
   return source.id === "hum_carrier_tactical_wall"
     ? policy
