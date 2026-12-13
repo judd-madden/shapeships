@@ -47,6 +47,8 @@ Historical phase roadmaps and planning records retained as implementation contex
 - [Phase 22 Addendum - Integration Review](<plans/Phase 22 Addendum - Integration Review.md>) - account integration review and operational guidance
 - [Phase 23 Music](<plans/Phase 23 Music.md>) - background music roadmap and 23.1–23.3 implementation records
 - [Phase 24 Undo](<plans/Phase 24 Undo.md>) - Drawing Undo roadmap and implementation records
+- [Phase 25 Fast Mode](<plans/Phase 25 Fast Mode.md>) - Fast Mode and turn speed roadmap and records
+- [Phase 25 Addendum - Turn Speed Investigation](<plans/Phase 25 Addendum - Turn Speed Investigation.md>) - 25.0 network, server and clock investigation
 
 Use [the current repository status](../VERSION.md) for current implementation posture, the canonical definitions and authoritative server implementation for current gameplay, and the contracts for stable architecture and ownership rules.
 
