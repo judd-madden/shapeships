@@ -71,11 +71,11 @@ interface MobileGameLayoutProps {
   firstTurnBuildHelperDismissSignal?: number;
   onFirstTurnBuildHelperDismiss?: () => void;
   soundEnabled: boolean;
-  boardFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   onSoundEnabledChange: (checked: boolean) => void;
-  onBoardFlashEnabledChange: (checked: boolean) => void;
+  onFastModeEnabledChange: (checked: boolean) => void;
   onToggleSound: () => void;
-  onToggleBoardFlash: () => void;
+  onToggleFastMode: () => void;
   onReturnToMainMenu: () => void;
 }
 
@@ -134,11 +134,11 @@ export function MobileGameLayout({
   firstTurnBuildHelperDismissSignal = 0,
   onFirstTurnBuildHelperDismiss,
   soundEnabled,
-  boardFlashEnabled,
+  fastModeEnabled,
   onSoundEnabledChange,
-  onBoardFlashEnabledChange,
+  onFastModeEnabledChange,
   onToggleSound,
-  onToggleBoardFlash,
+  onToggleFastMode,
   onReturnToMainMenu,
 }: MobileGameLayoutProps) {
   const isBattleReveal = actionPanelVm.menu.phaseKey === 'battle.reveal';
@@ -992,11 +992,11 @@ export function MobileGameLayout({
                 onClose={handleReturnToBoard}
                 onReturnToMainMenu={onReturnToMainMenu}
                 soundEnabled={soundEnabled}
-                boardFlashEnabled={boardFlashEnabled}
+                fastModeEnabled={fastModeEnabled}
                 onSoundEnabledChange={onSoundEnabledChange}
-                onBoardFlashEnabledChange={onBoardFlashEnabledChange}
+                onFastModeEnabledChange={onFastModeEnabledChange}
                 onToggleSound={onToggleSound}
-                onToggleBoardFlash={onToggleBoardFlash}
+                onToggleFastMode={onToggleFastMode}
               />
             )}
           </div>

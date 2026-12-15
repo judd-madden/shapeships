@@ -1,6 +1,6 @@
 // src/components/ui/primitives/dice/Dice.tsx
 import { useEffect, useRef, useState } from "react";
-import { DICE_VISUAL_ROLL_DURATION_MS } from "../../../../game/client/gameSession/clienteffects/turnPhasePresentationTiming";
+import { DICE_VISUAL_ROLL_DURATION_MS, getDiceFaceStepMs } from "../../../../game/client/gameSession/clienteffects/turnPhasePresentationTiming";
 
 import imgD1 from "../../../../graphics/global/d1.png";
 import imgD2 from "../../../../graphics/global/d2.png";
@@ -23,6 +23,7 @@ interface DiceProps {
     value: 1 | 2 | 3 | 4 | 5 | 6;
     animateKey?: number | string;
     animateOnMount?: boolean;
+    rollDurationMs?: number;
     className?: string;
 
     // NEW (optional): rotation feature toggle + tuning
@@ -30,12 +31,11 @@ interface DiceProps {
     rotateMaxDeg?: number; // e.g. 45
 }
 
-const STEP_MS = 180;
-
 export function Dice({
     value,
     animateKey,
     animateOnMount = false,
+    rollDurationMs = DICE_VISUAL_ROLL_DURATION_MS,
     className = "",
     enableRotate = true,
     rotateMaxDeg = 45,
@@ -44,6 +44,8 @@ export function Dice({
     const [isRolling, setIsRolling] = useState(false);
     const [rollRotateDeg, setRollRotateDeg] = useState(0);
 
+    const durationRef = useRef(rollDurationMs);
+    durationRef.current = rollDurationMs;
     const prevAnimateKeyRef = useRef<number | string | undefined>(animateKey);
     const isMountedRef = useRef(false);
 
@@ -94,6 +96,8 @@ export function Dice({
             setRollRotateDeg(0);
         }
 
+        const capturedDurationMs = durationRef.current;
+        const stepMs = getDiceFaceStepMs(capturedDurationMs);
         const steps = 10;
 
         // Build a deterministic sequence of faces to show (no repeats, avoid final)
@@ -118,7 +122,7 @@ export function Dice({
         for (let i = 1; i < seq.length; i++) {
             const t = window.setTimeout(() => {
                 setDisplayValue(seq[i]);
-            }, i * STEP_MS);
+            }, i * stepMs);
 
             timersRef.current.timeouts.push(t);
         }
@@ -128,7 +132,7 @@ export function Dice({
             clearTimers();
             setDisplayValue(value);
             setIsRolling(false);
-        }, DICE_VISUAL_ROLL_DURATION_MS);
+        }, capturedDurationMs);
 
         return () => clearTimers();
     }, [value, animateKey, animateOnMount, enableRotate, rotateMaxDeg]);

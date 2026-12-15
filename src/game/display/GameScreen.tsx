@@ -19,6 +19,7 @@ import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo } from 
 import { useGameSound } from '../client/audio/useGameSound';
 import { useMusicGame } from '../client/audio/music/useMusic';
 import { getPlayerPreference, setPreference } from '../client/preferences/playerPreferences';
+import { getFastModeEnabled, setFastModeEnabled as persistFastModeEnabled, useFastModePreference } from '../client/preferences/fastModePreference';
 import { usePlayerPreference } from '../client/preferences/usePlayerPreference';
 import { type GameSessionViewModel, useGameSession } from '../client/useGameSession';
 import { LeftRail } from './layout/LeftRail';
@@ -188,12 +189,12 @@ export default GameScreen;
 function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExpired, onNavigateToGame, onReactDiagnostic }:
   GameScreenProps & { onReactDiagnostic?: ReactUpdateDiagnostic }) {
   const soundEnabled = usePlayerPreference('soundEnabled');
-  const boardFlashEnabled = usePlayerPreference('healthFlashEnabled');
+  const fastModeEnabled = useFastModePreference();
   const isMobileGameLayout = useMobileGameLayout();
   const [healthBarCompletion, setHealthBarCompletion] = useState<ResolvedHealthCompletionIdentity | null>(null);
   const { vm, actions, loadFailure, retryInitialLoad } = useGameSession(gameId, playerName, {
     onReactDiagnostic,
-    boardFlashEnabled,
+    fastModeEnabled,
     onNavigateToGame,
     healthBarsEnabled: true,
     healthBarCompletion,
@@ -213,6 +214,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
   const healthBarPresentation = useSessionHealthBarPresentation({
     onReactDiagnostic,
     presentation: vm.resolvedHealth, session: vm.resolvedHealthSession,
+    turnPresentation: vm.turnPresentation,
     orientation: isMobileGameLayout ? 'mobile' : 'desktop',
     canAccept: !vm.isBootstrapping && vm.board.mode === 'board' && !presentedMatchupIntro &&
       vm.missionChallenge?.introPending !== true,
@@ -245,6 +247,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
     enabled: soundEnabled,
     active: !vm.isBootstrapping && !loadFailure,
     diceAnimateKey: vm.leftRail.diceAnimateKey,
+    diceSoundSchedule: vm.diceSoundSchedule,
     voidShipInstanceIds,
     shipEffects: vm.board.mode === 'board' ? vm.board.shipEffectAudio : undefined,
   });
@@ -258,16 +261,16 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
     setPreference('soundEnabled', enabled);
   }
 
-  function setBoardFlashEnabled(enabled: boolean) {
-    setPreference('healthFlashEnabled', enabled);
+  function setFastModeEnabled(enabled: boolean) {
+    persistFastModeEnabled(enabled);
   }
 
   function toggleSound() {
     setSoundEnabled(!getPlayerPreference('soundEnabled'));
   }
 
-  function toggleBoardFlash() {
-    setBoardFlashEnabled(!getPlayerPreference('healthFlashEnabled'));
+  function toggleFastMode() {
+    setFastModeEnabled(!getFastModeEnabled());
   }
 
   async function handleReturnToMainMenu() {
@@ -376,11 +379,11 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             firstTurnBuildHelperDismissSignal={firstTurnBuildHelper.firstTurnBuildHelperDismissSignal}
             onFirstTurnBuildHelperDismiss={firstTurnBuildHelper.dismissFirstTurnBuildHelper}
             soundEnabled={soundEnabled}
-            boardFlashEnabled={boardFlashEnabled}
+            fastModeEnabled={fastModeEnabled}
             onSoundEnabledChange={setSoundEnabled}
-            onBoardFlashEnabledChange={setBoardFlashEnabled}
+            onFastModeEnabledChange={setFastModeEnabled}
             onToggleSound={toggleSound}
-            onToggleBoardFlash={toggleBoardFlash}
+            onToggleFastMode={toggleFastMode}
             onReturnToMainMenu={handleReturnToMainMenu}
           />
 
@@ -410,6 +413,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             desktopDicePresentation={{
               diceValue: vm.leftRail.diceValue,
               diceAnimateKey: vm.leftRail.diceAnimateKey,
+              diceRollDurationMs: vm.leftRail.diceRollDurationMs,
               diceManipulationSlots: vm.leftRail.diceManipulationSlots,
               firstTurnBuildHelperEligible: firstTurnBuildHelper.firstTurnBuildHelperEligible,
               firstTurnBuildHelperDismissSignal: firstTurnBuildHelper.firstTurnBuildHelperDismissSignal,
@@ -429,9 +433,9 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             winStreak={vm.winStreak}
             actions={mainStageActions}
             soundEnabled={soundEnabled}
-            boardFlashEnabled={boardFlashEnabled}
+            fastModeEnabled={fastModeEnabled}
             onSoundEnabledChange={setSoundEnabled}
-            onBoardFlashEnabledChange={setBoardFlashEnabled}
+            onFastModeEnabledChange={setFastModeEnabled}
             onReturnToMainMenu={handleReturnToMainMenu}
           />
 

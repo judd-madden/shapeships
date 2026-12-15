@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getSoundManifestEntry, type SoundCueId } from './soundManifest';
+import type { TurnDiceSoundSchedule } from '../gameSession/clienteffects/turnPhasePresentationTiming';
 import type { ShipEffectAudioVm } from '../gameSession/types';
 
 type CuePlayKey = string | number;
@@ -8,6 +9,7 @@ interface UseGameSoundArgs {
   enabled: boolean;
   active: boolean;
   diceAnimateKey: number;
+  diceSoundSchedule?: TurnDiceSoundSchedule | null;
   voidShipInstanceIds?: string[];
   shipEffects?: ShipEffectAudioVm;
 }
@@ -16,9 +18,13 @@ export function useGameSound({
   enabled,
   active,
   diceAnimateKey,
+  diceSoundSchedule,
   voidShipInstanceIds,
   shipEffects,
 }: UseGameSoundArgs): void {
+  const latestDiceAudioRef = useRef({ enabled, active, schedule: diceSoundSchedule });
+  latestDiceAudioRef.current = { enabled, active, schedule: diceSoundSchedule };
+  const scheduledFastDiceStartedRef = useRef<string | null>(null);
   const audioByCueIdRef = useRef<Partial<Record<SoundCueId, HTMLAudioElement>>>({});
   const scheduledCueTimeoutByCueIdRef = useRef<Partial<Record<SoundCueId, number>>>({});
   const scheduledCueTimeoutsRef = useRef<Set<number>>(new Set());
@@ -125,7 +131,8 @@ export function useGameSound({
     }
   }
 
-  function scheduleCue(cueId: SoundCueId, playKey: CuePlayKey, delayMs: number, owner: 'effect' | 'ordinary' = 'ordinary'): void {
+  function scheduleCue(cueId: SoundCueId, playKey: CuePlayKey, delayMs: number, owner: 'effect' | 'ordinary' = 'ordinary',
+    playback?: { canPlay: () => boolean; onStarted?: () => void }): number {
     const existingTimeoutId = scheduledCueTimeoutByCueIdRef.current[cueId];
     if (existingTimeoutId !== undefined) {
       window.clearTimeout(existingTimeoutId);
@@ -137,7 +144,7 @@ export function useGameSound({
       delete scheduledCueTimeoutByCueIdRef.current[cueId];
       delete scheduledOwnerByCueRef.current[cueId];
 
-      if (!enabled || !active) {
+      if (!enabled || !active || (playback && !playback.canPlay())) {
         return;
       }
 
@@ -160,18 +167,22 @@ export function useGameSound({
         // Ignore restart reset failures and continue the quiet failure posture.
       }
 
-      void audio.play().catch(() => {
-        // Browser autoplay restrictions should fail quietly.
-      });
+      try {
+        void audio.play().then(() => playback?.onStarted?.()).catch(() => {
+          // Browser autoplay restrictions should fail quietly; R2 may still use the publication cue.
+        });
+      } catch { /* Audio failures never interrupt presentation. */ }
     }, delayMs);
 
     scheduledCueTimeoutByCueIdRef.current[cueId] = timeoutId;
     scheduledOwnerByCueRef.current[cueId] = owner;
     scheduledCueTimeoutsRef.current.add(timeoutId);
+    return timeoutId;
   }
 
   useEffect(() => {
     if (!enabled || !active) {
+      scheduledFastDiceStartedRef.current = null;
       clearScheduledCueTimeouts();
       stopAllCues();
       return;
@@ -202,6 +213,32 @@ export function useGameSound({
   }, [active, enabled]);
 
   useEffect(() => {
+    const schedule = diceSoundSchedule;
+    if (!active || !enabled || !schedule || Date.now() > schedule.cueAtMs) return;
+    const timeoutId = scheduleCue('dice', `fast:${schedule.key}`, Math.max(0, schedule.cueAtMs - Date.now()), 'ordinary', {
+      canPlay: () => {
+        const latest = latestDiceAudioRef.current;
+        return latest.enabled && latest.active && latest.schedule?.key === schedule.key && Date.now() < latest.schedule.rollAtMs;
+      },
+      // A scheduled attempt is not proof that playback started. Keep R2's receipt separate.
+      onStarted: () => {
+        const latest = latestDiceAudioRef.current;
+        if (latest.enabled && latest.active && latest.schedule?.key === schedule.key) {
+          scheduledFastDiceStartedRef.current = schedule.key;
+        }
+      },
+    });
+    return () => {
+      window.clearTimeout(timeoutId);
+      scheduledCueTimeoutsRef.current.delete(timeoutId);
+      if (scheduledCueTimeoutByCueIdRef.current.dice === timeoutId) {
+        delete scheduledCueTimeoutByCueIdRef.current.dice;
+        delete scheduledOwnerByCueRef.current.dice;
+      }
+    };
+  }, [active, enabled, diceSoundSchedule?.key, diceSoundSchedule?.cueAtMs]);
+
+  useEffect(() => {
     if (!active) {
       lastObservedDiceAnimateKeyRef.current = null;
       // Future hardening could add a scopeKey (for example gameId) if game swaps
@@ -221,7 +258,15 @@ export function useGameSound({
       return;
     }
 
-    scheduleCue('dice', diceAnimateKey, 0);
+    const schedule = diceSoundSchedule;
+    if (schedule) {
+      if (Date.now() >= schedule.settledAtMs || scheduledFastDiceStartedRef.current === schedule.key) return;
+      // R2: missed/throttled/muted/rejected pre-roll audio falls back at publication, never after settle.
+      scheduleCue('dice', diceAnimateKey, 0, 'ordinary', { canPlay: () => {
+        const latest = latestDiceAudioRef.current;
+        return latest.enabled && latest.active && latest.schedule?.key === schedule.key && Date.now() < latest.schedule.settledAtMs;
+      } });
+    } else scheduleCue('dice', diceAnimateKey, 0);
   }, [active, diceAnimateKey, enabled]);
 
   useEffect(() => {

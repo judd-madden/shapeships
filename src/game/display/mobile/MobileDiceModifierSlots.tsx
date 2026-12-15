@@ -9,18 +9,19 @@ type MobileBoardViewModel = Extract<BoardViewModel, { mode: 'board' }>;
 type MobileDiceModifierSlot = MobileBoardViewModel['mobileDiceModifierSlots']['top'];
 
 interface MobileDiceModifierSlotsProps {
+  rollDurationMs?: number;
   slots: MobileBoardViewModel['mobileDiceModifierSlots'];
 }
 
-export function MobileDiceModifierSlots({ slots }: MobileDiceModifierSlotsProps) {
+export function MobileDiceModifierSlots({ slots, rollDurationMs }: MobileDiceModifierSlotsProps) {
   if (!slots.top && !slots.bottom) {
     return null;
   }
 
   return (
     <>
-      <MobileDiceModifierGroup slot={slots.top} side="top" />
-      <MobileDiceModifierGroup slot={slots.bottom} side="bottom" />
+      <MobileDiceModifierGroup slot={slots.top} side="top" rollDurationMs={rollDurationMs} />
+      <MobileDiceModifierGroup slot={slots.bottom} side="bottom" rollDurationMs={rollDurationMs} />
     </>
   );
 }
@@ -28,7 +29,9 @@ export function MobileDiceModifierSlots({ slots }: MobileDiceModifierSlotsProps)
 function MobileDiceModifierGroup({
   slot,
   side,
+  rollDurationMs,
 }: {
+  rollDurationMs?: number;
   slot: MobileDiceModifierSlot;
   side: 'top' | 'bottom';
 }) {
@@ -56,13 +59,13 @@ function MobileDiceModifierGroup({
     >
       {side === 'top' ? (
         <>
-          <DiceStack slot={slot} diceValues={diceValues} />
+          <DiceStack slot={slot} diceValues={diceValues} rollDurationMs={rollDurationMs} />
           <ShipIcon slot={slot} ShipGraphic={ShipGraphic} />
         </>
       ) : (
         <>
           <ShipIcon slot={slot} ShipGraphic={ShipGraphic} />
-          <DiceStack slot={slot} diceValues={diceValues} />
+          <DiceStack slot={slot} diceValues={diceValues} rollDurationMs={rollDurationMs} />
         </>
       )}
     </div>
@@ -72,7 +75,9 @@ function MobileDiceModifierGroup({
 function DiceStack({
   slot,
   diceValues,
+  rollDurationMs,
 }: {
+  rollDurationMs?: number;
   slot: NonNullable<MobileDiceModifierSlot>;
   diceValues: NonNullable<MobileDiceModifierSlot>['diceValues'];
 }) {
@@ -89,6 +94,7 @@ function DiceStack({
         <Dice
           key={`${slot.sourceShipDefId}-${index}`}
           value={value}
+          rollDurationMs={rollDurationMs}
           animateKey={isAnimatedModifier ? slot.animateKey : undefined}
           className="h-[22px] w-[22px]"
           enableRotate={false}

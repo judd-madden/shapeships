@@ -72,6 +72,7 @@ interface MobileStatusRailFrameProps {
   clockIncrementTurnNumber?: number | null;
   diceValue: LeftRailViewModel['diceValue'];
   diceAnimateKey: number;
+  diceRollDurationMs?: number;
   healthBars?: ReactNode;
   statusColumnRef?: RefObject<HTMLDivElement | null>;
   mobileDiceModifierSlots?: MobileBoardViewModel['mobileDiceModifierSlots'];
@@ -215,6 +216,7 @@ export function MobileStatusRail({
       clockIncrementTurnNumber={hudVm.clockIncrementTurnNumber}
       diceValue={leftRailVm.diceValue}
       diceAnimateKey={leftRailVm.diceAnimateKey}
+      diceRollDurationMs={leftRailVm.diceRollDurationMs}
       healthBars={healthBars}
       statusColumnRef={statusColumnRef}
       mobileDiceModifierSlots={mobileDiceModifierSlots}
@@ -242,6 +244,7 @@ export function MobileStatusRailFrame({
   clockIncrementTurnNumber = null,
   diceValue,
   diceAnimateKey,
+  diceRollDurationMs,
   healthBars,
   statusColumnRef,
   mobileDiceModifierSlots = EMPTY_MOBILE_DICE_MODIFIER_SLOTS,
@@ -369,7 +372,7 @@ export function MobileStatusRailFrame({
 
   return (
     <div className="relative shrink-0 w-full py-[2px]">
-      <MobileDiceModifierSlots slots={mobileDiceModifierSlots} />
+      <MobileDiceModifierSlots slots={mobileDiceModifierSlots} rollDurationMs={diceRollDurationMs} />
       <div className="flex items-stretch gap-[12px] px-[14px] w-full">
         <div ref={statusColumnRef} className="flex-1 min-w-0 flex flex-col gap-[3px]">
           <MobilePlayerStatusRow
@@ -411,6 +414,7 @@ export function MobileStatusRailFrame({
             <Dice
               value={diceValue}
               animateKey={diceAnimateKey}
+              rollDurationMs={diceRollDurationMs}
               className="w-[52px] h-[52px]"
               enableRotate={false}
             />

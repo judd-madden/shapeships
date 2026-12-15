@@ -1,3 +1,4 @@
+import { FAST, NORMAL } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -41,6 +42,20 @@ function facts(turn = 3): ResolvedHealthSnapshot {
       grossHealingReceived: 6, finalHealth: 24, actualNetDelta: 4, maxHealth: 50 },
   };
 }
+
+it.each(['matching', 'another-game', 'another-turn', 'terminal'] as const)('forwards identity-matched captured timing to the health controller: %s', (mode) => {
+  const source = facts(); const snapshot = mode === 'terminal' ? { ...source, outcome: { ...source.outcome, isTerminal: true } } : source;
+  const context = session(snapshot), time = clock();
+  const controller = createHealthBarAnimationController({ scheduler: time.scheduler, animateSettledNumbers: true });
+  const capture = { key: 'capture', gameId: mode === 'another-game' ? 'other' : 'g', turnNumber: 4,
+    resolvedTurnNumber: mode === 'another-turn' ? 2 : 3, isTerminal: mode === 'terminal', releasedAtMs: 0, profile: FAST };
+  const retention = { gameId: null, negativeFloor: 0 };
+  syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, capture);
+  const sequence = controller.getSnapshot().sequence!;
+  expect(sequence.durationScale).toBe(mode === 'matching' ? 0.65 : 1);
+  syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, { ...capture, profile: NORMAL });
+  expect(controller.getSnapshot().sequence).toBe(sequence); controller.dispose();
+});
 
 describe('canonical health-bar outcome mapping', () => {
   const identity = facts().identity;

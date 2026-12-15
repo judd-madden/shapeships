@@ -47,9 +47,9 @@ interface MainStageProps {
   winStreak: GameSessionViewModel['winStreak'];
   actions: GameSessionActions;
   soundEnabled: boolean;
-  boardFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   onSoundEnabledChange: (checked: boolean) => void;
-  onBoardFlashEnabledChange: (checked: boolean) => void;
+  onFastModeEnabledChange: (checked: boolean) => void;
   onReturnToMainMenu: () => void;
 }
 
@@ -75,9 +75,9 @@ export function MainStage({
   winStreak,
   actions,
   soundEnabled,
-  boardFlashEnabled,
+  fastModeEnabled,
   onSoundEnabledChange,
-  onBoardFlashEnabledChange,
+  onFastModeEnabledChange,
   onReturnToMainMenu
 }: MainStageProps) {
   const [postgameSurface, setPostgameSurface] = useState<PostgameSurface>(null);
@@ -452,9 +452,9 @@ export function MainStage({
             showPostgameChallengeAction={canShowPostgameMissionChallengeAction}
             onTogglePostgameChallenge={handleTogglePostgameMissionChallenge}
             soundEnabled={soundEnabled}
-            boardFlashEnabled={boardFlashEnabled}
+            fastModeEnabled={fastModeEnabled}
             onSoundEnabledChange={onSoundEnabledChange}
-            onBoardFlashEnabledChange={onBoardFlashEnabledChange}
+            onFastModeEnabledChange={onFastModeEnabledChange}
             onReturnToMainMenu={onReturnToMainMenu}
             showChallengeAction={canShowMissionChallengeAction}
             onOpenChallenge={handleOpenMissionChallenge}

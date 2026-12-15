@@ -16,6 +16,7 @@ import type {
 import { useSessionHealthBarPresentation } from '../../../display/healthBars/useSessionHealthBarPresentation';
 import type { HealthBarAnimationScheduler } from '../../../display/healthBars/healthBarAnimationController';
 import { useBoardStatHover } from '../../../display/layout/boardStage/useBoardStatHover';
+import { useTurnPhasePresentation } from '../../gameSession/clienteffects/useTurnPhasePresentation';
 import { useEndOfTurnPresentation } from '../../gameSession/clienteffects/useEndOfTurnPresentation';
 import { buildResolvedThisTurnSnapshot } from '../../gameSession/thisTurnPresentation';
 import { historyContainsTurn, type HistoryRecoveryExpectation } from '../../gameSession/historyRecovery';
@@ -294,7 +295,7 @@ function snapshotCaptureProbe(freshFallback = false) {
     effectiveGameId: 'g', hasMatchingAuthoritativeGameId: true,
     phaseKey: 'battle.end_of_turn_resolution', turnNumber: 18, isFinished: false, isBootstrapping: false,
     authoritativeHoldPhaseKey: null, authoritativeHoldReason: null, authoritativeHoldUntilMs: null,
-    thisTurnResolutionTrigger: null, economyPresentation: null, boardFlashEnabled: false,
+    thisTurnResolutionTrigger: null, economyPresentation: null, fastModeEnabled: false,
     healthPresentation: { boardMode: 'board', viewerRole: 'player', meName: 'p1', opponentName: 'p2',
       myHealth: 20, opponentHealth: 20, myMaxHealth: 30, opponentMaxHealth: 30,
       hasExplicitProjectedMaxHealth: true, myLastTurnNet: 0, opponentLastTurnNet: 0,
@@ -478,6 +479,51 @@ it.each([false, true])('settles fresh equivalent paused Charge candidates with n
   expect(transport).not.toHaveBeenCalled();
   expect(renders).toBeLessThan(50);
   assertHealthy(errors);
+});
+
+it.each([false, true])('Fast card/settle updates commit together under actual React scheduling (reduced=%s)', async (reduce) => {
+  vi.useFakeTimers(); vi.setSystemTime(0); reducedMotion = reduce;
+  Object.assign(window, { requestAnimationFrame: (callback: () => void) => setTimeout(callback, 16), cancelAnimationFrame: clearTimeout });
+  const input: Parameters<typeof useEndOfTurnPresentation>[0] = {
+    effectiveGameId: 'g', hasMatchingAuthoritativeGameId: true, phaseKey: 'build.drawing', turnNumber: 1,
+    isFinished: false, isBootstrapping: true, authoritativeHoldPhaseKey: null, authoritativeHoldReason: null,
+    authoritativeHoldUntilMs: null, economyPresentation: null, fastModeEnabled: true,
+    healthPresentation: { boardMode: 'board', viewerRole: 'player', meName: 'A', opponentName: 'B', myHealth: 20,
+      opponentHealth: 20, myMaxHealth: 30, opponentMaxHealth: 30, hasExplicitProjectedMaxHealth: true,
+      myLastTurnNet: -2, opponentLastTurnNet: -1, spectatorHasTwoPlayers: false, spectatorLeftName: '',
+      spectatorRightName: '', spectatorLeftNet: 0, spectatorRightNet: 0 },
+    leftRail: { authoritativeDiceValue: 1, authoritativeDiceSignature: 'g:1',
+      authoritativeChronoswarmRolls: undefined, authoritativeCubeDiceValueByPlayerId: {} },
+    continueAuthoritativePhaseHold: async () => 'released',
+  };
+  const trace: Array<{ time: number; card: boolean; settled: boolean; milestone: string | null }> = [];
+  const errors: Error[] = [];
+  function Probe() {
+    const end = useEndOfTurnPresentation(input), settled = end.presentedTurnDiceSettledTurnNumber === input.turnNumber;
+    const indicator = useTurnPhasePresentation({ gameId: 'g', turnPresentation: end.turnPresentation,
+      vm: { context: 'turn', turnNumber: input.turnNumber, currentMilestone: 'drawing', milestones: [] },
+      healthResolutionOverlay: end.healthResolutionOverlay, presentedTurnReleaseKey: end.presentedTurnReleaseKey,
+      presentedTurnReleaseTurnNumber: end.presentedTurnReleaseTurnNumber, currentTurnDicePresentationSettled: settled,
+      isBootstrapping: input.isBootstrapping, isFinished: false });
+    React.useLayoutEffect(() => { trace.push({ time: Date.now(), card: !!end.healthResolutionOverlay,
+      settled, milestone: indicator.presentedMilestone }); });
+    return null;
+  }
+  const render = mountProbe(Probe, errors); await render();
+  input.isBootstrapping = false; await render();
+  input.turnNumber = 2; input.leftRail.authoritativeDiceSignature = 'g:2';
+  input.healthResolutionPresentationTrigger = { signature: 'health:1', resolvedTurnKey: '1', displayTurnNumber: 2,
+    isTerminalTurn: false, healthPresentation: input.healthPresentation };
+  await render();
+  await React.act(async () => { await vi.advanceTimersByTimeAsync(1399); });
+  expect(trace.at(-1)).toMatchObject({ card: true, settled: false });
+  await React.act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(trace.at(-1)).toEqual({ time: 1400, card: false, settled: true, milestone: 'drawing' });
+  const captured = trace.findIndex((entry) => entry.card);
+  expect(trace.slice(captured).every((entry) => entry.card !== entry.settled)).toBe(true);
+  await React.act(async () => { await vi.advanceTimersByTimeAsync(2600); });
+  expect(trace.at(-1)).toMatchObject({ card: false, settled: true, milestone: 'drawing' });
+  expect(vi.getTimerCount()).toBe(0); assertHealthy(errors);
 });
 
 it('settles an unchanged observer measurement followed by one anchor movement during health playback', async () => {

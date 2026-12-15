@@ -24,9 +24,9 @@ interface MenuActionPanelProps {
   showChallengeAction: boolean;
   onOpenChallenge?: () => void;
   soundEnabled: boolean;
-  boardFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   onSoundEnabledChange: (checked: boolean) => void;
-  onBoardFlashEnabledChange: (checked: boolean) => void;
+  onFastModeEnabledChange: (checked: boolean) => void;
 }
 
 export function MenuActionPanel({
@@ -43,9 +43,9 @@ export function MenuActionPanel({
   showChallengeAction,
   onOpenChallenge,
   soundEnabled,
-  boardFlashEnabled,
+  fastModeEnabled,
   onSoundEnabledChange,
-  onBoardFlashEnabledChange,
+  onFastModeEnabledChange,
 }: MenuActionPanelProps) {
   const musicEnabled = usePlayerPreference('musicEnabled');
   const dangerAction = canAbortGame
@@ -130,9 +130,9 @@ export function MenuActionPanel({
             labelClassName="text-[18px] font-bold leading-none"
           />
           <Checkbox
-            checked={boardFlashEnabled}
-            onChange={onBoardFlashEnabledChange}
-            label="Health Flash"
+            checked={fastModeEnabled}
+            onChange={onFastModeEnabledChange}
+            label="Fast Mode"
             labelClassName="text-[18px] font-bold leading-none text-white"
           />
         </div>

@@ -37,6 +37,20 @@ function candidate(id = 'ordinary', turn = 1) {
 }
 
 describe('shared live settled-number tail', () => {
+  it.each([false, true])('captures the Fast number tween and preserves Normal terminal timing (%s)', (terminal) => {
+    const time = clock(); const controller = createHealthBarAnimationController({ scheduler: time.scheduler, animateSettledNumbers: true });
+    const { snapshot, scales } = candidate(); snapshot.outcome = { ...snapshot.outcome, isTerminal: terminal };
+    controller.accept(snapshot, scales, 0, 0.65);
+    const accepted = controller.getSnapshot().sequence!;
+    expect(accepted.durationScale).toBe(terminal ? 1 : 0.65);
+    expect(controller.accept(snapshot, scales, 0, 1)).toBe(false); // Preference changes cannot replace an accepted sequence.
+    expect(controller.getSnapshot().sequence).toBe(accepted);
+    time.advance(accepted.durationMs); time.advance((terminal ? 300 : 195) - 1);
+    expect(controller.getSnapshot().presentationCompletion).toBeNull();
+    time.advance(1); expect(controller.getSnapshot().presentationCompletion?.reason).toBe('finished');
+    expect(controller.getSnapshot().numbers).toEqual({ left: snapshot.left.finalHealth, right: snapshot.right.finalHealth });
+    controller.dispose();
+  });
   for (const id of ['ordinary', 'negative-final', 'recovery', 'overheal', 'excess-healing']) {
     it(`${id}: counts monotonically to exact finals, skipping unchanged sides`, () => {
       const time = clock();

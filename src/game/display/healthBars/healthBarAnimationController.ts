@@ -2,7 +2,7 @@ import type { ResolvedHealthSnapshot } from '../../client/gameSession/types';
 import type { HealthBarScaleContext } from './healthBarScale';
 import { prepareHealthBarSequence, sampleHealthBarSequence, type HealthBarAnimationFrame, type HealthBarSequence } from './healthBarSequence';
 import type { HealthBarScales } from './healthBarScaleTransition';
-import { HEALTH_BAR_ANIMATION_CONFIG, healthBarEasing } from './healthBarAnimationConfig';
+import { getHealthBarAnimationConfig, healthBarEasing } from './healthBarAnimationConfig';
 
 export interface HealthBarAnimationScheduler {
   now(): number;
@@ -80,7 +80,7 @@ export function createHealthBarAnimationController(options: {
     const completion = alreadyCompletedBars ?? receipt;
     const changed = (['left', 'right'] as const).some((side) =>
       sequence.snapshot[side].startHealth !== sequence.snapshot[side].finalHealth);
-    const duration = options.animateSettledNumbers && changed ? HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs : 0;
+    const duration = options.animateSettledNumbers && changed ? getHealthBarAnimationConfig(sequence.durationScale).settledNumberTweenMs : 0;
     // Both numbers share the original bar-end timestamp, even if a frame arrives late.
     const fraction = reason !== 'finished' || duration <= 0 ? 1 :
       Math.max(0, Math.min(1, (scheduler.now() - startedAt - sequence.durationMs) / duration));
@@ -131,14 +131,14 @@ export function createHealthBarAnimationController(options: {
       if (!enabled) finish('motion-disabled');
     },
     accept(candidate: Readonly<ResolvedHealthSnapshot> | null | undefined, scales?: HealthBarScales,
-      retainedNegativeFloor = 0): boolean {
+      retainedNegativeFloor = 0, durationScale = 1): boolean {
       if (disposed || !candidate || !scales) return false;
       const incomingContext = contextKey(candidate);
       if (activeContext === null) activeContext = incomingContext;
       if (incomingContext !== activeContext || candidate.resolvedTurnNumber <= latestTurn ||
         candidate.presentationKey === latestKey) return false;
       // Prepare before replacing anything so a rejected candidate cannot cancel accepted work.
-      const sequence = prepareHealthBarSequence(candidate, scales, retainedScales, retainedNegativeFloor);
+      const sequence = prepareHealthBarSequence(candidate, scales, retainedScales, retainedNegativeFloor, durationScale);
       cancel();
       // The old sequence is superseded at its captured final state; no obsolete completion is emitted.
       retainedScales = sequence.scales;

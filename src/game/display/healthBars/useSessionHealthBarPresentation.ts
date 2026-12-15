@@ -1,3 +1,4 @@
+import type { TurnPresentationCapture } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type {
   ResolvedHealthCompletionIdentity, ResolvedHealthPresentation, ResolvedHealthSessionPresentation,
@@ -125,6 +126,7 @@ export function syncSessionHealthBarController(
   session: ResolvedHealthSessionPresentation | null | undefined,
   canAccept = true,
   retention?: SessionHealthBarScaleRetention,
+  turnPresentation?: TurnPresentationCapture | null,
 ) {
   if (session && retention && retention.gameId !== session.identity.gameId) {
     retention.gameId = session.identity.gameId;
@@ -139,7 +141,10 @@ export function syncSessionHealthBarController(
   const owned = controller.getSnapshot().sequence?.snapshot;
   const scales = candidate && (!owned || candidate.resolvedTurnNumber > owned.resolvedTurnNumber)
     ? prepareSessionHealthBarScales({ mode: 'live', snapshot: candidate }, session, retainedNegativeFloor) : null;
-  if (candidate && scales && controller.accept(candidate, scales, retainedNegativeFloor) && retention) {
+  const durationScale = candidate && turnPresentation?.gameId === candidate.identity.gameId &&
+    turnPresentation.resolvedTurnNumber === candidate.resolvedTurnNumber
+    ? turnPresentation.profile.healthBarDurationScale : 1;
+  if (candidate && scales && controller.accept(candidate, scales, retainedNegativeFloor, durationScale) && retention) {
     retention.negativeFloor = Math.min(retention.negativeFloor, scales.desktop.domainMin, scales.mobile.domainMin);
   }
   const state = controller.getSnapshot();
@@ -161,6 +166,7 @@ export function syncSessionHealthBarController(
 
 export function useSessionHealthBarPresentation(input: {
   onReactDiagnostic?: ReactUpdateDiagnostic;
+  turnPresentation?: TurnPresentationCapture | null;
   presentation: ResolvedHealthPresentation | null | undefined;
   session: ResolvedHealthSessionPresentation | null | undefined;
   canAccept: boolean;
@@ -213,7 +219,7 @@ export function useSessionHealthBarPresentation(input: {
       canAccept: input.canAccept,
       playbackMatches: before === playback,
     }), { presentation: input.presentation, session: input.session, completion: playback.presentationCompletion });
-    syncSessionHealthBarController(controller, input.presentation, input.session, input.canAccept, retention.current);
+    syncSessionHealthBarController(controller, input.presentation, input.session, input.canAccept, retention.current, input.turnPresentation);
     recordReactUpdateDiagnostic(input.onReactDiagnostic, 'health.controller.sync.observe', () => ({
       snapshotChanged: controller.getSnapshot() !== before,
     }));
@@ -225,7 +231,7 @@ export function useSessionHealthBarPresentation(input: {
       }));
       commitCapture((revision) => revision + 1);
     }
-  }, [controller, input.presentation, input.session, input.canAccept, playback.presentationCompletion]);
+  }, [controller, input.presentation, input.session, input.canAccept, playback.presentationCompletion, input.turnPresentation]);
 
   useEffect(() => {
     const completion = playback.presentationCompletion;

@@ -1008,6 +1008,7 @@ Preserve clock authority and pause semantics. Animation cannot earn players extr
 The 20B.7 audit found no demonstrated health integration defect requiring changes to the existing overlay, Health Flash, fleet effects, dice publication or sounds. These keep their existing keyed triggers and lifecycle owners; bar completion does not retrigger them. Both live layouts consume the shared bar controller's number stream, with settled/recovery numbers direct.
 
 Health Flash retains its existing setting, name and separate effect lifecycle; it does not control bar motion. Live bars observe the existing reduced-motion media preference. Existing sound controls/cues remain unchanged. No new preference, sound addition or timing adjustment belongs to this pass.
+Phase 25.2 supersedes this preference policy: Fast Mode replaces the in-game Health Flash controls; the flash is always enabled except under reduced motion, and the legacy account preference remains hidden until 25.3.
 
 ## 14. Phase 20B — Health Bars passes
 

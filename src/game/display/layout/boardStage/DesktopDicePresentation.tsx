@@ -7,7 +7,7 @@ import { resolveShipGraphic } from '../../graphics/resolveShipGraphic';
 
 export interface DesktopDicePresentationProps extends Pick<
   LeftRailViewModel,
-  'diceValue' | 'diceAnimateKey' | 'diceManipulationSlots'
+  'diceValue' | 'diceAnimateKey' | 'diceManipulationSlots' | 'diceRollDurationMs'
 > {
   firstTurnBuildHelperEligible?: boolean;
   firstTurnBuildHelperDismissSignal?: number;
@@ -19,7 +19,8 @@ const FIRST_TURN_BUILD_HELPER_SHOW_DELAY_MS = 500;
 const FIRST_TURN_BUILD_HELPER_FADE_MS = 150;
 const VIEWPORT_INSET = 12;
 
-function DesktopDiceHelper({ slot, side }: {
+function DesktopDiceHelper({ slot, side, rollDurationMs }: {
+  rollDurationMs?: number;
   slot: LeftRailViewModel['diceManipulationSlots']['left'][number];
   side: 'left' | 'right';
 }) {
@@ -48,6 +49,7 @@ function DesktopDiceHelper({ slot, side }: {
       <Dice
         key={`${slot.sourceShipDefId}-${index}`}
         value={value}
+        rollDurationMs={rollDurationMs}
         animateKey={isChronoswarm || slot.sourceShipDefId === 'CUB' ? slot.animateKey : undefined}
         className="!size-[var(--ss-helper-die-size)]"
         enableRotate={false}
@@ -89,6 +91,7 @@ export function DesktopDicePresentation({
   barRegionRef,
   diceValue,
   diceAnimateKey,
+  diceRollDurationMs,
   diceManipulationSlots,
   firstTurnBuildHelperEligible = false,
   firstTurnBuildHelperDismissSignal = 0,
@@ -215,18 +218,18 @@ export function DesktopDicePresentation({
     >
       {/* Helpers are out of flow: the main die and neighbouring rows never shift. */}
       <div ref={mainDieRef} className="relative size-[var(--ss-main-die-size)] shrink-0 overflow-visible">
-        <Dice value={diceValue} animateKey={diceAnimateKey} className="!size-[var(--ss-main-die-size)]" />
+        <Dice value={diceValue} animateKey={diceAnimateKey} rollDurationMs={diceRollDurationMs} className="!size-[var(--ss-main-die-size)]" />
         <div className="pointer-events-none absolute right-[calc(100%+var(--ss-dice-helper-gap))] top-1/2 w-max -translate-y-1/2">
           <div className="flex flex-nowrap items-center gap-[var(--ss-dice-helper-gap)]">
             {diceManipulationSlots.left.map((slot) => (
-              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="left" />
+              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="left" rollDurationMs={diceRollDurationMs} />
             ))}
           </div>
         </div>
         <div className="pointer-events-none absolute left-[calc(100%+var(--ss-dice-helper-gap))] top-1/2 w-max -translate-y-1/2">
           <div className="flex flex-nowrap items-center gap-[var(--ss-dice-helper-gap)]">
             {diceManipulationSlots.right.map((slot) => (
-              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="right" />
+              <DesktopDiceHelper key={slot.sourceShipDefId} slot={slot} side="right" rollDurationMs={diceRollDurationMs} />
             ))}
           </div>
         </div>

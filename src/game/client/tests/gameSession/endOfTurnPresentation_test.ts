@@ -56,6 +56,63 @@ beforeEach(() => {
 });
 afterEach(() => { effectsHarness.reset(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+function fastAudioInput() {
+  return { active: true, enabled: true, diceAnimateKey: 0,
+    diceSoundSchedule: null as import('../../gameSession/clienteffects/turnPhasePresentationTiming').TurnDiceSoundSchedule | null };
+}
+const fastAudioSchedule = () => ({ key: 'g::turn::2', cueAtMs: 620, rollAtMs: 900, settledAtMs: 1400 });
+it('R2 suppresses publication only after the scheduled Fast cue actually starts', async () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read(); input.diceSoundSchedule = fastAudioSchedule(); read();
+  await vi.advanceTimersByTimeAsync(619); expect(audioInstances[0].play).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1); expect(audioInstances[0].play).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(280); input.diceAnimateKey = 1; read();
+  await vi.advanceTimersByTimeAsync(0); expect(audioInstances[0].play).toHaveBeenCalledOnce();
+  expect(audioInstances[0].currentTime).toBe(0);
+});
+it.each(['muted', 'late', 'throttled', 'rejected'] as const)('R2 falls back at publication when pre-roll audio was %s', async (reason) => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read();
+  if (reason === 'throttled') vi.spyOn(window, 'setTimeout').mockImplementation(((callback: () => void, delay: number) =>
+    globalThis.setTimeout(callback, delay === 620 ? 1000 : delay)) as typeof window.setTimeout);
+  if (reason === 'rejected') audioInstances[0].play.mockRejectedValueOnce(new Error('autoplay blocked'));
+  if (reason === 'late') await vi.advanceTimersByTimeAsync(800);
+  input.diceSoundSchedule = fastAudioSchedule(); read();
+  if (reason === 'muted') {
+    await vi.advanceTimersByTimeAsync(610); input.enabled = false; read();
+    await vi.advanceTimersByTimeAsync(189); input.enabled = true; read();
+  }
+  await vi.advanceTimersByTimeAsync(900 - Date.now());
+  input.diceAnimateKey = 1; read(); await vi.advanceTimersByTimeAsync(0);
+  expect(audioInstances[0].play).toHaveBeenCalledTimes(reason === 'rejected' ? 2 : 1);
+  const attempts = audioInstances[0].play.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(600); read(); expect(audioInstances[0].play).toHaveBeenCalledTimes(attempts);
+  expect(audioInstances[0].currentTime).toBe(0);
+});
+it('R2 does not replay a missed publication after settle, including a delayed zero-time callback', async () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read(); await vi.advanceTimersByTimeAsync(900); input.diceSoundSchedule = fastAudioSchedule(); input.diceAnimateKey = 1; read();
+  vi.setSystemTime(1400); await vi.advanceTimersByTimeAsync(0);
+  expect(audioInstances[0].play).not.toHaveBeenCalled();
+  input.diceAnimateKey = 2; read(); await vi.advanceTimersByTimeAsync(0);
+  expect(audioInstances[0].play).not.toHaveBeenCalled();
+});
+it('cancels obsolete Fast audio schedules on replacement and cleanup', async () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read(); input.diceSoundSchedule = fastAudioSchedule(); read();
+  input.diceSoundSchedule = { key: 'next', cueAtMs: 1620, rollAtMs: 1900, settledAtMs: 2400 }; read();
+  await vi.advanceTimersByTimeAsync(620); expect(audioInstances[0].play).not.toHaveBeenCalled();
+  effectsHarness.reset(); await vi.advanceTimersByTimeAsync(2000); expect(audioInstances[0].play).not.toHaveBeenCalled();
+});
+it('Normal dice audio still fires at publication with the existing Sound gate', async () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read(); input.diceAnimateKey = 1; read(); await vi.advanceTimersByTimeAsync(0);
+  expect(audioInstances[0].play).toHaveBeenCalledOnce();
+  input.enabled = false; input.diceAnimateKey = 2; read(); await vi.advanceTimersByTimeAsync(0);
+  input.enabled = true; read(); await vi.advanceTimersByTimeAsync(0);
+  expect(audioInstances[0].play).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])('poll observations preserve request cadence and stale acceptance even when an observer throws (%s)', async (throws) => {
   vi.spyOn(Math, 'random').mockReturnValue(0);
   vi.spyOn(console, 'error').mockImplementation(() => {});

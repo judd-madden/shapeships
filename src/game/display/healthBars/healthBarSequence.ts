@@ -1,5 +1,5 @@
 import type { ResolvedHealthSide, ResolvedHealthSnapshot } from '../../client/gameSession/types';
-import { HEALTH_BAR_ANIMATION_CONFIG, healthBarEasing, healthBarMovementDuration } from './healthBarAnimationConfig';
+import { getHealthBarAnimationConfig, healthBarEasing, healthBarMovementDuration } from './healthBarAnimationConfig';
 import type { HealthBarPresentationState } from './healthBarPresentation';
 import { mapHealthBarValue, prepareHealthBarScale, retainPreparedHealthBarScale, unmapHealthBarValue } from './healthBarScale';
 import { interpolateHealthBarScale, sameHealthBarMapping, type HealthBarScales } from './healthBarScaleTransition';
@@ -25,6 +25,7 @@ export interface HealthBarSequence {
   readonly final: HealthBarPairState;
   readonly stages: readonly HealthBarSequenceStage[];
   readonly durationMs: number;
+  readonly durationScale: number;
 }
 export interface HealthBarAnimationFrame extends HealthBarPairState {
   readonly stage: HealthBarAnimationStage | 'complete';
@@ -60,8 +61,10 @@ function captureScales(scales: HealthBarScales): HealthBarScales {
 
 export function prepareHealthBarSequence(
   input: Readonly<ResolvedHealthSnapshot>, inputScales: HealthBarScales, previous?: HealthBarScales | null,
-  retainedNegativeFloor = 0,
+  retainedNegativeFloor = 0, requestedDurationScale = 1,
 ): Readonly<HealthBarSequence> {
+  const durationScale = input.outcome.isTerminal ? 1 : requestedDurationScale;
+  const timing = getHealthBarAnimationConfig(durationScale);
   const snapshot = Object.freeze({
     ...input, identity: Object.freeze({ ...input.identity }), outcome: Object.freeze({ ...input.outcome }),
     left: Object.freeze({ ...input.left }), right: Object.freeze({ ...input.right }),
@@ -116,14 +119,14 @@ export function prepareHealthBarSequence(
       }
     }
     if (fixedMs === undefined && travel === 0) return false;
-    const length = fixedMs ?? healthBarMovementDuration(travel);
+    const length = fixedMs ?? healthBarMovementDuration(travel) * durationScale;
     if (length <= 0) return false;
     stages.push(Object.freeze({ name, startMs: durationMs, durationMs: length, from, to }));
     durationMs += length;
     return true;
   };
   if (orientations.some((orientation) => !sameHealthBarMapping(previousScales[orientation], scales[orientation]))) {
-    add('scale', start, start, HEALTH_BAR_ANIMATION_CONFIG.scaleTransitionMs);
+    add('scale', start, start, timing.scaleTransitionMs);
   }
   const damageStart = pair((s) => ({ ...settledHealthBarState(s.startHealth),
     ...(s.damageTaken > 0 ? { red: { from: s.startHealth, to: Math.max(0, s.startHealth) } } : {}) }));
@@ -140,7 +143,7 @@ export function prepareHealthBarSequence(
   const hasGreen = sides.some((side) => heals(snapshot[side]) || unused(snapshot[side]) > 0);
   const healingStart = pair((s) => ({ ...settledHealthBarState(s.damageStageHealth),
     ...(heals(s) ? { green: { from: s.damageStageHealth, to: s.damageStageHealth } } : {}) }));
-  if (hasDamage && hasGreen) add('handover', healingStart, healingStart, HEALTH_BAR_ANIMATION_CONFIG.handoverMs);
+  if (hasDamage && hasGreen) add('handover', healingStart, healingStart, timing.handoverMs);
   const healed = pair((s) => ({ health: s.finalHealth,
     ...(s.damageStageHealth < 0 ? { red: { from: s.damageStageHealth, to: 0 } } : {}),
     ...(heals(s) ? { green: { from: s.damageStageHealth, to: s.finalHealth } } : {}) }));
@@ -157,8 +160,8 @@ export function prepareHealthBarSequence(
     ...(unused(s) > 0 ? { green: { from: 0, to: unused(s) } } : {}) }));
   add('surplus-out', surplusStart, surplusPeak);
   add('surplus-return', surplusPeak, surplusStart);
-  add('settle', final, final, HEALTH_BAR_ANIMATION_CONFIG.finalSettleMs);
-  return Object.freeze({ snapshot, scales, previousScales, start, final, stages: Object.freeze(stages), durationMs });
+  add('settle', final, final, timing.finalSettleMs);
+  return Object.freeze({ snapshot, scales, previousScales, start, final, stages: Object.freeze(stages), durationMs, durationScale });
 }
 
 export function sampleHealthBarSequence(sequence: HealthBarSequence, elapsed: number): HealthBarAnimationFrame {

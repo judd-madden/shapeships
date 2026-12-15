@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FleetAreaHealthDeltaFlashVm } from '../../../client/useGameSession';
 import { usePrefersReducedMotion } from '../../shared/usePrefersReducedMotion';
 
@@ -9,8 +9,10 @@ interface FleetAreaHealthDeltaFlashProps {
   shape?: FleetAreaHealthDeltaFlashShape;
 }
 
-const EXIT_START_MS = 2000;
-const FLASH_TRANSITION_MS = 400;
+import { NORMAL } from '../../../client/gameSession/clienteffects/turnPhasePresentationTiming';
+
+const EXIT_START_MS = NORMAL.fleetFlash.holdMs;
+const FLASH_TRANSITION_MS = NORMAL.fleetFlash.fadeMs;
 
 function getFlashBackground(
   tone: FleetAreaHealthDeltaFlashVm['tone'],
@@ -36,13 +38,14 @@ export function FleetAreaHealthDeltaFlash({
 }: FleetAreaHealthDeltaFlashProps) {
   const prefersReducedMotion = usePrefersReducedMotion();
   const [isVisible, setIsVisible] = useState(false);
+  const suppressedKey = useRef<string | null>(null);
 
   useEffect(() => {
     setIsVisible(false);
 
-    if (!vm) {
-      return;
-    }
+    if (!vm) return;
+    if (prefersReducedMotion) { suppressedKey.current = vm.presentationKey; return; }
+    if (suppressedKey.current === vm.presentationKey) return;
 
     const timeoutIds: number[] = [];
     let raf1: number | null = null;
@@ -66,9 +69,9 @@ export function FleetAreaHealthDeltaFlash({
         window.clearTimeout(timeoutId);
       }
     };
-  }, [vm?.presentationKey]);
+  }, [vm?.presentationKey, prefersReducedMotion]);
 
-  if (!vm) {
+  if (!vm || prefersReducedMotion) {
     return null;
   }
 

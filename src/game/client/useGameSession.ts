@@ -396,7 +396,7 @@ import {
 
 interface UseGameSessionOptions {
   onReactDiagnostic?: ReactUpdateDiagnostic;
-  boardFlashEnabled?: boolean;
+  fastModeEnabled?: boolean;
   healthBarsEnabled?: boolean;
   healthBarCompletion?: ResolvedHealthCompletionIdentity | null;
   onNavigateToGame?: (gameId: string) => void;
@@ -918,7 +918,7 @@ export function useGameSession(
   propsPlayerName: string,
   options: UseGameSessionOptions = {}
 ) {
-  const boardFlashEnabled = options.boardFlashEnabled ?? true;
+  const fastModeEnabled = options.fastModeEnabled ?? false;
   const sessionGeneration = useRef(getSessionGeneration());
   const winStreakStore = getWinStreakProfileStore();
   const accountWinStreak = getAccountWinStreakRuntime();
@@ -5438,6 +5438,10 @@ useEffect(() => {
     legacyHold: authoritativeHoldReason === 'end_of_turn_health',
   }), { rawState, trigger: thisTurnResolutionTrigger ?? hardRefreshThisTurnResolutionSnapshot });
   const {
+    turnPresentation,
+    resolutionPresentation,
+    diceSoundSchedule,
+    diceRollDurationMs,
     healthResolutionLockActive,
     healthResolutionOverlay,
     myFleetHealthDeltaFlash,
@@ -5477,7 +5481,7 @@ useEffect(() => {
     healthPresentation: endOfTurnHealthPresentationInput,
     leftRail: endOfTurnLeftRailInput,
     economyPresentation: boardEconomyPresentation,
-    boardFlashEnabled,
+    fastModeEnabled,
     continueAuthoritativePhaseHold,
   });
   const resolvedHealthPresentation = useMemo<ResolvedHealthPresentation | null>(() => resolvedHealthSnapshot
@@ -7194,6 +7198,7 @@ useEffect(() => {
   }
   const turnPhasePresentation = useTurnPhasePresentation({
     gameId: effectiveGameId,
+    turnPresentation,
     vm: vm.turnPhases,
     healthResolutionOverlay,
     presentedTurnReleaseKey,
@@ -9011,6 +9016,8 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
 
   return {
     vm: { ...vm, board: presentedBoard, turnPhasePresentation,
+      turnPresentation: resolutionPresentation ?? turnPresentation, diceSoundSchedule,
+      leftRail: { ...vm.leftRail, diceRollDurationMs },
       resolvedHealthSession,
       resolvedHealth: resolvedHealthPresentation },
     actions,

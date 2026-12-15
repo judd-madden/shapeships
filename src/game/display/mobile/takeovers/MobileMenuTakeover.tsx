@@ -19,11 +19,11 @@ interface MobileMenuTakeoverProps {
   onClose: () => void;
   onReturnToMainMenu: () => void;
   soundEnabled: boolean;
-  boardFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   onSoundEnabledChange: (checked: boolean) => void;
-  onBoardFlashEnabledChange: (checked: boolean) => void;
+  onFastModeEnabledChange: (checked: boolean) => void;
   onToggleSound: () => void;
-  onToggleBoardFlash: () => void;
+  onToggleFastMode: () => void;
 }
 
 function MobilePreferenceToggle({
@@ -66,10 +66,10 @@ export function MobileMenuTakeover({
   onClose,
   onReturnToMainMenu,
   soundEnabled,
-  boardFlashEnabled,
-  onBoardFlashEnabledChange,
+  fastModeEnabled,
+  onFastModeEnabledChange,
   onToggleSound,
-  onToggleBoardFlash,
+  onToggleFastMode,
 }: MobileMenuTakeoverProps) {
   const musicEnabled = usePlayerPreference('musicEnabled');
   const dangerAction = vm.canAbortGame
@@ -170,10 +170,10 @@ export function MobileMenuTakeover({
               labelClassName="text-[16px] font-bold leading-none"
             />
             <MobilePreferenceToggle
-              label="Health Flash"
-              checked={boardFlashEnabled}
-              onChange={onBoardFlashEnabledChange}
-              onToggle={onToggleBoardFlash}
+              label="Fast Mode"
+              checked={fastModeEnabled}
+              onChange={onFastModeEnabledChange}
+              onToggle={onToggleFastMode}
             />
           </div>
         {shouldShowWinStreakContent(winStreak) ? (

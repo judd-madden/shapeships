@@ -588,6 +588,7 @@ export interface HudViewModel {
 }
 
 export interface LeftRailViewModel {
+  diceRollDurationMs?: number;
   // Dice
   diceValue: 1 | 2 | 3 | 4 | 5 | 6;
   diceAnimateKey: number; // increments on each DICE_ROLLED event (drives animation)
@@ -917,6 +918,7 @@ export interface HealthResolutionSideVm {
 }
 
 export interface HealthResolutionPresentationVm {
+  timingProfile?: import('./clienteffects/turnPhasePresentationTiming').TurnPresentationTimingProfile;
   presentationKey: string;
   resolvedTurnNumber: number;
   displayTurnNumber: number;
@@ -1107,6 +1109,8 @@ export interface ActionPanelViewModel {
 }
 
 export interface GameSessionViewModel {
+  turnPresentation?: import('./clienteffects/turnPhasePresentationTiming').TurnPresentationCapture | null;
+  diceSoundSchedule?: import('./clienteffects/turnPhasePresentationTiming').TurnDiceSoundSchedule | null;
   /** Viewer-safe authoritative species, before presentation defaults or previews. */
   displayLeftSpeciesId?: SpeciesId | null;
   displayRightSpeciesId?: SpeciesId | null;

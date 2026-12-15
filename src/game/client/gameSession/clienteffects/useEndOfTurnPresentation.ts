@@ -11,8 +11,8 @@ import type {
 import { createResolvedHealthState, getHealthResolutionPresentationKey, transitionResolvedHealth } from '../resolvedHealth';
 export { getHealthResolutionPresentationKey } from '../resolvedHealth';
 import {
-  DICE_VISUAL_ROLL_DURATION_MS,
-  TURN_START_DICE_PRESENTATION_DELAY_MS,
+  FAST, NORMAL,
+  type TurnPresentationCapture, type TurnDiceSoundSchedule,
 } from './turnPhasePresentationTiming';
 import {
   classifyFirstTurnDiceSignature,
@@ -127,7 +127,7 @@ interface UseEndOfTurnPresentationArgs {
   healthPresentation: EndOfTurnHealthPresentationInput;
   leftRail: EndOfTurnLeftRailInput;
   economyPresentation: TurnStartEconomyPresentation<BoardStatBreakdownRowVm> | null;
-  boardFlashEnabled?: boolean;
+  fastModeEnabled?: boolean;
   continueAuthoritativePhaseHold: (
     args: ContinueAuthoritativePhaseHoldArgs
   ) => Promise<ContinueAuthoritativePhaseHoldOutcome>;
@@ -355,9 +355,42 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
     healthPresentation,
     leftRail,
     economyPresentation,
-    boardFlashEnabled = true,
+    fastModeEnabled = false,
     continueAuthoritativePhaseHold,
   } = args;
+  const capturesRef = useRef<{ gameId: string | null; turns: Map<string, TurnPresentationCapture> }>({
+    gameId: effectiveGameId, turns: new Map(),
+  });
+  if (capturesRef.current.gameId !== effectiveGameId) {
+    capturesRef.current = { gameId: effectiveGameId, turns: new Map() };
+  }
+  function captureTurn(nextTurn: number, isTerminal: boolean, resolvedTurn: number | null): TurnPresentationCapture {
+    const key = `${effectiveGameId}::${isTerminal ? 'terminal' : 'turn'}::${isTerminal ? resolvedTurn : nextTurn}`;
+    const existing = capturesRef.current.turns.get(key);
+    if (existing) return existing;
+    const captured = Object.freeze({ key, gameId: effectiveGameId ?? '', turnNumber: nextTurn,
+      resolvedTurnNumber: resolvedTurn, isTerminal, releasedAtMs: Date.now(), profile: fastModeEnabled ? FAST : NORMAL });
+    capturesRef.current.turns.set(key, captured);
+    return captured;
+  }
+  // Capture before the display's health controller can accept this identity on its first layout effect.
+  const newerHealthCandidate = resolvedHealthCandidate && resolvedHealthCandidate.resolvedTurnNumber >
+    Number(healthResolutionPresentationTrigger?.resolvedTurnKey ?? 0) ? resolvedHealthCandidate : null;
+  const resolutionCapture = effectiveGameId && hasMatchingAuthoritativeGameId && !isBootstrapping
+    ? newerHealthCandidate
+      ? captureTurn(newerHealthCandidate.resolvedTurnNumber + (newerHealthCandidate.outcome.isTerminal ? 0 : 1),
+          newerHealthCandidate.outcome.isTerminal, newerHealthCandidate.resolvedTurnNumber)
+      : healthResolutionPresentationTrigger
+      ? captureTurn(healthResolutionPresentationTrigger.displayTurnNumber, healthResolutionPresentationTrigger.isTerminalTurn,
+          Number(healthResolutionPresentationTrigger.resolvedTurnKey))
+      : resolvedHealthCandidate
+        ? captureTurn(resolvedHealthCandidate.resolvedTurnNumber + (resolvedHealthCandidate.outcome.isTerminal ? 0 : 1),
+            resolvedHealthCandidate.outcome.isTerminal, resolvedHealthCandidate.resolvedTurnNumber)
+        : null
+    : null;
+  const [turnPresentation, setTurnPresentation] = useState<TurnPresentationCapture | null>(null);
+  const [diceSoundSchedule, setDiceSoundSchedule] = useState<TurnDiceSoundSchedule | null>(null);
+  const activeHealthCaptureRef = useRef<TurnPresentationCapture | null>(null);
   const economyPresentationKey =
     getTurnStartEconomyPresentationKey(economyPresentation);
 
@@ -561,6 +594,7 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
       effectiveGameId,
       resolvedTurnKey,
     );
+    const capture = captureTurn(displayTurnNumber, isTerminalTurn, resolvedTurnNumber);
     const nextOverlay = buildHealthResolutionPresentationSnapshot({
       presentationKey,
       resolvedTurnNumber,
@@ -573,15 +607,14 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
       return null;
     }
 
-    const nextFleetAreaHealthDeltaFlashes = boardFlashEnabled
-      ? buildFleetAreaHealthDeltaFlashSnapshots({
-          presentationKey,
-          healthPresentation: presentationHealthInput,
-        })
-      : {};
+    const nextFleetAreaHealthDeltaFlashes = buildFleetAreaHealthDeltaFlashSnapshots({
+      presentationKey, healthPresentation: presentationHealthInput,
+    });
 
     activeHealthResolutionOverlayPresentationKeyRef.current = presentationKey;
-    setHealthResolutionOverlay(nextOverlay);
+    activeHealthCaptureRef.current = capture;
+    setTurnPresentation(capture);
+    setHealthResolutionOverlay({ ...nextOverlay, timingProfile: capture.profile });
     setFleetAreaHealthDeltaFlashes(nextFleetAreaHealthDeltaFlashes);
     setHealthDeltaPresentationKey(presentationKey);
     clearTimer(healthResolutionOverlayTimerRef);
@@ -592,10 +625,14 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
         return;
       }
 
+      // Normal expiry, terminal Fast expiry, or R1's safety expiry if Fast never settles.
       activeHealthResolutionOverlayPresentationKeyRef.current = null;
+      activeHealthCaptureRef.current = null;
       setHealthResolutionOverlay(undefined);
-      setFleetAreaHealthDeltaFlashes({});
-    }, 4000);
+      if (capture.profile.mode === 'NORMAL') setFleetAreaHealthDeltaFlashes({});
+    }, capture.profile.mode === 'FAST' && !isTerminalTurn
+      ? Math.max(0, capture.releasedAtMs + NORMAL.healthCard.totalMs - Date.now())
+      : capture.profile.healthCard.totalMs);
 
     return presentationKey;
   }
@@ -667,6 +704,9 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
     );
     setFleetAreaHealthDeltaFlashes({});
     setHealthDeltaPresentationKey(undefined);
+    setTurnPresentation(null);
+    setDiceSoundSchedule(null);
+    activeHealthCaptureRef.current = null;
     setPresentedLeftRailDiceValue(1);
     setPresentedChronoswarmRolls([]);
     setPresentedCubeDiceValueByPlayerId({});
@@ -781,7 +821,6 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
   }, [
     healthResolutionPresentationTrigger,
     effectiveGameId,
-    boardFlashEnabled,
   ]);
 
   useEffect(() => {
@@ -844,19 +883,11 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
     healthPresentation.spectatorRightName,
     healthPresentation.spectatorLeftNet,
     healthPresentation.spectatorRightNet,
-    boardFlashEnabled,
     turnNumber,
   ]);
 
-  useEffect(() => {
-    if (boardFlashEnabled) {
-      return;
-    }
-
-    setFleetAreaHealthDeltaFlashes({});
-  }, [boardFlashEnabled]);
-
   function releasePresentedTurn(nextTurnNumber: number): void {
+    setTurnPresentation(captureTurn(nextTurnNumber, false, nextTurnNumber === 1 ? null : nextTurnNumber - 1));
     recordReactUpdateDiagnostic(args.onReactDiagnostic, 'resolution.turn.release.dispatch', () => ({
       publishedTurn: nextTurnNumber,
     }));
@@ -914,6 +945,7 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
   function schedulePresentedTurnStartDiceSettled(args: {
     gameId: string;
     turnNumber: number;
+    capture: TurnPresentationCapture;
   }): void {
     clearTimer(turnStartDiceSettledTimerRef);
     const identity = { gameId: args.gameId, turnNumber: args.turnNumber };
@@ -945,9 +977,16 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
       setEconomyPresentationState((current) =>
         settleTurnStartEconomyPresentation(current, identity.turnNumber)
       );
+      // One release owns Fast's card, Drawing gates, materialisation and deferred economy.
+      if (args.capture.profile.mode === 'FAST' && activeHealthCaptureRef.current?.key === args.capture.key) {
+        clearTimer(healthResolutionOverlayTimerRef);
+        activeHealthCaptureRef.current = null;
+        activeHealthResolutionOverlayPresentationKeyRef.current = null;
+        setHealthResolutionOverlay(undefined);
+      }
       setPresentedTurnDiceSettledTurnNumber(identity.turnNumber);
       setPresentedTurnDiceSettledKey((previousKey) => previousKey + 1);
-    }, DICE_VISUAL_ROLL_DURATION_MS);
+    }, args.capture.profile.diceRollMs);
   }
 
   function schedulePresentedTurnStartDice(args: {
@@ -968,6 +1007,15 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
       value: args.value,
       modifiers: args.modifiers,
     };
+    const capture = captureTurn(args.turnNumber, false, args.turnNumber === 1 ? null : args.turnNumber - 1);
+    const delayMs = capture.profile.mode === 'FAST'
+      ? Math.max(0, capture.releasedAtMs + capture.profile.diceStartDelayMs - Date.now())
+      : capture.profile.diceStartDelayMs;
+    const rollAtMs = Date.now() + delayMs;
+    if (capture.profile.mode === 'FAST') setDiceSoundSchedule({ key: capture.key,
+      cueAtMs: rollAtMs - capture.profile.diceSoundLeadMs, rollAtMs,
+      settledAtMs: rollAtMs + capture.profile.diceRollMs });
+    else setDiceSoundSchedule(null);
     scheduledTurnStartDicePresentationRef.current = identity;
     turnStartDicePresentationTimerRef.current = setTimeout(() => {
       turnStartDicePresentationTimerRef.current = null;
@@ -997,11 +1045,14 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
         animateChronoswarmDice: true,
         animateCubeDice: true,
       });
+      if (capture.profile.mode === 'FAST') setDiceSoundSchedule((current) => current?.key === capture.key
+        ? { ...current, rollAtMs: Date.now(), settledAtMs: Date.now() + capture.profile.diceRollMs } : current);
       schedulePresentedTurnStartDiceSettled({
         gameId: identity.gameId,
         turnNumber: identity.turnNumber,
+        capture,
       });
-    }, TURN_START_DICE_PRESENTATION_DELAY_MS);
+    }, delayMs);
   }
 
   function releasePresentedLeftRailTurn(args: {
@@ -1104,6 +1155,7 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
       scheduledTurnStartDicePresentationRef.current = null;
       scheduledTurnStartDiceSettledRef.current = null;
       activeTurnStartDicePresentationRef.current = null;
+      setDiceSoundSchedule((current) => current === null ? current : null);
       return;
     }
 
@@ -1265,6 +1317,10 @@ export function useEndOfTurnPresentation(args: UseEndOfTurnPresentationArgs) {
   ]);
 
   return {
+    turnPresentation,
+    resolutionPresentation: resolutionCapture,
+    diceSoundSchedule,
+    diceRollDurationMs: turnPresentation?.profile.diceRollMs ?? NORMAL.diceRollMs,
     healthResolutionLockActive,
     resolvedHealthSnapshot: presentedResolvedHealthState.snapshot,
     thisTurnResolutionSnapshot,

@@ -13,6 +13,15 @@ export const HEALTH_BAR_ANIMATION_CONFIG = Object.freeze({
 /** Development replay only; production resolution playback never loops. */
 export const HEALTH_BAR_ANIMATION_DEV_CONFIG = Object.freeze({ completedHoldMs: 1200 });
 
+export function getHealthBarAnimationConfig(durationScale = 1) {
+  return { ...HEALTH_BAR_ANIMATION_CONFIG,
+    minimumMovementMs: HEALTH_BAR_ANIMATION_CONFIG.minimumMovementMs * durationScale,
+    maximumMovementMs: HEALTH_BAR_ANIMATION_CONFIG.maximumMovementMs * durationScale,
+    handoverMs: HEALTH_BAR_ANIMATION_CONFIG.handoverMs * durationScale,
+    scaleTransitionMs: HEALTH_BAR_ANIMATION_CONFIG.scaleTransitionMs * durationScale,
+    settledNumberTweenMs: HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * durationScale,
+  };
+}
 export function healthBarMovementDuration(travelFraction: number): number {
   const { minimumMovementMs, maximumMovementMs } = HEALTH_BAR_ANIMATION_CONFIG;
   return Math.max(minimumMovementMs, Math.min(maximumMovementMs, Math.abs(travelFraction) * maximumMovementMs));

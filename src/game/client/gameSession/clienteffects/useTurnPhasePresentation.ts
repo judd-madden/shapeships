@@ -10,6 +10,7 @@ import {
   getTurnPhaseMilestoneIndex,
   getTurnPhaseMovementDurationMs,
   TURN_PHASE_PRESENTATION_TIMING,
+  type TurnPresentationCapture,
 } from './turnPhasePresentationTiming';
 import { shouldHoldSetupTurnDiceCatchUp } from './turnStartPresentationGates';
 
@@ -34,6 +35,7 @@ function useReducedMotionPreference(): boolean {
 
 interface Args {
   gameId: string | null;
+  turnPresentation?: TurnPresentationCapture | null;
   vm: TurnPhaseVm;
   healthResolutionOverlay?: HealthResolutionPresentationVm;
   presentedTurnReleaseKey: number;
@@ -62,6 +64,7 @@ type PresentationStage =
 
 export function useTurnPhasePresentation({
   gameId,
+  turnPresentation,
   vm,
   healthResolutionOverlay,
   presentedTurnReleaseKey,
@@ -71,6 +74,9 @@ export function useTurnPhasePresentation({
   isFinished,
 }: Args): TurnPhasePresentationVm {
   const reducedMotion = useReducedMotionPreference();
+  const fastCapture = turnPresentation?.profile.mode === 'FAST' && !turnPresentation.isTerminal &&
+    turnPresentation.gameId === gameId && turnPresentation.turnNumber === vm.turnNumber && !isFinished
+    ? turnPresentation : null;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const repositionFrameRef = useRef<number | null>(null);
   const enterFrameRef = useRef<number | null>(null);
@@ -405,7 +411,73 @@ export function useTurnPhasePresentation({
     });
   }, [gameId]);
 
+  // Fast uses the captured release clock; Normal retains its sequential chain below.
   useLayoutEffect(() => {
+    if (!fastCapture) return;
+    clearTimer();
+    resetHeartLifecycleForDice();
+    authoritativelySeededRef.current = true;
+    lastReleaseKeyRef.current = presentedTurnReleaseKey;
+    pendingReleaseTurnRef.current = null;
+    previousAuthoritativeContextRef.current = vm.context;
+    handledHealthPresentationKeyRef.current = healthResolutionOverlay?.presentationKey ?? null;
+    setupTurnDiceCatchUpPendingRef.current = true;
+    const { profile, releasedAtMs, turnNumber: releasedTurn } = fastCapture;
+    const at = (deadline: number, callback: () => void) => {
+      timerRef.current = setTimeout(callback, Math.max(0, deadline - Date.now()));
+    };
+    const prepareDrawing = () => {
+      stageRef.current = 'dice_dwell';
+      // Move the slab during the last 300ms; the Dice Roll milestone remains held until settle.
+      if (!reducedMotion) publish('dice_roll', releasedTurn, 1,
+        getTurnPhaseMovementDurationMs('dice_roll', 'drawing'));
+    };
+    const diceDwell = () => {
+      stageRef.current = 'dice_dwell';
+      publish('dice_roll', releasedTurn, 0, 0);
+      at(releasedAtMs + profile.diceSettledDelayMs -
+        getTurnPhaseMovementDurationMs('dice_roll', 'drawing'), prepareDrawing);
+    };
+    if (fastCapture.resolvedTurnNumber == null) diceDwell();
+    else {
+      const moveMs = publishMilestone('turn_resolution', fastCapture.resolvedTurnNumber, currentRef.current != null);
+      stageRef.current = 'heart_move';
+      at(Math.max(releasedAtMs + profile.turnResolutionHoldMs, Date.now() + moveMs), () => {
+        if (reducedMotion) { diceDwell(); return; }
+        stageRef.current = 'wrap_exit';
+        publish('turn_resolution', fastCapture.resolvedTurnNumber, 5, profile.turnWrapMs.exit, 'exit');
+        timerRef.current = setTimeout(() => {
+          stageRef.current = 'wrap_reposition';
+          publish('dice_roll', releasedTurn, -1, 0, 'reposition');
+          repositionFrameRef.current = window.requestAnimationFrame(() => {
+            repositionFrameRef.current = null;
+            enterFrameRef.current = window.requestAnimationFrame(() => {
+              enterFrameRef.current = null;
+              stageRef.current = 'wrap_enter';
+              publish('dice_roll', releasedTurn, 0, profile.turnWrapMs.enter, 'enter');
+              timerRef.current = setTimeout(diceDwell, profile.turnWrapMs.enter);
+            });
+          });
+        }, profile.turnWrapMs.exit);
+      });
+    }
+    return () => clearTimer();
+  }, [fastCapture?.key]);
+
+  useLayoutEffect(() => {
+    if (!fastCapture || !currentTurnDicePresentationSettled) return;
+    clearTimer();
+    resetHeartLifecycleForDice();
+    setupTurnDiceCatchUpPendingRef.current = false;
+    stageRef.current = 'idle';
+    const target = latestTargetRef.current;
+    // The slab has already arrived. Change the milestone in the settle commit, before paint.
+    publish(target, fastCapture.turnNumber, getTurnPhaseMilestoneIndex(target),
+      target === 'drawing' ? getTurnPhaseMovementDurationMs('dice_roll', 'drawing') : 0);
+  }, [fastCapture?.key, currentTurnDicePresentationSettled]);
+
+  useLayoutEffect(() => {
+    if (fastCapture) return;
     if (
       authoritativelySeededRef.current ||
       !gameId ||
@@ -461,6 +533,7 @@ export function useTurnPhasePresentation({
   ]);
 
   useLayoutEffect(() => {
+    if (fastCapture) return;
     if (!authoritativelySeededRef.current || presentedTurnReleaseKey === lastReleaseKeyRef.current) return;
     lastReleaseKeyRef.current = presentedTurnReleaseKey;
     if (presentedTurnReleaseTurnNumber == null) return;
@@ -471,6 +544,7 @@ export function useTurnPhasePresentation({
   }, [presentedTurnReleaseKey, presentedTurnReleaseTurnNumber]);
 
   useLayoutEffect(() => {
+    if (fastCapture) return;
     if (!authoritativelySeededRef.current || !healthResolutionOverlay) return;
     if (handledHealthPresentationKeyRef.current === healthResolutionOverlay.presentationKey) return;
 
@@ -507,6 +581,7 @@ export function useTurnPhasePresentation({
   ]);
 
   useLayoutEffect(() => {
+    if (fastCapture && setupTurnDiceCatchUpPendingRef.current) return;
     if (!authoritativelySeededRef.current) return;
 
     const previousContext = previousAuthoritativeContextRef.current;
@@ -561,6 +636,7 @@ export function useTurnPhasePresentation({
   ]);
 
   useLayoutEffect(() => {
+    if (fastCapture) return;
     if (
       !authoritativelySeededRef.current ||
       !setupTurnDiceCatchUpPendingRef.current ||

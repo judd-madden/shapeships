@@ -3,47 +3,12 @@ import type {
   HealthResolutionPresentationVm,
   HealthResolutionSideVm,
 } from '../../../client/gameSession/types';
+import { NORMAL, getHealthResolutionMotionTimes, type HealthResolutionMotion } from '../../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 
 interface HealthResolutionPanelProps {
   vm: HealthResolutionPresentationVm;
   layout?: 'desktop' | 'mobile';
 }
-
-const HEALTH_RESOLUTION_MOTION = {
-  totalMs: 4000,
-  exitEndMs: 3940,
-  reverseScale: 0.8,
-
-  card: {
-    startMs: 0,
-    durationMs: 360,
-  },
-
-  digit: {
-    startMs: 360,
-    durationMs: 300,
-    staggerMs: 70,
-  },
-
-  turnLabel: {
-    startMs: 470,
-    durationMs: 180,
-  },
-
-  playerName: {
-    startMs: 800,
-    durationMs: 300,
-  },
-
-  playerOutcome: {
-    startMs: 900,
-    durationMs: 300,
-  },
-
-  movementPx: 3,
-  enterEase: 'cubic-bezier(0.16, 1, 0.3, 1)',
-  exitEase: 'cubic-bezier(0.7, 0, 0.84, 0)',
-} as const;
 
 type HealthResolutionMotionStyle = CSSProperties &
   Record<
@@ -64,19 +29,17 @@ type HealthResolutionNumberStyle = CSSProperties & {
   '--ss-hr-digit-tracking': string;
 };
 
-function getMotionStyle(forwardStartMs: number, forwardDurationMs: number): HealthResolutionMotionStyle {
-  const reverseDurationMs = forwardDurationMs * HEALTH_RESOLUTION_MOTION.reverseScale;
-  const reverseStartMs =
-    HEALTH_RESOLUTION_MOTION.exitEndMs -
-    (forwardStartMs + forwardDurationMs) * HEALTH_RESOLUTION_MOTION.reverseScale;
+function getMotionStyle(timing: HealthResolutionMotion, forwardStartMs: number, forwardDurationMs: number): HealthResolutionMotionStyle {
+  const { exitDelayMs: reverseStartMs, exitDurationMs: reverseDurationMs } =
+    getHealthResolutionMotionTimes(timing, forwardStartMs, forwardDurationMs);
 
   return {
     '--ss-hr-enter-delay': `${forwardStartMs}ms`,
     '--ss-hr-enter-duration': `${forwardDurationMs}ms`,
     '--ss-hr-exit-delay': `${reverseStartMs}ms`,
     '--ss-hr-exit-duration': `${reverseDurationMs}ms`,
-    '--ss-hr-enter-ease': HEALTH_RESOLUTION_MOTION.enterEase,
-    '--ss-hr-exit-ease': HEALTH_RESOLUTION_MOTION.exitEase,
+    '--ss-hr-enter-ease': timing.enterEase,
+    '--ss-hr-exit-ease': timing.exitEase,
   };
 }
 
@@ -98,7 +61,9 @@ function OutcomeLine({
   side,
   layout,
   motion,
+  timing,
 }: {
+  timing: HealthResolutionMotion;
   side: HealthResolutionSideVm;
   layout: 'desktop' | 'mobile';
   motion: PlayerMotion;
@@ -111,9 +76,9 @@ function OutcomeLine({
           : 'whitespace-nowrap text-[clamp(26px,2.9vw,44px)]'
       }`}
       style={{
-        ...getMotionStyle(
-          HEALTH_RESOLUTION_MOTION.playerOutcome.startMs,
-          HEALTH_RESOLUTION_MOTION.playerOutcome.durationMs,
+        ...getMotionStyle(timing,
+          timing.playerOutcome.startMs,
+          timing.playerOutcome.durationMs,
         ),
       }}
     >
@@ -131,7 +96,9 @@ function PlayerResult({
   layout,
   alignment,
   motion,
+  timing,
 }: {
+  timing: HealthResolutionMotion;
   side: HealthResolutionSideVm;
   layout: 'desktop' | 'mobile';
   alignment: 'left' | 'right';
@@ -150,15 +117,15 @@ function PlayerResult({
           isMobile ? 'text-[14px]' : 'text-[clamp(18px,1.7vw,26px)]'
         }`}
         style={{
-          ...getMotionStyle(
-            HEALTH_RESOLUTION_MOTION.playerName.startMs,
-            HEALTH_RESOLUTION_MOTION.playerName.durationMs,
+          ...getMotionStyle(timing,
+            timing.playerName.startMs,
+            timing.playerName.durationMs,
           ),
         }}
       >
         {side.nameText}
       </p>
-      <OutcomeLine side={side} layout={layout} motion={motion} />
+      <OutcomeLine side={side} layout={layout} motion={motion} timing={timing} />
     </div>
   );
 }
@@ -167,7 +134,9 @@ function TurnCard({
   turnNumber,
   layout,
   isTerminalTurn,
+  timing,
 }: {
+  timing: HealthResolutionMotion;
   turnNumber: number;
   layout: 'desktop' | 'mobile';
   isTerminalTurn: boolean;
@@ -182,9 +151,9 @@ function TurnCard({
       : {}),
   };
   const cardMotionStyle: HealthResolutionMotionStyle = {
-    ...getMotionStyle(
-      HEALTH_RESOLUTION_MOTION.card.startMs,
-      HEALTH_RESOLUTION_MOTION.card.durationMs,
+    ...getMotionStyle(timing,
+      timing.card.startMs,
+      timing.card.durationMs,
     ),
     ...(isTerminalVariant
       ? {
@@ -193,9 +162,9 @@ function TurnCard({
         }
       : {}),
   };
-  const turnLabelMotionStyle = getMotionStyle(
-    HEALTH_RESOLUTION_MOTION.turnLabel.startMs,
-    HEALTH_RESOLUTION_MOTION.turnLabel.durationMs,
+  const turnLabelMotionStyle = getMotionStyle(timing,
+    timing.turnLabel.startMs,
+    timing.turnLabel.durationMs,
   );
 
   const content = (
@@ -221,16 +190,16 @@ function TurnCard({
       >
         {digits.map((digit, digitIndex) => {
           const digitForwardStartMs =
-            HEALTH_RESOLUTION_MOTION.digit.startMs +
-            digitIndex * HEALTH_RESOLUTION_MOTION.digit.staggerMs;
+            timing.digit.startMs +
+            digitIndex * timing.digit.staggerMs;
 
           return (
             <span
               key={`${digitIndex}-${digit}`}
               className="ss-health-resolution-digit"
-              style={getMotionStyle(
+              style={getMotionStyle(timing,
                 digitForwardStartMs,
-                HEALTH_RESOLUTION_MOTION.digit.durationMs,
+                timing.digit.durationMs,
               )}
             >
               {digit}
@@ -270,8 +239,9 @@ function TurnCard({
 }
 
 export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResolutionPanelProps) {
+  const timing = (vm.timingProfile ?? NORMAL).healthCard;
   const rootStyle: HealthResolutionRootStyle = {
-    '--ss-hr-movement': `${HEALTH_RESOLUTION_MOTION.movementPx}px`,
+    '--ss-hr-movement': `${timing.movementPx}px`,
   };
 
   if (layout === 'mobile') {
@@ -283,6 +253,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
         <div className="grid w-full max-w-[420px] grid-cols-[minmax(0,1fr)_minmax(110px,auto)_minmax(0,1fr)] items-center gap-[16px]">
           <div className="w-full min-w-0">
             <PlayerResult
+              timing={timing}
               side={vm.left}
               layout="mobile"
               alignment="right"
@@ -291,6 +262,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
           </div>
 
           <TurnCard
+            timing={timing}
             turnNumber={vm.displayTurnNumber}
             layout="mobile"
             isTerminalTurn={vm.isTerminalTurn}
@@ -298,6 +270,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
 
           <div className="w-full min-w-0">
             <PlayerResult
+              timing={timing}
               side={vm.right}
               layout="mobile"
               alignment="left"
@@ -323,6 +296,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
       >
         <div className="w-full min-w-0">
           <PlayerResult
+            timing={timing}
             side={vm.left}
             layout="desktop"
             alignment="right"
@@ -331,6 +305,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
         </div>
 
         <TurnCard
+          timing={timing}
           turnNumber={vm.displayTurnNumber}
           layout="desktop"
           isTerminalTurn={vm.isTerminalTurn}
@@ -338,6 +313,7 @@ export function HealthResolutionPanel({ vm, layout = 'desktop' }: HealthResoluti
 
         <div className="w-full min-w-0">
           <PlayerResult
+            timing={timing}
             side={vm.right}
             layout="desktop"
             alignment="left"

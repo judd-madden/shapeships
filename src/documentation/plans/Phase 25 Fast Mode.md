@@ -672,3 +672,127 @@ Line-ending evidence (counts are CRLF / bare LF): useGameSession.ts **7,482 / 1,
 Guest play adds no entry steps, waits or account dependency. A steady successful computer turn now uses BUILD and CONTINUE foreground requests, with thin/malformed/uncertain replies retaining recovery reads. Multiplayer races with already-newer state add no reconciliation GET. Actual browser request counts, two-player/spectator visibility, Reveal/health presentation and hosted CPU remain owner acceptance checks.
 
 Test organization deviation only: Mission, health, streak and Reveal integration cases execute production callbacks/scheduler through the new Node extraction harness, rather than modifying unrelated existing storage or pure-presentation test files. A small shared synthetic server fixture module avoids duplicating adapters between route and performance tests. No architectural/scope deviation.
+
+
+## 25.2 implementation record ? 15 December 2026
+
+**Pass type:** Client/UI, one owner-approved pass. **Status:** implemented and locally validated; browser/device acceptance pending. The owner approved the additional health-bar hook and the indicator overlap, with R1 card safety expiry and R2 audio fallback refinements. No commit or deployment.
+
+### Result and timing
+
+- Fast Mode is a viewer-local preference, default Off, key `shapeships.fastMode.v1`. Both menus show Music, Sound, Fast Mode. Guests, signed-in players and spectators use the same local store; blocked storage still permits in-memory toggles.
+- Immutable NORMAL/FAST profiles retain every prior exported constant. Normal remains hold 2000, wrap 300/300, roll publication 2600, settle 3600 and card 4000 ms. A pre-edit Node trace fixed the existing later-turn indicator milestone at 4052 ms with two 16 ms animation frames; that exact sequence remains tested.
+- Fast uses hold 300, unchanged wrap 300/300, roll publication 900, roll/settle interval 500 and settle/card release 1400 ms. Both modes show six scheduled dice faces (steps 180/90 ms). Turn 1 uses the same captured pre-roll/roll deadlines.
+- Capture is keyed by game and presentation turn, reused across action/poll deliveries, and passed to card, dice, phase indicator, sound and health controller. Mid-presentation toggles apply to the next presentation. Newer health candidates cannot inherit an older trigger's capture.
+- In Fast the initial indicator movement overlaps the hold. Its unchanged 300 ms slab movement toward Drawing begins at 1100; Dice Roll remains the milestone until the settle commit. Normal's sequential choreography remains intact.
+- The settle callback clears the matching Fast card together with the existing settled turn/economy publication. Drawing input, READY, materialisation, deferred Bug charge presentation, This Turn stats and new lines retain that one release source; no parallel timer was added to those gates. Ship effects retain their existing durations.
+- **R1:** nonterminal Fast expiry is a matching-identity fallback at release + NORMAL card length (4000 ms). Settle normally removes the card at 1400 and cancels the fallback. Replacement, game reset and cleanup cancel obsolete deadlines. Expiry never invents a settle or bypasses an interaction gate.
+- Card entry timings (start/duration): background 0/100, digits 100/90 with 20 stagger, label 140/60, names 220/80, outcomes 250/100. Outcomes are fully readable 350?1150 (800 ms); reverse scale 5/7 gives an overall 250 ms exit ending at 1400. Normal retains every original motion value, including exit end 3940 and reverse scale 0.8.
+- Health-bar durations scale from their existing config by 0.65: movement 455?910, handover 130, scale transition 227.5 and number tween 195 ms. Outcome-letter fade stays 400. Terminal bars/letters/indicator/effects stay Normal; only the terminal Fast card uses a 1400 ms expiry timer.
+- Fast schedules unchanged dice.mp3 from its beginning at 620 ms, 280 ms before the roll. **R2:** only a successfully started pre-roll cue suppresses publication audio. Missed/muted/late/throttled/rejected scheduling falls back at roll publication when Sound permits; callbacks cannot replay after settle. Normal keeps its publication cue.
+- Health Flash no longer reads its legacy preference; reduced motion suppresses it. Otherwise its two-frame start, 2000 ms hold and 400 ms fade are unchanged, including after a Fast card disappears. Normal's intentional policy changes are the toggle replacement and D4; other Normal timings remain tested against the baseline.
+- WelcomePanel is an animated entry-screen use, retains the default 1000 ms duration and its existing reduced-motion handling. Cube choice, log, LoginShell and BuildKitShowcase remain unchanged; KNO has no rolling die and LEV remains a static six.
+
+### Changed files
+
+| File | Purpose |
+|---|---|
+| `src/game/client/gameSession/clienteffects/turnPhasePresentationTiming.ts` | Normal/Fast profile, shared card motion, derived dice cadence and capture/audio types; existing constants retained. |
+| `src/game/client/gameSession/clienteffects/useEndOfTurnPresentation.ts` | Identity-based capture, captured dice deadlines, shared settle release, R1 expiry and independent Fast flash lifetime. |
+| `src/game/client/gameSession/clienteffects/useTurnPhasePresentation.ts` | Approved overlap and settle-driven Fast Drawing milestone; original Normal sequence preserved. |
+| `src/game/client/useGameSession.ts` | Fast option and captured timing/VM wiring; existing materialisation, Bug charge, stats and interaction gates retained. |
+| `src/game/client/gameSession/types.ts` | Optional local presentation metadata and dice/card timing fields. |
+| `src/components/ui/primitives/dice/Dice.tsx` | Optional rollDurationMs, default 1000; cadence and duration captured per roll. |
+| `src/game/display/layout/boardStage/DesktopDicePresentation.tsx` | Captured duration forwarded to main/CHR/CUB helper dice; static LEV/KNO posture retained. |
+| `src/game/display/mobile/MobileStatusRail.tsx` | Captured duration forwarded through main rail die and helper slots. |
+| `src/game/display/mobile/MobileDiceModifierSlots.tsx` | Captured helper duration; existing animation eligibility unchanged. |
+| `src/game/display/actionPanel/panels/HealthResolutionPanel.tsx` | Captured shared motion replaces duplicate card timing; elements/styles/easing retained. |
+| `src/game/display/healthBars/healthBarAnimationConfig.ts` | Scale derived from the existing editable base configuration. |
+| `src/game/display/healthBars/healthBarSequence.ts` | Captured scaled stage durations; terminal scale forced to 1. |
+| `src/game/display/healthBars/healthBarAnimationController.ts` | Captured stage and number-tail timing, retaining accepted sequence ownership. |
+| `src/game/display/healthBars/useSessionHealthBarPresentation.ts` | Approved additional file: forward identity-matched capture to controller acceptance. |
+| `src/game/display/layout/boardStage/FleetAreaHealthDeltaFlash.tsx` | Suppress under reduced motion; preserve hold/fade and effect reattachment behavior. |
+| `src/game/client/audio/useGameSound.ts` | Fast pre-roll scheduling, successful-playback receipt, R2 publication fallback and stale-cue cancellation. |
+| `src/game/client/preferences/fastModePreference.ts` | New local-only store/hook, default Off, shapeships.fastMode.v1; unavailable-storage fallback. |
+| `src/game/display/GameScreen.tsx` | Local toggle and captured bar/audio/dice forwarding. |
+| `src/game/display/layout/MainStage.tsx` | Fast Mode menu prop forwarding. |
+| `src/game/display/mobile/MobileGameLayout.tsx` | Fast Mode menu prop/callback forwarding. |
+| `src/game/display/actionPanel/ActionPanelFrame.tsx` | Fast Mode menu prop forwarding. |
+| `src/game/display/actionPanel/panels/MenuActionPanel.tsx` | Music, Sound, Fast Mode desktop controls. |
+| `src/game/display/mobile/takeovers/MobileMenuTakeover.tsx` | Equivalent mobile controls. |
+| `src/game/client/tests/gameSession/turnPresentationTiming_test.ts` | New exact Normal baseline, Fast derivations/cadence/card/bar checks. |
+| `src/game/client/tests/gameSession/fastModePresentation_test.ts` | New production-hook timelines, capture, both viewers, turn 1, terminal, R1, replacement, duplicate delivery, real session suppression extraction, Bug charges, lines/stats. |
+| `src/game/client/tests/gameSession/dicePresentation_test.ts` | New production hook-body extraction: default/1000/500 schedules, captured duration, Welcome-style mount and cleanup. |
+| `src/game/client/tests/gameSession/healthFlashPolicy_test.ts` | New production effect/predicate extraction: reduced motion, unchanged timing, cancellation and reattachment. |
+| `src/game/client/tests/preferences/fastModePreference_test.ts` | New local persistence, events, blocked storage, subscriptions and disposal checks. |
+| `src/game/client/tests/gameSession/endOfTurnPresentation_test.ts` | Audio success, mute, late/throttled/rejected pre-roll, R2 fallback, no post-settle replay and cleanup. |
+| `src/game/client/tests/gameSession/sharedPresentationLifecycle_test.ts` | Actual React commit/settle tests in both motion settings; obsolete flash option fixture updated. |
+| `src/game/client/tests/account/playerPreferencesSeams_test.ts` | Five-key parsing/hydration/patch/claim regressions and legacy flash persistence. |
+| `src/game/display/tests/healthBarSequence_test.ts` | Fast duration scaling with unchanged geometry/endpoints and Normal terminal sequences. |
+| `src/game/display/tests/healthBarAnimationController_test.ts` | Captured Fast number tween and Normal terminal duration. |
+| `src/game/display/tests/sessionHealthBarPresentation_test.ts` | Identity-matched capture forwarding and accepted-sequence stability. |
+| `src/documentation/plans/Phase 25 Fast Mode.md` | This appended implementation/validation/line-ending record. |
+| `src/documentation/plans/Phase 20 Game UI and Health Bars.md` | One-line superseding Health Flash/Fast Mode preference policy. |
+
+### Tests and validation
+
+Added **58 cases** using pure logic, production hook-body/effect/session-expression extraction, fake timers and the existing Node React lifecycle host. No UI/layout/browser tests were added. Account parsing, hydration, sync and claim cases are grouped in the existing preference seam suite; no account implementation changed.
+
+- `npm run typecheck`: passed.
+- `npm run test:client`: **2110 passed / 7 skipped**, **93 files passed / 1 skipped** (baseline 2052 / 7; 88 / 1). Browser replay explicitly disabled for this run.
+- `npm run lint`: **0 errors / 28 warnings**, unchanged baseline.
+- `npm run build`: passed; existing large-chunk warning remains.
+- `git diff --check` and byte-level line-ending preservation: passed. All 22,243 unchanged lines retain their original bytes and terminators; no file was normalized. All six new source/test files use LF.
+- Server suite not required: no server files changed.
+- **Not run ? browser/Vite testing handled by user.** No dev server, browser runner or live-project requests were used. The build command was run as specified.
+
+### Line-ending evidence
+
+Counts below are CRLF / bare LF. The audit maps unchanged diff ranges to their original bytes, retaining mixed endings and each surrounding file's existing convention for added lines.
+
+| File | Before | After |
+|---|---:|---:|
+| `src/game/client/gameSession/clienteffects/turnPhasePresentationTiming.ts` | 0 / 51 | 0 / 136 |
+| `src/game/client/gameSession/clienteffects/useEndOfTurnPresentation.ts` | 1141 / 147 | 1193 / 151 |
+| `src/game/client/gameSession/clienteffects/useTurnPhasePresentation.ts` | 0 / 586 | 0 / 662 |
+| `src/game/client/useGameSession.ts` | 7544 / 1478 | 7551 / 1478 |
+| `src/game/client/gameSession/types.ts` | 519 / 690 | 522 / 691 |
+| `src/components/ui/primitives/dice/Dice.tsx` | 0 / 157 | 0 / 161 |
+| `src/game/display/layout/boardStage/DesktopDicePresentation.tsx` | 275 / 0 | 278 / 0 |
+| `src/game/display/mobile/MobileStatusRail.tsx` | 0 / 660 | 0 / 664 |
+| `src/game/display/mobile/MobileDiceModifierSlots.tsx` | 0 / 125 | 0 / 131 |
+| `src/game/display/actionPanel/panels/HealthResolutionPanel.tsx` | 0 / 350 | 0 / 326 |
+| `src/game/display/healthBars/healthBarAnimationConfig.ts` | 0 / 36 | 0 / 45 |
+| `src/game/display/healthBars/healthBarSequence.ts` | 0 / 200 | 0 / 203 |
+| `src/game/display/healthBars/healthBarAnimationController.ts` | 180 / 0 | 180 / 0 |
+| `src/game/display/healthBars/useSessionHealthBarPresentation.ts` | 0 / 405 | 0 / 411 |
+| `src/game/display/layout/boardStage/FleetAreaHealthDeltaFlash.tsx` | 49 / 37 | 52 / 37 |
+| `src/game/client/audio/useGameSound.ts` | 0 / 291 | 0 / 336 |
+| `src/game/client/preferences/fastModePreference.ts` | new | 0 / 47 |
+| `src/game/display/GameScreen.tsx` | 0 / 581 | 0 / 585 |
+| `src/game/display/layout/MainStage.tsx` | 0 / 471 | 0 / 471 |
+| `src/game/display/mobile/MobileGameLayout.tsx` | 0 / 1140 | 0 / 1140 |
+| `src/game/display/actionPanel/ActionPanelFrame.tsx` | 0 / 624 | 0 / 624 |
+| `src/game/display/actionPanel/panels/MenuActionPanel.tsx` | 0 / 142 | 0 / 142 |
+| `src/game/display/mobile/takeovers/MobileMenuTakeover.tsx` | 0 / 196 | 0 / 196 |
+| `src/game/client/tests/gameSession/turnPresentationTiming_test.ts` | new | 0 / 48 |
+| `src/game/client/tests/gameSession/fastModePresentation_test.ts` | new | 0 / 302 |
+| `src/game/client/tests/gameSession/dicePresentation_test.ts` | new | 0 / 67 |
+| `src/game/client/tests/gameSession/healthFlashPolicy_test.ts` | new | 0 / 49 |
+| `src/game/client/tests/preferences/fastModePreference_test.ts` | new | 0 / 42 |
+| `src/game/client/tests/gameSession/endOfTurnPresentation_test.ts` | 0 / 348 | 0 / 405 |
+| `src/game/client/tests/gameSession/sharedPresentationLifecycle_test.ts` | 0 / 632 | 0 / 678 |
+| `src/game/client/tests/account/playerPreferencesSeams_test.ts` | 0 / 77 | 0 / 105 |
+| `src/game/display/tests/healthBarSequence_test.ts` | 235 / 0 | 251 / 0 |
+| `src/game/display/tests/healthBarAnimationController_test.ts` | 398 / 0 | 412 / 0 |
+| `src/game/display/tests/sessionHealthBarPresentation_test.ts` | 0 / 562 | 0 / 577 |
+| `src/documentation/plans/Phase 25 Fast Mode.md` | 0 / 674 | 0 / 798 |
+| `src/documentation/plans/Phase 20 Game UI and Health Bars.md` | 1426 / 0 | 1427 / 0 |
+
+### Guest impact, assumptions and remaining acceptance
+
+Guest entry adds no steps, requests, account dependency or waits. The account preference shape remains exactly the original five keys; healthFlashEnabled remains stored/synced and hidden until 25.3. No changes to server authority, networking/recovery, account API/sync/claim, SQL, tooling, clocks or Reveal continuation; O1 is resolved with no minimum Reveal in either profile.
+
+The existing fleet activation tokens wait indirectly on the presented Drawing milestone; Fast changes that milestone only at settle. First-turn helper delays/fades, two-second ship effects, terminal health completion and outcome-letter fades keep their own existing lengths. Existing player/spectator fleet visibility rules were preserved. R1 removes a stranded card without asserting that missing authoritative/presentation work completed.
+
+Owner/planning-assistant acceptance remains: per-frame desktop/mobile timelines, turn 1 and later turns, terminal turns, both profiles and reduced motion; physical indicator arrival and audio alignment; all CHR/CUB helpers; readability; no READY-off/lines-saved flicker; guest persistence and mid-turn toggles; unchanged ship/Solar/star/interface animation durations. Browser stalls, rendering frames and device audio remain visual/device checks, not claims established by the Node tests. Client-only deployment remains owner work.
