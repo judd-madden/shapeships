@@ -58,16 +58,26 @@ function DesktopDiceHelper({ slot, side, rollDurationMs }: {
   };
 
   if (isChronoswarm) {
-    const mirrorColumns = side === 'left' && values.length > 1;
+    // One die: collapse to a single column so the box hugs the main die on
+    // both sides (an empty second column pushed the left player's CHR outward).
+    const hasExtraColumn = values.length > 1;
+    const mirrorColumns = side === 'left' && hasExtraColumn;
     const shipColumn = mirrorColumns ? 'col-start-2' : 'col-start-1';
     const extraDiceColumn = mirrorColumns ? 'col-start-1' : 'col-start-2';
+    const gridColumns = hasExtraColumn
+      ? 'grid-cols-[repeat(2,var(--ss-helper-die-size))]'
+      : 'grid-cols-[var(--ss-helper-die-size)]';
 
     return (
-      <div className="grid grid-cols-[repeat(2,var(--ss-helper-die-size))] grid-rows-[repeat(2,var(--ss-helper-die-size))] gap-[4px] place-items-center">
+      <div className={`grid ${gridColumns} grid-rows-[repeat(2,var(--ss-helper-die-size))] gap-[4px] place-items-center`}>
         <div className={`${shipColumn} row-start-1`}>{renderDie(0)}</div>
-        <div className={`${extraDiceColumn} row-start-1`}>{renderDie(1)}</div>
+        {hasExtraColumn ? (
+          <>
+            <div className={`${extraDiceColumn} row-start-1`}>{renderDie(1)}</div>
+            <div className={`${extraDiceColumn} row-start-2`}>{renderDie(2)}</div>
+          </>
+        ) : null}
         <div className={`${shipColumn} row-start-2`}>{sourceGraphic}</div>
-        <div className={`${extraDiceColumn} row-start-2`}>{renderDie(2)}</div>
       </div>
     );
   }
