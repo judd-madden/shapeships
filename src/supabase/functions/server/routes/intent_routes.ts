@@ -59,6 +59,12 @@ import {
 import { stripMissionChallengeAssignment } from '../engine/mission/MissionChallenge.ts';
 import { projectCommitmentsForViewer } from '../engine/intent/CommitStore.ts';
 
+import { buildGameStateView } from './game_routes.ts';
+
+export interface IntentViewOptions {
+  buildView?: typeof buildGameStateView;
+}
+
 function logAncientCompatibilityRisks(
   boundary: string,
   risks: AncientCompatibilityRisk[],
@@ -417,6 +423,7 @@ async function handleIntentRequest(args: {
   persistence: IntentPersistence;
   identityOptions: GameIdentityRouteOptions;
   streakOptions: StreakRouteOptions;
+  viewOptions: IntentViewOptions;
 }) {
   const { c, kvGet, kvSet, requireSession, persistence } = args;
   let committedFallbackResponse: ReturnType<typeof responseBody> | null = null;
@@ -448,6 +455,23 @@ async function handleIntentRequest(args: {
     };
     const gameKey = `game_${intentRequest.gameId}`;
     const nowMs = Date.now();
+    const wantsFullView = body.responseView === 'full-v1' &&
+      !(intentRequest.intentType === 'ACTION' && intentRequest.payload?.actionType === 'message');
+    const acceptedResponse = (state: any, events: readonly any[] = []) => {
+      const thin = responseBody({ ok: true, state, events, playerId: sessionPlayerId });
+      if (!wantsFullView) return thin;
+      try {
+        const participant = state?.players?.find((player: any) => player?.id === sessionPlayerId);
+        if (participant?.role !== 'player') return thin;
+        const view = (args.viewOptions.buildView ?? buildGameStateView)({
+          state, requestingPlayerId: sessionPlayerId, participant, nowMs,
+        });
+        return { ...thin, state: view, stateViewVersion: 1 as const };
+      } catch (error) {
+        console.warn('[Intent] Full view failed; retaining thin accepted response', error);
+        return thin;
+      }
+    };
     const identity = mode !== 'off' ? gameIdentityRequest(args.identityOptions, c, session) : undefined;
 
     for (let attempt = 0; attempt <= MAX_INTENT_CONFLICT_RETRIES; attempt += 1) {
@@ -542,18 +566,14 @@ async function handleIntentRequest(args: {
         }
 
         if (!compatibilityRepairRequired) {
-          return c.json(responseBody({
-            ok: true,
-            state: applied.state,
-            events: [],
-            playerId: sessionPlayerId,
-          }), 200);
+          return c.json(acceptedResponse(applied.state), 200);
         }
 
         const repairedState = withStateRevisionFromBase(
           applied.state,
           persistedBaseRevision,
         );
+        const repairedResponse = acceptedResponse(repairedState);
         const repairWrite = await persistence.conditionalUpdate({
           key: gameKey,
           value: repairedState,
@@ -572,16 +592,12 @@ async function handleIntentRequest(args: {
             },
           }, 500);
         }
+        committedFallbackResponse = repairedResponse;
         logAncientCompatibilityRisks(
           'intent-duplicate-compatibility-repair',
           ancientCompatibilityRisks,
         );
-        return c.json(responseBody({
-          ok: true,
-          state: repairedState,
-          events: [],
-          playerId: sessionPlayerId,
-        }), 200);
+        return c.json(repairedResponse, 200);
       }
 
       const botRun = await runBotsUntilSettled({ state: applied.state, nowMs });
@@ -696,12 +712,7 @@ async function handleIntentRequest(args: {
         candidateState,
         persistedBaseRevision,
       );
-      const committedResponse = responseBody({
-        ok: true,
-        state: candidateState,
-        events: successfulEvents,
-        playerId: sessionPlayerId,
-      });
+      const committedResponse = acceptedResponse(candidateState, successfulEvents);
       const gameWrite = await persistence.conditionalUpdate({
         key: gameKey,
         value: candidateState,
@@ -820,6 +831,7 @@ export function registerIntentRoutes(
   identityOptions: GameIdentityRouteOptions = {},
   renewSession?: GameSessionRenewer,
   streakOptions: StreakRouteOptions = {},
+  viewOptions: IntentViewOptions = {},
 ) {
   app.post("/make-server-825e19ab/intent", async (c) => {
     let validatedSession: GameSession | undefined;
@@ -835,6 +847,7 @@ export function registerIntentRoutes(
       persistence,
       identityOptions,
       streakOptions,
+      viewOptions,
     });
     // Every existing 200 path is an accepted intent, including duplicate/fallback.
     if (response.status === 200 && validatedSession && renewSession) {

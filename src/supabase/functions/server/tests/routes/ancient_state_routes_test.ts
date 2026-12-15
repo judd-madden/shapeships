@@ -3019,3 +3019,17 @@ Deno.test('Drawing-prelude foundations project identical private fleets through 
   assert.equal(acceptedBody.state.gameData.currentPhase, 'build');
   assert.equal(acceptedBody.state.gameData.currentSubPhase, 'drawing');
 });
+
+import { fullViewFixture as optedInFixture } from './intent_full_view_fixture.ts';
+Deno.test('opted-in duplicate Ancient replies preserve the existing secret boundary', async () => {
+  for (const repaired of [false, true]) {
+    const fixture = optedInFixture(createBuildDrawingState('full-ancient-duplicate', true, repaired));
+    const response = await fixture.post({ intentType: 'BUILD_SUBMIT', payload: { builds: [] }, nonce: 'duplicate' });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.stateViewVersion, 1);
+    assertAncientSecretsAbsent(body.state);
+    assert.ok(body.state.requester.thisTurn);
+    assert.equal('battleLogScratch' in body.state, false);
+  }
+});

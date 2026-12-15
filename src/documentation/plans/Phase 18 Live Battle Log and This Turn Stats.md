@@ -421,6 +421,8 @@ If later **mutually public** fleet/state changes affect the calculation before r
 
 `intent_routes.ts` uses a separate sanitizer from `game_routes.ts`. Keep Phase 18 projections out of intent responses by default: preview data belongs in the compact POST response, requester-only/frozen data under `requester`, and mutually public revealed data under `publicState`. Refresh after an accepted submit; never pass new internal preview data through raw intent state by accident. Prefer the smallest route/module change justified by the live code.
 
+Superseded in Phase 25.1b for opted-in accepted replies: the shared GET builder supplies the reply view; see Phase 25 Fast Mode.md.
+
 ## 8.3 After resolution and after terminal changes
 
 The client must distinguish:

@@ -61,13 +61,27 @@ export interface GameSessionViewerViewModel {
 
 export type AuthoritativeStateSource = 'game_state' | 'intent_success' | 'intent_failure';
 
+export interface FullStateRequestContext {
+  gameId: string | null;
+  viewerId: string | null;
+  isCurrent: () => boolean;
+}
+
+export interface FullIntentViewReply {
+  ok: true;
+  stateViewVersion: 1;
+  state: any;
+}
+
 export interface AuthoritativeStateApplyMeta {
+  context?: FullStateRequestContext;
   source: AuthoritativeStateSource;
   requestSeq?: number;
   unlockEligible?: boolean;
 }
 
 export interface GameStateRequestMeta {
+  context?: FullStateRequestContext;
   requestSeq: number;
   unlockEligible: boolean;
   resumeLockActivationRequestSeq: number | null;

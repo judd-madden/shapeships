@@ -1178,3 +1178,21 @@ Deno.test('unresolved or divergent earlier checkpoint blocks only the newer fina
     );
   }
 });
+
+Deno.test('opted-in terminal reply survives post-CAS archive failure with private scratch absent', async () => {
+  const gameId = 'full-post-commit';
+  const persistence = new ScriptedPersistence();
+  persistence.store.set(`game_${gameId}`, createTerminalDeclarationState(gameId));
+  const app = createApp(persistence);
+  const submit = terminalSubmitter(app, gameId);
+  await reachTerminalFinalization(submit);
+  persistence.failHistoryLoads = true;
+  const response = await submit('p1', { intentType: 'DECLARE_READY', nonce: 'ready', payload: {}, responseView: 'full-v1' });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.stateViewVersion, 1);
+  assert.equal(body.state.status, 'finished');
+  assert.ok(body.state.publicState.lastTurnStats.healthResolution);
+  assert.equal('battleLogScratch' in body.state, false);
+  assert.equal(body.state.stateRevision, persistence.store.get(`game_${gameId}`).stateRevision);
+});

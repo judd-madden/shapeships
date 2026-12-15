@@ -170,7 +170,7 @@ function countDiceRolledEvents(events: any[]): number {
 }
 
 function logIgnoredIntentState(context: string, payload: any): void {
-  if (payload?.state == null) {
+  if (payload?.state == null || payload?.stateViewVersion === 1) {
     return;
   }
 
@@ -325,6 +325,7 @@ export async function runSpeciesConfirmFlow(args: {
   submitIntent: (body: any) => Promise<Response>;
   appendEvents: (events: any[], meta?: { label?: string; turn?: number; phaseKey?: string }) => void;
   refreshGameStateOnce: () => Promise<void>;
+  reconcileAcceptedIntentView?: (result: any, response: Response) => boolean;
   recoverUncertainIntent?: boolean;
   mySessionId: string;
   getLatestRawState: () => any;
@@ -417,7 +418,7 @@ export async function runSpeciesConfirmFlow(args: {
 
     // Refresh game state immediately to pull server's updated commitments
     needsReconciliation = false;
-    await refreshGameStateOnce();
+    if (!args.reconcileAcceptedIntentView?.(result, response)) await refreshGameStateOnce();
 
     // Verify server state reflects the selection via commitments (authoritative)
     const s = getLatestRawState();
@@ -501,10 +502,11 @@ export async function runReadyToggleFlow(args: {
   generateNonce: () => string;
   submitIntent: (body: any, timeoutMs?: number) => Promise<Response>;
   appendEvents: (events: any[], meta?: { label?: string; turn?: number; phaseKey?: string }) => void;
-  onIntentResult?: (result: any, meta?: { label?: string; turn?: number; phaseKey?: string }) => void;
+  onIntentResult?: (result: any, meta?: { label?: string; turn?: number; phaseKey?: string }, response?: Response) => void;
   refreshGameStateOnce: () => Promise<void>;
   bumpDiceRollSeq: (n: number) => void;
 
+  reconcileAcceptedIntentView?: (result: any, response: Response) => boolean;
   recoverUncertainIntent?: boolean;
 
   // charge panel context (Prompt 9)
@@ -564,6 +566,11 @@ export async function runReadyToggleFlow(args: {
   const refreshGameStateOnce = () => {
     needsReconciliation = false;
     return refreshState();
+  };
+
+  const reconcileOrRefresh = async (result: any, response: Response) => {
+    if (args.reconcileAcceptedIntentView?.(result, response)) needsReconciliation = false;
+    else await refreshGameStateOnce();
   };
 
   if (!effectiveGameId) {
@@ -674,11 +681,11 @@ export async function runReadyToggleFlow(args: {
           label: 'CHARGE_DECLARATION_SUBMIT',
           turn: turnNumber,
           phaseKey,
-        });
+        }, response);
         args.onAncientDeclarationEventsHandled?.();
       }
 
-      await refreshGameStateOnce();
+      await reconcileOrRefresh(result, response);
       return;
     }
 
@@ -761,8 +768,8 @@ export async function runReadyToggleFlow(args: {
         label: `ACTIONS_SUBMIT (${batch.actions.length})`,
         turn: refreshedTurnNumber,
         phaseKey,
-      });
-      await refreshGameStateOnce();
+      }, batchResponse);
+      await reconcileOrRefresh(result, batchResponse);
       return;
     }
 
@@ -974,13 +981,14 @@ export async function runReadyToggleFlow(args: {
             label: `ACTIONS_SUBMIT (${actions.length})`,
             turn: turnNumber,
             phaseKey,
-          });
+          }, batchResponse);
           
           const diceCount = countDiceRolledEvents(events);
           if (diceCount > 0) {
             bumpDiceRollSeq(diceCount);
           }
           
+          if (args.reconcileAcceptedIntentView?.(result, batchResponse)) needsReconciliation = false;
           console.log(`✅ [useGameSession] ACTIONS_SUBMIT accepted (${actions.length})`);
         } else {
           console.log('[useGameSession] No actions to submit (all hold or no choices)');
@@ -1021,7 +1029,7 @@ export async function runReadyToggleFlow(args: {
         label: 'DECLARE_READY',
         turn: turnNumber,
         phaseKey,
-      });
+      }, readyResponse);
       
       const readyDiceCount = countDiceRolledEvents(readyEvents);
       if (readyDiceCount > 0) {
@@ -1029,7 +1037,7 @@ export async function runReadyToggleFlow(args: {
       }
       
       console.log('✅ [useGameSession] DECLARE_READY accepted');
-      await refreshGameStateOnce();
+      await reconcileOrRefresh(readyResult, readyResponse);
       return;
     }
     
@@ -1194,7 +1202,7 @@ export async function runReadyToggleFlow(args: {
         label: 'BUILD_SUBMIT',
         turn: canonicalTurnNumber,
         phaseKey,
-      });
+      }, response);
       
       const diceCount = countDiceRolledEvents(events);
       if (diceCount > 0) {
@@ -1207,7 +1215,7 @@ export async function runReadyToggleFlow(args: {
       setBuildSubmittedByTurn(prev => ({ ...prev, [submittedTurnNumber]: true }));
       
       // Refresh state to get latest (server already set readiness via BUILD_SUBMIT)
-      await refreshGameStateOnce();
+      await reconcileOrRefresh(result, response);
       return {
         kind: 'accepted',
         source: 'new',
@@ -1251,7 +1259,7 @@ export async function runReadyToggleFlow(args: {
       label: 'DECLARE_READY',
       turn: turnNumber,
       phaseKey,
-    });
+    }, response);
     
     const diceCount = countDiceRolledEvents(events);
     if (diceCount > 0) {
@@ -1260,8 +1268,8 @@ export async function runReadyToggleFlow(args: {
     
     console.log('✅ [useGameSession] DECLARE_READY accepted');
     
-    // Refresh game state immediately after declare ready
-    await refreshGameStateOnce();
+    // A validated full reply (including one already superseded) reconciles this action.
+    await reconcileOrRefresh(result, response);
     
   } catch (err: any) {
     console.error('[useGameSession] onReadyToggle error:', err);

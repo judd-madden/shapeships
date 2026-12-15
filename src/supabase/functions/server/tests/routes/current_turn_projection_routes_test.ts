@@ -1592,3 +1592,20 @@ Deno.test("head and history responses remain Phase 18-free", async () => {
   assert.equal(historyText.includes("thisTurn"), false);
   assert.equal(historyText.includes("committedProjection"), false);
 });
+
+import { fullViewFixture as optedInFixture } from './intent_full_view_fixture.ts';
+Deno.test('opted-in Reveal views retain private Ancient projections only for their requester', async () => {
+  for (const viewer of ['p1', 'p2']) {
+    const state = createState('battle.reveal');
+    configureAncientProjectionPlayer(state, 'p2');
+    const fixture = optedInFixture(state);
+    const response = await fixture.post({ intentType: 'CONTINUE_PHASE_HOLD' }, viewer);
+    const body = await response.json();
+    assert.equal(body.stateViewVersion, 1);
+    assert.ok(body.state.publicState.thisTurn);
+    assert.equal('battleLogScratch' in body.state, false);
+    assert.equal('thisTurn' in body.state.gameData.turnData, false);
+    const get = await fixture.get(viewer);
+    assert.equal(JSON.stringify(body.state), await get.text());
+  }
+});

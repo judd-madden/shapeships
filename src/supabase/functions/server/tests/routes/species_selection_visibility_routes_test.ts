@@ -442,3 +442,19 @@ Deno.test('Play Computer reveals both atomic selections to later spectators', as
   assert.notEqual(spectator.publicState.controllersByPlayerId.p2.speciesId, null);
   assert.notEqual(spectator.publicState.controllersByPlayerId.p2.chosenPlanId, null);
 });
+
+Deno.test('opted-in species replies keep the hidden-selection barrier', async () => {
+  const gameId = 'full-species';
+  const fixture = createFixture(createState({ gameId }));
+  const first = await postIntent(fixture, { gameId, intentType: 'SPECIES_SUBMIT', turnNumber: 0,
+    responseView: 'full-v1', payload: { species: 'xenite' }, nonce: 'first' });
+  assert.equal(first.body.stateViewVersion, 1);
+  assertPlayerSpeciesHidden(first.body.state.players.find((p: any) => p.id === 'p2'));
+  assertPublicPlayersHidden(first.body.state);
+  fixture.setSessionId('p2');
+  const second = await postIntent(fixture, { gameId, intentType: 'SPECIES_SUBMIT', turnNumber: 0,
+    responseView: 'full-v1', payload: { species: 'human' }, nonce: 'second' });
+  assert.equal(second.body.stateViewVersion, 1);
+  assert.equal(second.body.state.publicState.players.find((p: any) => p.id === 'p1').faction, 'xenite');
+  assert.equal('battleLogScratch' in second.body.state, false);
+});

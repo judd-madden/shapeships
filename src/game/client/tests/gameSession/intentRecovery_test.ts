@@ -121,6 +121,24 @@ describe('READY and choice reconciliation', () => {
     }
     return ctx;
   }
+  it.each(paths.flatMap(path => [true, false].map(marked => ({ path, marked }))))('$path marked=$marked reconciles once', async ({ path, marked }) => {
+    const { args, order } = fixture(path);
+    args.submitIntent.mockImplementation(async body => {
+      order.push(body.intentType); return json({ ok: true, stateViewVersion: marked ? 1 : undefined, events: [] });
+    });
+    const reconcile = vi.fn(result => { order.push('reconcile'); return result.stateViewVersion === 1; });
+    const capture = vi.fn(() => { order.push('capture'); });
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile, onIntentResult: capture });
+    expect(args.refreshGameStateOnce).toHaveBeenCalledTimes((path === 'carrier' ? 1 : 0) + (marked ? 0 : 1));
+    expect(reconcile).toHaveBeenCalledTimes(path.startsWith('choice') ? 2 : 1);
+    expect(order.indexOf('capture')).toBeLessThan(order.indexOf('reconcile'));
+  });
+  it('a marked intermediate batch does not reconcile a later failed READY', async () => {
+    const { args } = fixture('choice ready');
+    args.submitIntent.mockResolvedValueOnce(json({ ok: true, stateViewVersion: 1, events: [] })).mockResolvedValueOnce(json({ ok: false }));
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: () => true });
+    expect(args.refreshGameStateOnce).toHaveBeenCalledOnce();
+  });
   it.each(paths.flatMap(path => failures.map(kind => ({ path, kind }))))('$path / $kind', async ({ path, kind }) => {
     const { args } = fixture(path); let requestCount = 0;
     args.submitIntent.mockImplementation(async () => {
@@ -191,4 +209,34 @@ describe('ordinary BUILD keeps caller-owned uncertainty recovery', () => {
     expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
     expect(args.submitIntent).toHaveBeenCalledTimes(kind === 'network' || kind === 'timeout' ? 2 : 1);
   });
+});
+
+it.each([true, false])('species marked=%s confirms from authoritative state with no extra finally read', async marked => {
+  const { args } = speciesArgs();
+  args.submitIntent.mockResolvedValue(json({ ok: true, stateViewVersion: marked ? 1 : undefined, events: [] }));
+  expect(await runSpeciesConfirmFlow({ ...args, reconcileAcceptedIntentView: result => result.stateViewVersion === 1 })).toBe(true);
+  expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(marked ? 0 : 1);
+});
+
+it.each([true, false])('BUILD marked=%s preserves accepted and duplicate-success reconciliation', async marked => {
+  const { args } = readyArgs(); args.phaseKey = 'build.drawing';
+  args.normalizedDrawingPrelude = { kind: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 };
+  args.getLatestRawState = () => ({ currentPhase: 'build', currentSubPhase: 'drawing', turnNumber: 1,
+    gameData: { turnNumber: 1 }, requester: { drawingPrelude: { status: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 } } });
+  args.submitIntent.mockResolvedValue(json({ ok: true, stateViewVersion: marked ? 1 : undefined, events: [] }));
+  expect(await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: result => result.stateViewVersion === 1 })).toMatchObject({ kind: 'accepted' });
+  expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(marked ? 0 : 1);
+});
+
+it.each([true, false])('Ancient accepted reply reconciles even when events already handled (marked=%s)', async marked => {
+  const { args } = readyArgs(); args.phaseKey = 'battle.charge_declaration';
+  args.submitIntent.mockResolvedValue(json({ ok: true, stateViewVersion: marked ? 1 : undefined, events: [] }));
+  const reconcile = vi.fn(result => result.stateViewVersion === 1);
+  await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile,
+    ancientChargeDeclarationAttempt: { workflowKey: 'ancient', presentationSolarCasts: [], eventsHandled: true,
+      body: { gameId: 'source', intentType: 'CHARGE_DECLARATION_SUBMIT', turnNumber: 1,
+        payload: { declarationId: 'declaration', contractVersion: 1, ordinaryChargeActions: [], solarCasts: [], autocastEnabled: true } } } });
+  expect(args.appendEvents).not.toHaveBeenCalled();
+  expect(reconcile).toHaveBeenCalledOnce();
+  expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(marked ? 0 : 1);
 });

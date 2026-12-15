@@ -551,9 +551,8 @@ export function usePollingEffect(args: {
           data?.status === 'finished' ||
           data?.gameData?.status === 'finished';
         const accepted = applyAuthoritativeRawState(data, {
+          ...requestMeta,
           source: 'game_state',
-          requestSeq: requestMeta.requestSeq,
-          unlockEligible: requestMeta.unlockEligible,
         });
 
         if (!accepted) {

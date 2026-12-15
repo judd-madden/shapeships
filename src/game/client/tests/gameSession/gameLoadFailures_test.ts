@@ -227,6 +227,17 @@ describe('computer-player polling and recovery', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(ctx.calls.at(-1)?.at).toBe(46000);
   });
+  it('an action-updated fingerprint prevents an unchanged head from reading the board', async () => {
+    const ctx = computerPollArgs();
+    let acceptedRevision = 1;
+    ctx.args.getLastAcceptedFullFingerprint = () => ({ ...ctx.head, stateRevision: acceptedRevision });
+    ctx.args.getLastAcceptedFullSyncAtMs = () => Date.now();
+    ctx.read(); await vi.advanceTimersByTimeAsync(0);
+    ctx.head.stateRevision = acceptedRevision = 2;
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(ctx.calls.map(call => call.path)).toEqual(['/game-state-head/source', '/game-state-head/source']);
+    expect(ctx.args.applyAuthoritativeRawState).not.toHaveBeenCalled();
+  });
   it('reads one full state after a changed head', async () => {
     const ctx = computerPollArgs(); ctx.read(); await vi.advanceTimersByTimeAsync(0);
     ctx.head.stateRevision = 2;

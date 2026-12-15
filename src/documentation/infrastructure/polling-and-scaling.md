@@ -40,13 +40,21 @@ These seams are split on purpose in the current codebase:
 - `useChatPolling.ts` owns separate chat polling and burst behavior
 - `useGameSession.ts` triggers battle-log history fetches when a game loads, when the turn changes, and when a game finishes
 
+## Accepted action replies (Phase 25.1b)
+
+The client requests responseView: 'full-v1' on intent envelopes. Accepted state-bearing replies use the same viewer-aware builder as /game-state and carry stateViewVersion: 1. A steady computer turn therefore drops from four foreground requests (BUILD, GET, CONTINUE, GET) to two (BUILD, CONTINUE); the BUILD view supplies Reveal to the existing hold scheduler.
+
+Marked views enter the same authoritative acceptance seam as GETs. A newer revision applies; an equal revision applies only for a newer timed clock observation. Equal/older marked replies already covered by current state count as reconciled without a GET. Applied views update the accepted fingerprint and full-sync time, so unchanged heads add no redundant read. GET sequence admission and resume/recovery remain.
+
+Unmarked, malformed or uncertain replies fall back to existing reads. Older clients retain thin replies, and older servers ignore the opt-in, making either deploy order compatible; function first is preferred. Rejected intents and chat ACTION/message replies remain thin. Chat, initial/resume, pre-submit Carrier freshness, preview recovery and other non-success reads remain separate. No guest entry or account requirement is added.
+
 ## Game-state polling posture
 
 Current repo posture:
-- full `/game-state` reads remain the authoritative refresh path
+- full `/game-state` views, including opted-in accepted action replies, supply authoritative board state
 - `/game-state-head` is used as a lighter snapshot for change detection and clock data
 - when the head snapshot changes or finishes, the runtime falls back to a full `/game-state` fetch; active polling also has a 15-second unchanged-head safety refresh, except for untimed computer players
-- important client actions can trigger immediate refreshes instead of waiting for the next polling interval
+- accepted state-bearing actions reconcile immediately through marked replies or fallback reads
 
 The polling code currently distinguishes between more active polling and slower untimed-idle polling. This is implemented in the runtime today, but it is still a pragmatic transport posture rather than a finalized scaling design.
 
@@ -60,7 +68,7 @@ For the human player of a computer game (`bot` controller present and confirmed 
 
 Head timers retain 0–250 ms jitter. Hidden untimed suspension, initial loading, immediate foreground/resume behavior, changed/finished/malformed-head full reads, failure backoff, `Retry-After` and post-game head stopping are unchanged. The real authoritative untimed flag is passed directly to both hooks, without a startup override.
 
-Bots run inside the player's accepted intent, and successful own actions refresh immediately. To preserve recovery when a foreground full read fails, the untimed computer player's pending healthy 15-second head timer can be brought forward once to 2 seconds plus jitter (at most 2.25 seconds). This does not overlap a background poll, postpone an already-near timer, restart stopped/hidden polling, or bypass backoff/`Retry-After`. A successful poll returns to 15 seconds; failed polls keep existing backoff. This is a dispatch bound, not a guarantee of completed board recovery within 2.25 seconds.
+Bots run inside the player's accepted intent, and successful own actions reconcile immediately through full replies or fallback reads. To preserve recovery when a foreground full read fails, the untimed computer player's pending healthy 15-second head timer can be brought forward once to 2 seconds plus jitter (at most 2.25 seconds). This does not overlap a background poll, postpone an already-near timer, restart stopped/hidden polling, or bypass backoff/`Retry-After`. A successful poll returns to 15 seconds; failed polls keep existing backoff. This is a dispatch bound, not a guarantee of completed board recovery within 2.25 seconds.
 
 Eligible computer players also reconcile failed or rejected species and READY/choice operations with one foreground read where the flow would otherwise return without refreshing. This includes lost/unreadable replies, `ok: false` and HTTP 4xx other than 429. Existing 429 behavior, pre-request guards, caller-owned uncertain BUILD recovery and mutation retry rules are preserved. Spectators and multiplayer retain their existing polling and recovery behavior. Passive spectator/presence/chat changes can take approximately 15 seconds to be discovered, plus request time.
 

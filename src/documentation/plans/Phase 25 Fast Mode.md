@@ -594,3 +594,81 @@ No server, SQL, environment/config, history, presentation, Fast Mode or untimed-
 Not run — browser/Vite testing handled by user.
 
 The approved deviation from the original file list is the narrow `intents.ts` recovery expansion and its session wiring/tests. R1 and R2 supersede the original startup-coalescing and rejection-exclusion proposals.
+
+
+## 25.1b implementation record — 15 December 2026
+
+**Pass:** Mixed, medium; owner approved, including R1–R3. Implemented from the 25.1c tree. Offline validation complete; deployment and owner browser/live checks remain pending. No commits or ZIPs.
+
+### Files and shared viewer boundary
+
+- Server: S/routes/game_routes.ts exports the synchronous buildGameStateView; routes/intent_routes.ts opts accepted replies into it. (S/ = src/supabase/functions/server/.) No engine, bot, clock-rule or persistence-protocol edits.
+- Client: src/game/client/useGameSession.ts; gameSession/intents.ts; gameSession/types.ts; gameSession/clienteffects/useNetworkingEffects.ts. No display or presentation-hook production edits.
+- Server tests under S/tests/routes/: new game_state_view_parity_fixtures.ts, game_state_view_parity_test.ts, intent_full_view_fixture.ts, intent_full_view_routes_test.ts and intent_full_view_performance_test.ts; extended ancient_state_routes_test.ts, current_turn_projection_routes_test.ts, species_selection_visibility_routes_test.ts, missionChallengeRoutes_test.ts and intent_persistence_concurrency_test.ts.
+- Client tests: new tests/gameSession/intentFullView_test.ts; extended intentRecovery_test.ts and gameLoadFailures_test.ts.
+- Docs: this appended record, infrastructure/polling-and-scaling.md, and the single supersession line in Phase 18 §8.2. The investigation addendum is unchanged.
+
+The GET construction was mechanically extracted in its original order and now clones before any projection/readiness/filtering work. Its existing private helpers remain the single privacy surface. GET retains prepareGameStateRead and its existing timeout responsibilities; intents never call it. The builder uses the committed candidate, authenticated session viewer and original request nowMs, with no added persistence read or post-CAS maintenance.
+
+Before extraction, 13 serialized original GET responses were frozen for eight-/27-ship Drawing and Reveal views (both players and spectator), including the Ancient private pair, plus accepted Ancient charge. Byte-for-byte GET parity passed before intent wiring, with separate immutable-input checks. These are labeled **25.1b extraction fixtures**: later intentional view changes regenerate their expected JSON through the same fixed-input GET harness. Offline regeneration: run the parity test with --cached-only --frozen --no-prompt --allow-env --allow-read with PHASE25_PRINT_VIEW_FIXTURES=1; copy its EXTRACTED_FIXTURES JSON into the fixture constant. Ordinary tests never update expectations.
+
+An enduring test runs the real intent, persists through the test CAS adapter, then GETs that stored candidate as the same viewer at the same fixed time. Serialized reply.state equals the GET body for bot BUILD into Reveal, finalising CONTINUE with a persisted archive checkpoint, no-write/repair duplicates, a timed game and an actual Ancient charge submission. This is not merely a comparison between two direct builder calls.
+
+### Reply contract and compatibility
+
+The transport envelope opt-in is responseView: 'full-v1'; it never enters the reducer request. Accepted non-chat replies replace state with the shared GET view and add stateViewVersion: 1. Events retain existing viewer filtering. Rejections, absent/unknown opt-in and projection failure remain thin and unmarked. Chat's exact exception is ACTION with payload.actionType === 'message'; chat still refreshes through its separate route. Menu actions are not classified as chat by their emitted events.
+
+Full views are prebuilt after revision/checkpoint preparation and before the ordinary or compatibility-repair CAS. Conflicts discard the prebuilt response and rebuild from the retry candidate. No-write duplicates use their existing revision. A builder failure retains the thin accepted response, and post-commit exceptions preserve success; the repair path now establishes that fallback before compatibility logging. No timeout transition is performed merely to construct a reply.
+
+Either deployment order is compatible: old clients omit the opt-in; old servers ignore the extra envelope field, so new clients receive thin replies and read. Function first remains preferred. Neither component was deployed in this pass.
+
+### Client ingestion, presentation and retained reads
+
+R1: action metadata reuses isCurrentLoadScope(), the captured load attempt and existing session-generation fence, plus the session viewer ID. Check again after JSON decoding and require requester.playerId to match mySessionId. No account generation, account subscription or credential comparison was added. The shared projection exposes no account-dependent visibility for an unchanged session ID.
+
+R2: validated marked replies with a higher revision apply. Equal revisions apply only for a newer timed clock.serverNowMs; other equal and lower revisions are already reconciled and add no GET, state application or streak observation. Existing GET latest-started request-sequence admission remains, with revision/clock checks preventing stale overwrite. An equal untimed sequenced GET still completes the existing safety full refresh and resets its sync time. Actions do not independently unlock resume; existing unlock eligibility and immediate retry remain.
+
+Applied views update rawStateRef, React state, accepted fingerprint and last-full-sync time, and perform one complete win-streak observation. Marked replies omit the old incomplete streak observation. Health capture runs before application and retains resolved-turn deduplication, so reply-to-poll arrival cannot replay the overlay. Mission ACK confirmation reads normalized current state. BUILD supplies Reveal directly, allowing the existing hold-signature scheduler to continue at holdUntilMs + 50 without an intervening GET. Server holds and presentation timings are unchanged.
+
+Post-success reads are conditional for species, Ancient declaration, Carrier completion, batch/READY, BUILD (including ok:true duplicates), generic READY, Mission ACK, hold continuation and menu actions. Each accepted intermediate batch view is reconciled before READY; the next submit independently marks reconciliation pending. Both applied and already-current replies clear 25.1c needsReconciliation. Unmarked successes retain their reads and failure/429 behavior stays intact.
+
+Reads kept: missing-action recovery; Ancient uncertainty; pre-submit Carrier freshness; stored/ambiguous build reconciliation; legacy ok:false duplicates; rejected/failed actions; caller-owned uncertain BUILD; initial/resume/recovery; preview stale-context recovery; chat and history. The 25.1c cadence and recovery nudge are unchanged. Updated fingerprints prevent unchanged heads from triggering redundant full reads.
+
+### Offline measurements
+
+Windows, Deno 2.7.14, V8 14.7.173.20-rusty, TypeScript 5.9.2. In-process Hono, synthetic session/persistence adapters, accounts off, fixed request time, unexpected-network guard, no network permission. Each case resets canonical state for 25 warm-ups and 200 serial measured samples per thin/full variant. A wrapper measures the actual builder, including cloning; serialized response bodies are consumed.
+
+| Intent/view fixture | Builder median / p95 ms | Old thin reply + GET bytes | New full reply bytes |
+|---|---:|---:|---:|
+| bot BUILD empty | 0.421 / 0.578 | 8066 | 6453 |
+| bot BUILD Carrier | 0.494 / 0.636 | 9197 | 7132 |
+| finalising CONTINUE | 0.582 / 0.691 | 12591 | 9555 |
+| accepted Ancient charge | 2.234 / 2.881 | 10138 | 8480 |
+| 27-ship Reveal | 1.498 / 2.008 | 13750 | 10873 |
+
+| Fixture | Thin intent median / p95 ms | Full intent median / p95 ms |
+|---|---:|---:|
+| bot BUILD empty | 0.520 / 0.728 | 0.968 / 1.334 |
+| bot BUILD Carrier | 0.726 / 0.980 | 1.246 / 1.667 |
+| finalising CONTINUE | 1.500 / 2.012 | 2.050 / 2.474 |
+| accepted Ancient charge | 1.033 / 1.485 | 3.407 / 4.206 |
+| 27-ship Reveal | 0.306 / 0.493 | 1.918 / 2.526 |
+
+No builder p95 exceeded the approximately 30 ms flag. The Ancient case submits an actual CHARGE_DECLARATION_SUBMIT; the 27-ship case uses an accepted no-op continuation over the Reveal fixture to isolate its full-view cost. Byte counts are serialized UTF-8 bodies, including the marker, without compression/protocol costs. These synthetic fixtures and direct timings are not a controlled comparison with the 25.0 proxy estimates, hosted CPU measurements or network latency forecasts. Added work per intent can still affect worker lifetime, particularly on conflicts.
+
+### Validation, guest impact and deviations
+
+- deno task check: passed (existing ignored-compiler-option notices only).
+- Offline server suite: **1,008 passed + 16 steps, 0 failed**; live integration excluded, PHASE14E0_RUN_LIVE_SUPABASE_INTEGRATION unset, --cached-only --frozen --no-prompt --allow-env --allow-read, no --allow-net or --allow-run. Baseline: 994 + 16 steps; 14 added cases.
+- npm run typecheck: passed.
+- npm run test:client: **2,052 passed / 7 skipped**, 88 files passed / 1 skipped. Baseline: 2,008 / 7; 44 added cases.
+- npm run lint: **0 errors / 28 warnings**, unchanged baseline.
+- npm run build: passed; existing large-chunk warning remains.
+- git diff --check and byte-level line-ending checks: passed; mixed files retained and unchanged lines preserved. New files use LF.
+- **Not run — browser/Vite testing handled by user.** No dev server, browser runner or live project requests.
+
+Line-ending evidence (counts are CRLF / bare LF): useGameSession.ts **7,482 / 1,478 to 7,544 / 1,478**; intents.ts **331 / 953 to 332 / 960**; types.ts **505 / 690 to 519 / 690**. game_routes.ts remains CRLF throughout. Every other changed existing file remains LF throughout; all six new files use LF. A normalized-content diff mapped unchanged lines back to their original bytes and verified **24,658 unchanged lines byte-identical**, including their terminators. Six whitespace-only blank lines inside the moved builder were trimmed for diff-check compliance; no surrounding code was normalized.
+
+Guest play adds no entry steps, waits or account dependency. A steady successful computer turn now uses BUILD and CONTINUE foreground requests, with thin/malformed/uncertain replies retaining recovery reads. Multiplayer races with already-newer state add no reconciliation GET. Actual browser request counts, two-player/spectator visibility, Reveal/health presentation and hosted CPU remain owner acceptance checks.
+
+Test organization deviation only: Mission, health, streak and Reveal integration cases execute production callbacks/scheduler through the new Node extraction harness, rather than modifying unrelated existing storage or pure-presentation test files. A small shared synthetic server fixture module avoids duplicating adapters between route and performance tests. No architectural/scope deviation.

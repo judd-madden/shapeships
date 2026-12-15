@@ -306,3 +306,18 @@ Deno.test("/game-state derives finished Mission and Challenge results in the hum
   });
   assert.equal(containsCanonicalAssignmentKey(body), false);
 });
+
+Deno.test('opted-in Mission ACK supplies the owner DTO and strips canonical assignment', async () => {
+  const fixture = createRouteFixture();
+  const stored = fixture.store.get(`game_${fixture.state.gameId}`);
+  stored.missionChallengeAssignment.introPending = true;
+  const response = await fixture.app.handler('POST', '/make-server-825e19ab/intent')(createContext({ body: {
+    gameId: fixture.state.gameId, turnNumber: 0, intentType: 'MISSION_INTRO_ACK', responseView: 'full-v1',
+  } }));
+  const body = await responseJson(response);
+  assert.equal(response.status, 200);
+  assert.equal(body.stateViewVersion, 1);
+  assert.equal(body.state.requester.missionChallenge.introPending, false);
+  assert.equal(containsCanonicalAssignmentKey(body.state), false);
+  assert.equal('battleLogScratch' in body.state, false);
+});

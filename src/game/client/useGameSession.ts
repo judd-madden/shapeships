@@ -267,6 +267,7 @@ import { deriveAncientSolarHoverValues } from './gameSession/ancient/ancientSola
 import type {
   AcceptedFullStateFingerprint,
   AuthoritativeStateApplyMeta,
+  FullStateRequestContext,
   HudStatusTone,
   HudViewModel,
   LeftRailViewModel,
@@ -864,6 +865,22 @@ function extractAcceptedFullStateFingerprint(state: any): AcceptedFullStateFinge
   };
 }
 
+function isFullIntentView(result: any): boolean {
+  const state = result?.state;
+  const clock = state?.clock;
+  return result?.ok === true && result.stateViewVersion === 1 &&
+    typeof state?.gameId === 'string' && Number.isInteger(state.stateRevision) && state.stateRevision > 0 &&
+    Array.isArray(state.players) && state.gameData != null &&
+    state.meta != null && isValidPhaseKey(state.meta.phaseKey) &&
+    Number.isInteger(state.meta.turnNumber) &&
+    state.publicState != null && Array.isArray(state.publicState.players) &&
+    state.requester != null && typeof state.requester.playerId === 'string' &&
+    Array.isArray(state.requester.availableActions) &&
+    (clock === null || (clock != null && Number.isFinite(clock.serverNowMs) &&
+      typeof clock.clocksAreLive === 'boolean' && clock.remainingMsByPlayerId != null &&
+      Object.values(clock.remainingMsByPlayerId).every((value) => typeof value === 'number' && Number.isFinite(value))));
+}
+
 function isPlausibleGameStatePayload(
   value: unknown,
   expectedGameId: string | null
@@ -1084,6 +1101,7 @@ export function useGameSession(
   const activeGameStateRequestSeqsRef = useRef<Set<number>>(new Set());
   const lastAcceptedFullFingerprintRef = useRef<AcceptedFullStateFingerprint | null>(null);
   const lastAcceptedFullSyncAtMsRef = useRef(0);
+  const intentResponseContextRef = useRef(new WeakMap<Response, FullStateRequestContext>());
   
   // Chat state (separate from game state)
   const [chatEntries, setChatEntries] = useState<GameSessionChatEntry[]>([]);
@@ -1124,6 +1142,17 @@ export function useGameSession(
     setResumeSyncLocked(nextValue);
   }
 
+  function captureFullStateRequestContext(): FullStateRequestContext {
+    const attempt = loadScope.attempt;
+    const viewerId = mySessionId;
+    return {
+      gameId: effectiveGameId,
+      viewerId,
+      isCurrent: () => isCurrentLoadScope() && attempt === loadScope.attempt &&
+        viewerId === currentViewerSessionIdRef.current,
+    };
+  }
+
   function beginGameStateRequest(options?: { unlockEligible?: boolean }): GameStateRequestMeta {
     latestStartedGameStateRequestSeqRef.current += 1;
     activeGameStateRequestSeqsRef.current.add(latestStartedGameStateRequestSeqRef.current);
@@ -1132,6 +1161,7 @@ export function useGameSession(
 
     return {
       requestSeq: latestStartedGameStateRequestSeqRef.current,
+      context: captureFullStateRequestContext(),
       unlockEligible,
       resumeLockActivationRequestSeq: unlockEligible
         ? resumeLockActivationRequestSeqRef.current
@@ -1177,7 +1207,8 @@ export function useGameSession(
       return;
     }
 
-    if (!isPlausibleGameStatePayload(payload, effectiveGameId)) {
+    if (!isCurrentLoadScope() || requestMeta.context?.isCurrent() === false ||
+        !isPlausibleGameStatePayload(payload, effectiveGameId)) {
       return;
     }
 
@@ -1239,27 +1270,27 @@ export function useGameSession(
     nextState: any,
     meta: AuthoritativeStateApplyMeta
   ): boolean {
-    if (meta.source !== 'game_state') {
-      console.warn(`[useGameSession] Ignoring unsupported authoritative state source: ${meta.source}`);
-      return false;
+    if (!isCurrentLoadScope() || meta.context?.isCurrent() === false ||
+        nextState?.gameId !== effectiveGameId || nextState?.requester?.playerId !== mySessionId ||
+        !Number.isInteger(nextState?.stateRevision) || nextState.stateRevision < 1) return false;
+    if (meta.source === 'game_state') {
+      if (typeof meta.requestSeq !== 'number' || meta.requestSeq !== latestStartedGameStateRequestSeqRef.current) return false;
+    } else if (meta.source !== 'intent_success') return false;
+
+    const acceptedRevision = lastAcceptedFullFingerprintRef.current?.stateRevision;
+    if (acceptedRevision != null) {
+      if (nextState.stateRevision < acceptedRevision) return false;
+      if (nextState.stateRevision === acceptedRevision) {
+        const nextClock = nextState.clock;
+        const acceptedClock = rawStateRef.current?.clock;
+        if (!nextClock && !acceptedClock) {
+          // A sequenced full GET still completes an untimed safety refresh.
+          if (meta.source === 'intent_success') return false;
+        } else if (!nextClock || !acceptedClock || !Number.isFinite(nextClock.serverNowMs) ||
+            nextClock.serverNowMs <= acceptedClock.serverNowMs) return false;
+      }
     }
-
-    const requestSeq = meta.requestSeq;
-
-    if (typeof requestSeq !== 'number') {
-      console.warn('[useGameSession] Ignoring /game-state response without requestSeq metadata');
-      return false;
-    }
-
-    const latestStartedRequestSeq = latestStartedGameStateRequestSeqRef.current;
-    if (requestSeq !== latestStartedRequestSeq) {
-      console.log(
-        `[useGameSession] Ignoring stale /game-state response requestSeq=${requestSeq} latestStarted=${latestStartedRequestSeq}`
-      );
-      return false;
-    }
-
-    latestAppliedGameStateRequestSeqRef.current = requestSeq;
+    if (meta.source === 'game_state') latestAppliedGameStateRequestSeqRef.current = meta.requestSeq!;
 
     rawStateRef.current = nextState;
     lastAcceptedFullFingerprintRef.current = extractAcceptedFullStateFingerprint(nextState);
@@ -1267,6 +1298,17 @@ export function useGameSession(
     setRawState(nextState);
     void enqueueWinStreakObservation(nextState, true);
     return true;
+  }
+
+  function reconcileAcceptedIntentView(result: any, response: Response): boolean {
+    const context = intentResponseContextRef.current.get(response);
+    if (!context || !context.isCurrent() || !isFullIntentView(result) ||
+        result.state.gameId !== context.gameId || result.state.requester.playerId !== context.viewerId) return false;
+    if (applyAuthoritativeRawState(result.state, { source: 'intent_success', context })) return true;
+    // Revisions form one CAS history: a newer accepted board already contains this commit.
+    return rawStateRef.current?.gameId === context.gameId &&
+      rawStateRef.current?.requester?.playerId === context.viewerId &&
+      (lastAcceptedFullFingerprintRef.current?.stateRevision ?? 0) >= result.state.stateRevision;
   }
 
   useEffect(() => {
@@ -1401,6 +1443,8 @@ export function useGameSession(
   
   // Store sessionId to detect "me" in polled state (for role checking)
   const [mySessionId, setMySessionId] = useState<string | null>(null);
+  const currentViewerSessionIdRef = useRef(mySessionId);
+  currentViewerSessionIdRef.current = mySessionId;
   
   // Part B: Canonical role state (confirmed from polled game-state)
   const [myRole, setMyRole] = useState<'player' | 'spectator' | 'unknown'>('unknown');
@@ -1879,9 +1923,8 @@ export function useGameSession(
       const data = await response.json();
       maybeUnlockResumeSyncFromGameStateSuccess(data, requestMeta);
       const accepted = applyAuthoritativeRawState(data, {
+        ...requestMeta,
         source: 'game_state',
-        requestSeq: requestMeta.requestSeq,
-        unlockEligible: requestMeta.unlockEligible,
       });
 
       if (accepted) {
@@ -1914,7 +1957,12 @@ export function useGameSession(
    * Submit intent wrapper (delegates to authenticatedPost)
    */
   async function submitIntent(body: any, timeoutMs?: number): Promise<Response> {
-    return authenticatedPost('/intent', body, timeoutMs);
+    const context = captureFullStateRequestContext();
+    if (!context.isCurrent() || body.gameId !== context.gameId) throw new SessionRequestError('Session changed.', 'SESSION_CHANGED');
+    const response = await authenticatedPost('/intent', { ...body, responseView: 'full-v1' }, timeoutMs);
+    if (!context.isCurrent()) throw new SessionRequestError('Session changed.', 'SESSION_CHANGED');
+    intentResponseContextRef.current.set(response, context);
+    return response;
   }
 
   const missionAcknowledgementRuntimeRef = useRef({
@@ -1922,12 +1970,14 @@ export function useGameSession(
     getRawState: () => rawStateRef.current,
     submitIntent,
     refreshGameStateOnce,
+    reconcileAcceptedIntentView,
   });
   missionAcknowledgementRuntimeRef.current = {
     gameId: effectiveGameId,
     getRawState: () => rawStateRef.current,
     submitIntent,
     refreshGameStateOnce,
+    reconcileAcceptedIntentView,
   };
 
   const acknowledgeMissionIntro = useCallback(async (
@@ -1960,6 +2010,7 @@ export function useGameSession(
     missionAutoAckStateRef.current = claimedState;
     setMissionAutoAckRevision((current) => current + 1);
     const turnNumberAtSubmission = getTurnNumber(latestRawState);
+    let reconciled = false;
 
     try {
       const response = await runtime.submitIntent(
@@ -1980,6 +2031,7 @@ export function useGameSession(
         );
       } else {
         const result = await response.json();
+        reconciled = runtime.reconcileAcceptedIntentView(result, response);
         if (!result?.ok) {
           console.error(
             '[useGameSession] MISSION_INTRO_ACK rejected:',
@@ -1992,12 +2044,12 @@ export function useGameSession(
       console.error('[useGameSession] MISSION_INTRO_ACK error:', err?.message ?? err);
     } finally {
       if (missionAcknowledgementRuntimeRef.current.gameId === activeGameId) {
-        await runtime.refreshGameStateOnce();
+        if (!reconciled) await runtime.refreshGameStateOnce();
         const refreshedMissionChallenge = normalizeRequesterMissionChallenge(
           runtime.getRawState(),
         );
         if (refreshedMissionChallenge?.introPending === false) {
-          console.log('[useGameSession] MISSION_INTRO_ACK confirmed by authoritative refresh');
+          console.log('[useGameSession] MISSION_INTRO_ACK confirmed by authoritative state');
         }
       }
       claimedState.inFlight = false;
@@ -2038,12 +2090,14 @@ export function useGameSession(
     myRole,
     submitIntent,
     refreshGameStateOnce,
+    reconcileAcceptedIntentView,
   });
   phaseHoldContinuationRuntimeRef.current = {
     effectiveGameId,
     myRole,
     submitIntent,
     refreshGameStateOnce,
+    reconcileAcceptedIntentView,
   };
 
   const continueAuthoritativePhaseHold = useCallback(
@@ -2128,8 +2182,8 @@ export function useGameSession(
           label: 'CONTINUE_PHASE_HOLD',
           turn: holdTurnNumber,
           phaseKey: returnedPhaseHoldPhaseKey,
-        });
-        void runtime.refreshGameStateOnce();
+        }, response);
+        if (!runtime.reconcileAcceptedIntentView(result, response)) void runtime.refreshGameStateOnce();
 
         return outcome;
       } catch (err: any) {
@@ -2193,8 +2247,8 @@ export function useGameSession(
       }
 
       appendEventsToTape(setEventTape, result.events ?? [], { label: intentType });
-      void enqueueWinStreakObservation(result.state, false);
-      await refreshGameStateOnce();
+      handleIntentResultForHealthPresentation(result, { label: intentType }, response);
+      if (!reconcileAcceptedIntentView(result, response)) await refreshGameStateOnce();
       return { ok: true, state: result.state };
     } catch (err: any) {
       console.error(`[useGameSession] ${intentType} error:`, err.message);
@@ -2941,9 +2995,15 @@ export function useGameSession(
 
   function handleIntentResultForHealthPresentation(
     result: any,
-    meta?: { label?: string; turn?: number; phaseKey?: string }
+    meta?: { label?: string; turn?: number; phaseKey?: string },
+    response?: Response,
   ): void {
-    void enqueueWinStreakObservation(result?.state, false);
+    if (response) {
+      const context = intentResponseContextRef.current.get(response);
+      if (!context?.isCurrent() || result?.state?.gameId !== context.gameId ||
+          (isFullIntentView(result) && result.state.requester.playerId !== context.viewerId)) return;
+    }
+    if (!isFullIntentView(result)) void enqueueWinStreakObservation(result?.state, false);
     const resolvedHealthTurn = getIntentResolvedHealthTurn(result, meta?.turn);
     if (resolvedHealthTurn != null && !hasNonHealthResolutionFinishReason(result)) {
       captureHealthResolution(result.state, resolvedHealthTurn, 'intent');
@@ -7520,6 +7580,7 @@ useEffect(() => {
           submitIntent,
           appendEvents: (events, meta) => appendEventsToTape(setEventTape, events, meta),
           onIntentResult: handleIntentResultForHealthPresentation,
+          reconcileAcceptedIntentView,
           recoverUncertainIntent: reducedComputerPolling,
           refreshGameStateOnce,
           bumpDiceRollSeq: (n: number) => setDiceRollSeq(prev => prev + n),
@@ -7923,6 +7984,7 @@ useEffect(() => {
           appendEvents: (events, meta) => appendEventsToTape(setEventTape, events, meta),
           refreshGameStateOnce,
           recoverUncertainIntent: reducedComputerPolling,
+          reconcileAcceptedIntentView,
           mySessionId: mySessionId!,
           getLatestRawState: () => rawStateRef.current,
           bumpDiceRollSeq: (n: number) => setDiceRollSeq(prev => prev + n),

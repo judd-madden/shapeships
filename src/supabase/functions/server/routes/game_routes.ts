@@ -1104,6 +1104,418 @@ type GameRoutePersistence = Pick<
   'load' | 'conditionalUpdate' | 'insertIfMissing'
 > & GameHeadPersistence;
 
+/** Shared viewer boundary. Projection must never mutate a persisted candidate. */
+export function buildGameStateView({ state, requestingPlayerId, participant, nowMs, timingObserver }: {
+  state: any;
+  requestingPlayerId: string;
+  participant: any;
+  nowMs: number;
+  timingObserver?: CurrentTurnRouteTimingObserver;
+}) {
+  const maintainedState = structuredClone(state);
+  const currentTurnFields = projectCurrentTurnFieldsForFullState({
+    state: maintainedState,
+    requestingParticipantId: requestingPlayerId,
+    timingObserver,
+  });
+  let gameData = maintainedState;
+
+  const phaseKey = getPhaseKey(gameData);
+  const sub = gameData.gameData.currentSubPhase;
+  const phaseReadiness = gameData.gameData?.phaseReadiness || [];
+  const inSpeciesSelection = phaseKey === 'setup.species_selection';
+
+  gameData.players = gameData.players.map((player: any) => {
+    const readiness = phaseReadiness.find((r: any) => r.playerId === player.id);
+
+    // Support both new (major:sub) and older (sub only)
+    const readyMatch =
+      readiness?.currentStep === phaseKey ||
+      readiness?.currentStep === sub;
+
+    return {
+      ...player,
+      isReady: inSpeciesSelection
+        ? false
+        : Boolean(readiness?.isReady && readyMatch)
+    };
+  });
+
+  // SECURITY: Filter pending declarations to only show requesting player's own pending data
+  if (requestingPlayerId && gameData.gameData?.turnData) {
+    const turnData = gameData.gameData.turnData;
+
+    // Filter pending charge declarations
+    if (turnData.pendingChargeDeclarations) {
+      const filteredChargeDeclarations: Record<string, any[]> = {};
+      // Only include requesting player's pending declarations
+      if (turnData.pendingChargeDeclarations[requestingPlayerId]) {
+        filteredChargeDeclarations[requestingPlayerId] = turnData.pendingChargeDeclarations[requestingPlayerId];
+      }
+      // For opponent, just show that they have pending declarations (count only)
+      for (const playerId in turnData.pendingChargeDeclarations) {
+        if (playerId !== requestingPlayerId) {
+          filteredChargeDeclarations[playerId] = []; // Don't reveal opponent's declarations
+        }
+      }
+
+      gameData = {
+        ...gameData,
+        gameData: {
+          ...gameData.gameData,
+          turnData: {
+            ...turnData,
+            pendingChargeDeclarations: filteredChargeDeclarations
+          }
+        }
+      };
+    }
+
+    // Filter pending first strike selections
+    if (turnData.pendingFirstStrikeSelectionsByPlayerId) {
+      const filteredSelections: Record<string, any> = {};
+      if (turnData.pendingFirstStrikeSelectionsByPlayerId[requestingPlayerId]) {
+        filteredSelections[requestingPlayerId] = turnData.pendingFirstStrikeSelectionsByPlayerId[requestingPlayerId];
+      }
+
+      gameData = {
+        ...gameData,
+        gameData: {
+          ...gameData.gameData,
+          turnData: {
+            ...turnData,
+            pendingFirstStrikeSelectionsByPlayerId: filteredSelections
+          }
+        }
+      };
+    }
+
+    // Filter commit/reveal data (new commit/reveal protocol)
+    if (turnData.commitments) {
+      gameData = {
+        ...gameData,
+        gameData: {
+          ...gameData.gameData,
+          turnData: {
+            ...gameData.gameData.turnData,
+            commitments: projectCommitmentsForViewer(
+              turnData.commitments,
+              requestingPlayerId,
+            ),
+          }
+        }
+      };
+    }
+  }
+
+  const availableActions = computeAvailableActionsForRequestingPlayer(
+    gameData,
+    requestingPlayerId,
+  );
+  gameData = projectDiceManipulationTurnData(gameData, requestingPlayerId);
+  const declarationProjection = projectChargeDeclarationStateForViewer(
+    gameData,
+    requestingPlayerId,
+  );
+  const projectedGameData = declarationProjection.state;
+
+  // Expose clock snapshot to client (STEP F)
+  const clockData = gameData.gameData?.clock;
+  const clockSnapshot = clockData ? {
+    remainingMsByPlayerId: clockData.remainingMsByPlayerId,
+    timeControl: clockData.timeControl,
+    clocksAreLive: clocksAreLive(gameData),
+    serverNowMs: nowMs,
+  } : null;
+
+  // Compute projected build-phase line bonuses for all players
+  const bonusLinesByPlayerId: Record<string, number> = {};
+  const bonusLinesOnEvenByPlayerId: Record<string, number> = {};
+  const savedLinesByPlayerId: Record<string, number> = {};
+  const joiningLinesByPlayerId: Record<string, number> = {};
+  const joiningBonusLinesByPlayerId: Record<string, number> = {};
+  const bonusBreakdownByPlayerId: Record<
+    string,
+    LastTurnBreakdownRow[]
+  > = {};
+  const buildEconomyByPlayerId: Record<string, {
+    ordinaryLinesAvailable: number;
+    joiningLinesAvailable: number;
+    baseRollLines: number;
+    ordinaryBonusLines: number;
+    ordinaryBonusLinesOnEven: number;
+    joiningBonusLines: number;
+    chronoswarmBonusLines: number;
+    linesDistributed: boolean;
+  }> = {};
+  const turnData = gameData.gameData?.turnData || {};
+  const canonicalBaseRollLines =
+    turnData.effectiveDiceRoll ??
+    turnData.baseDiceRoll ??
+    turnData.diceRoll;
+  const chronoswarmRolls = Array.isArray(turnData.chronoswarmRolls)
+    ? turnData.chronoswarmRolls.filter((roll: unknown): roll is number => typeof roll === 'number')
+    : [];
+  const playersInGame = projectedGameData.players || [];
+  for (const player of playersInGame) {
+    if (player.role === 'player') {
+      const publicSavedResources = getPublicSavedResourcesForPlayer(
+        projectedGameData,
+        phaseKey,
+        player.id,
+      );
+      const requesterOwnsEconomy =
+        participant?.role === 'player' &&
+        player.id === requestingPlayerId;
+      const ordinaryLinesAvailable = requesterOwnsEconomy
+        ? player.lines ?? 0
+        : publicSavedResources.savedLines;
+      const joiningLinesAvailable = requesterOwnsEconomy
+        ? player.joiningLines ?? 0
+        : publicSavedResources.savedJoiningLines;
+      const baseRollLines = turnData.effectiveDiceRollByPlayerId?.[player.id] ?? canonicalBaseRollLines ?? 0;
+      const chronoswarmCountRaw = turnData.chronoswarmCountByPlayerId?.[player.id];
+      const chronoswarmCount =
+        Number.isInteger(chronoswarmCountRaw) && chronoswarmCountRaw > 0
+          ? Math.min(chronoswarmCountRaw, chronoswarmRolls.length)
+          : 0;
+      let chronoswarmBonusLines = 0;
+      for (let i = 0; i < chronoswarmCount; i++) {
+        chronoswarmBonusLines += chronoswarmRolls[i] ?? 0;
+      }
+
+      savedLinesByPlayerId[player.id] = publicSavedResources.savedLines;
+      joiningLinesByPlayerId[player.id] = publicSavedResources.savedJoiningLines;
+      if (!declarationProjection.structuralProjectionAvailable) {
+        continue;
+      }
+      try {
+        const lineBonuses = computeLineBonusesForPlayer(
+          projectedGameData.gameData,
+          player.id,
+        );
+        bonusLinesByPlayerId[player.id] = lineBonuses.bonusLines;
+        bonusLinesOnEvenByPlayerId[player.id] = lineBonuses.bonusLinesOnEven;
+        joiningBonusLinesByPlayerId[player.id] = lineBonuses.joiningBonusLines;
+        bonusBreakdownByPlayerId[player.id] = [
+          ...lineBonuses.ordinaryRows,
+          ...lineBonuses.evenOnlyRows,
+          ...lineBonuses.joiningRows,
+        ].sort((a, b) => {
+          if (b.amount !== a.amount) return b.amount - a.amount;
+          return a.label.localeCompare(b.label);
+        });
+        buildEconomyByPlayerId[player.id] = {
+          ordinaryLinesAvailable,
+          joiningLinesAvailable,
+          baseRollLines,
+          ordinaryBonusLines: lineBonuses.bonusLines,
+          ordinaryBonusLinesOnEven: lineBonuses.bonusLinesOnEven,
+          joiningBonusLines: lineBonuses.joiningBonusLines,
+          chronoswarmBonusLines,
+          linesDistributed: turnData.linesDistributed === true,
+        };
+      } catch (err) {
+        console.error(`[GET game-state] Failed to compute bonus lines for ${player.id}:`, err);
+        bonusLinesByPlayerId[player.id] = 0; // Default to 0 on error
+        bonusLinesOnEvenByPlayerId[player.id] = 0;
+        joiningBonusLinesByPlayerId[player.id] = 0;
+        bonusBreakdownByPlayerId[player.id] = [];
+        buildEconomyByPlayerId[player.id] = {
+          ordinaryLinesAvailable,
+          joiningLinesAvailable,
+          baseRollLines,
+          ordinaryBonusLines: 0,
+          ordinaryBonusLinesOnEven: 0,
+          joiningBonusLines: 0,
+          chronoswarmBonusLines,
+          linesDistributed: turnData.linesDistributed === true,
+        };
+      }
+    }
+  }
+
+  const publicAncientState = projectPublicAncientState(
+    gameData,
+    requestingPlayerId,
+  );
+  const clientSafeGameData = stripMissionChallengeAssignment(
+    sanitizeAncientStateForClient(
+      gameData,
+      requestingPlayerId,
+    ),
+  );
+  const publicShips = projectPublicShipsForClient(
+    gameData,
+    requestingPlayerId,
+  );
+  const {
+    ships: _omitShips,
+    battleLogScratch: _omitBattleLogScratch,
+    ...responseState
+  } = clientSafeGameData;
+  const {
+    shipActivationCueBatches: _omitShipActivationCueBatches,
+    turnPhaseProgress: _omitTurnPhaseProgress,
+    ...responseTurnData
+  } = responseState.gameData?.turnData ?? {};
+  const responseGameData = responseState.gameData
+    ? {
+        ...responseState.gameData,
+        turnData: responseTurnData,
+      }
+    : responseState.gameData;
+  const lastTurnDamageDealtBreakdownByPlayerId =
+    gameData.gameData?.lastTurnDamageDealtBreakdownByPlayerId ?? {};
+  const lastTurnHealingReceivedBreakdownByPlayerId =
+    gameData.gameData?.lastTurnHealingReceivedBreakdownByPlayerId ?? {};
+  const currentTurnNumber =
+    turnData.turnNumber ??
+    gameData.gameData?.turnNumber ??
+    gameData.turnNumber ??
+    0;
+  const meta = {
+    turnNumber: currentTurnNumber,
+    phaseKey,
+    subPhaseKey: sub ?? null,
+  };
+  const visibleDice = {
+    diceRoll: turnData.diceRoll ?? gameData.gameData?.diceRoll ?? null,
+    baseDiceRoll: turnData.baseDiceRoll ?? null,
+    effectiveDiceRoll: turnData.effectiveDiceRoll ?? null,
+    effectiveDiceRollByPlayerId: turnData.effectiveDiceRollByPlayerId ?? {},
+    chronoswarmRolls: Array.isArray(turnData.chronoswarmRolls)
+      ? turnData.chronoswarmRolls
+      : [],
+    cubeDiceValueByPlayerId: turnData.visibleCubeDiceValueByPlayerId ?? {},
+  };
+  const turnPhaseProgress = projectPublicTurnPhaseProgress(gameData);
+  const speciesSelectionResolved = hasCompletedSpeciesSelection(gameData);
+  const winStreakBonus = getWinStreakBonusProjection(gameData);
+  const winStreakRestartLifecycle = projectWinStreakRestartLifecycle(gameData);
+  const publicPhaseReadiness = phaseKey === 'battle.charge_declaration'
+    ? phaseReadiness.filter(
+      (entry: any) => entry?.playerId === requestingPlayerId,
+    )
+    : phaseReadiness;
+  const publicState = {
+    players: ((projectPublicPlayersForClient(
+      gameData,
+      requestingPlayerId,
+    ) as any[]) ?? []).map((player: any) =>
+      declarationProjection.structuralProjectionAvailable
+        ? {
+            ...player,
+            maxHealth: getPlayerMaxHealth(projectedGameData, player.id),
+          }
+        : player
+    ),
+    phaseReadiness: publicPhaseReadiness,
+    clock: clockSnapshot,
+    ships: publicShips,
+    voidShipsByPlayerId:
+      projectedGameData.gameData?.voidShipsByPlayerId ?? {},
+    visibleDice,
+    lastTurnStats: {
+      healthResolution: gameData.gameData?.lastTurnHealthResolution,
+      netByPlayerId: gameData.gameData?.lastTurnNetByPlayerId ?? {},
+      damageByPlayerId: gameData.gameData?.lastTurnDamageByPlayerId ?? {},
+      healByPlayerId: gameData.gameData?.lastTurnHealByPlayerId ?? {},
+    },
+    controllersByPlayerId: projectPublicSeatControllers(
+      gameData.controllersByPlayerId ??
+        gameData.gameData?.controllersByPlayerId,
+      { speciesSelectionResolved },
+    ),
+    winStreakBonus,
+    savedLinesByPlayerId,
+    joiningLinesByPlayerId,
+    bonusLinesByPlayerId,
+    bonusLinesOnEvenByPlayerId,
+    joiningBonusLinesByPlayerId,
+    bonusBreakdownByPlayerId,
+    presentationEvents: {
+      shipActivationCueBatches: redactPrivateDrawingPreludeCuesForPublic(
+        gameData,
+        projectShipActivationCueBatches(
+          turnData.shipActivationCueBatches,
+          phaseKey,
+          gameData.status,
+          currentTurnNumber,
+        ),
+      ),
+    },
+    ancient: publicAncientState,
+    thisTurn: currentTurnFields.publicThisTurn,
+    ...(turnPhaseProgress
+      ? { turnPhaseProgress }
+      : {}),
+  };
+  const drawingPrelude = projectDrawingPreludeRequesterSummary(
+    gameData,
+    requestingPlayerId,
+  );
+  const missionChallenge = projectMissionChallengeForRequester(
+    gameData,
+    requestingPlayerId,
+  );
+  const speciesSelection = projectSpeciesSelectionForRequester(
+    gameData,
+    requestingPlayerId,
+  );
+  const requesterShipActivationCueBatches = [
+    ...projectRequesterShipActivationCueBatches(
+      turnData.shipActivationCueBatches,
+      phaseKey,
+      gameData.status,
+      currentTurnNumber,
+      requestingPlayerId,
+      participant?.role
+    ),
+    ...projectPrivateDrawingPreludeCuesForRequester(
+      gameData,
+      turnData.shipActivationCueBatches,
+      requestingPlayerId,
+    ),
+  ].sort((left, right) => left.seq - right.seq);
+  const requester = {
+    playerId: requestingPlayerId,
+    availableActions,
+    winStreakReset: {
+      canRestart: canResetWinStreak(gameData, requestingPlayerId),
+      lifecycle: winStreakRestartLifecycle,
+    },
+    ...(drawingPrelude ? { drawingPrelude } : {}),
+    ...(missionChallenge ? { missionChallenge } : {}),
+    ...(speciesSelection ? { speciesSelection } : {}),
+    buildEconomy: buildEconomyByPlayerId[requestingPlayerId] ?? null,
+    buildEconomyByPlayerId,
+    lastTurnDamageDealtBreakdownByPlayerId,
+    lastTurnHealingReceivedBreakdownByPlayerId,
+    presentationEvents: {
+      shipActivationCueBatches: requesterShipActivationCueBatches,
+    },
+    thisTurn: currentTurnFields.requesterThisTurn,
+  };
+  const result = {
+    winnerPlayerId: gameData.winnerPlayerId ?? null,
+    resultReason: gameData.resultReason ?? null,
+  };
+
+  return {
+    ...responseState,
+    gameData: responseGameData,
+    stateRevision: gameData.stateRevision,
+    clock: clockSnapshot,
+    meta,
+    publicState,
+    requester,
+    result,
+  };
+}
+
+export type GameStateView = ReturnType<typeof buildGameStateView>;
+
 export function registerGameRoutes(
   app: Hono,
   kvGet: (key: string) => Promise<any>,
@@ -2589,405 +3001,10 @@ export function registerGameRoutes(
       }
 
       const { maintainedState, nowMs, participant } = preparedRead;
-      const currentTurnFields = projectCurrentTurnFieldsForFullState({
-        state: maintainedState,
-        requestingParticipantId: requestingPlayerId,
+      return c.json(buildGameStateView({
+        state: maintainedState, requestingPlayerId, participant, nowMs,
         timingObserver: currentTurnTimingObserver,
-      });
-      let gameData = maintainedState;
-
-      const phaseKey = getPhaseKey(gameData);
-      const sub = gameData.gameData.currentSubPhase;
-      const phaseReadiness = gameData.gameData?.phaseReadiness || [];
-      const inSpeciesSelection = phaseKey === 'setup.species_selection';
-
-      gameData.players = gameData.players.map((player: any) => {
-        const readiness = phaseReadiness.find((r: any) => r.playerId === player.id);
-
-        // Support both new (major:sub) and older (sub only)
-        const readyMatch =
-          readiness?.currentStep === phaseKey ||
-          readiness?.currentStep === sub;
-
-        return {
-          ...player,
-          isReady: inSpeciesSelection
-            ? false
-            : Boolean(readiness?.isReady && readyMatch)
-        };
-      });
-
-      // SECURITY: Filter pending declarations to only show requesting player's own pending data
-      if (requestingPlayerId && gameData.gameData?.turnData) {
-        const turnData = gameData.gameData.turnData;
-        
-        // Filter pending charge declarations
-        if (turnData.pendingChargeDeclarations) {
-          const filteredChargeDeclarations: Record<string, any[]> = {};
-          // Only include requesting player's pending declarations
-          if (turnData.pendingChargeDeclarations[requestingPlayerId]) {
-            filteredChargeDeclarations[requestingPlayerId] = turnData.pendingChargeDeclarations[requestingPlayerId];
-          }
-          // For opponent, just show that they have pending declarations (count only)
-          for (const playerId in turnData.pendingChargeDeclarations) {
-            if (playerId !== requestingPlayerId) {
-              filteredChargeDeclarations[playerId] = []; // Don't reveal opponent's declarations
-            }
-          }
-          
-          gameData = {
-            ...gameData,
-            gameData: {
-              ...gameData.gameData,
-              turnData: {
-                ...turnData,
-                pendingChargeDeclarations: filteredChargeDeclarations
-              }
-            }
-          };
-        }
-        
-        // Filter pending first strike selections
-        if (turnData.pendingFirstStrikeSelectionsByPlayerId) {
-          const filteredSelections: Record<string, any> = {};
-          if (turnData.pendingFirstStrikeSelectionsByPlayerId[requestingPlayerId]) {
-            filteredSelections[requestingPlayerId] = turnData.pendingFirstStrikeSelectionsByPlayerId[requestingPlayerId];
-          }
-
-          gameData = {
-            ...gameData,
-            gameData: {
-              ...gameData.gameData,
-              turnData: {
-                ...turnData,
-                pendingFirstStrikeSelectionsByPlayerId: filteredSelections
-              }
-            }
-          };
-        }
-
-        // Filter commit/reveal data (new commit/reveal protocol)
-        if (turnData.commitments) {
-          gameData = {
-            ...gameData,
-            gameData: {
-              ...gameData.gameData,
-              turnData: {
-                ...gameData.gameData.turnData,
-                commitments: projectCommitmentsForViewer(
-                  turnData.commitments,
-                  requestingPlayerId,
-                ),
-              }
-            }
-          };
-        }
-      }
-
-      const availableActions = computeAvailableActionsForRequestingPlayer(
-        gameData,
-        requestingPlayerId,
-      );
-      gameData = projectDiceManipulationTurnData(gameData, requestingPlayerId);
-      const declarationProjection = projectChargeDeclarationStateForViewer(
-        gameData,
-        requestingPlayerId,
-      );
-      const projectedGameData = declarationProjection.state;
-
-      // Expose clock snapshot to client (STEP F)
-      const clockData = gameData.gameData?.clock;
-      const clockSnapshot = clockData ? {
-        remainingMsByPlayerId: clockData.remainingMsByPlayerId,
-        timeControl: clockData.timeControl,
-        clocksAreLive: clocksAreLive(gameData),
-        serverNowMs: nowMs,
-      } : null;
-      
-      // Compute projected build-phase line bonuses for all players
-      const bonusLinesByPlayerId: Record<string, number> = {};
-      const bonusLinesOnEvenByPlayerId: Record<string, number> = {};
-      const savedLinesByPlayerId: Record<string, number> = {};
-      const joiningLinesByPlayerId: Record<string, number> = {};
-      const joiningBonusLinesByPlayerId: Record<string, number> = {};
-      const bonusBreakdownByPlayerId: Record<
-        string,
-        LastTurnBreakdownRow[]
-      > = {};
-      const buildEconomyByPlayerId: Record<string, {
-        ordinaryLinesAvailable: number;
-        joiningLinesAvailable: number;
-        baseRollLines: number;
-        ordinaryBonusLines: number;
-        ordinaryBonusLinesOnEven: number;
-        joiningBonusLines: number;
-        chronoswarmBonusLines: number;
-        linesDistributed: boolean;
-      }> = {};
-      const turnData = gameData.gameData?.turnData || {};
-      const canonicalBaseRollLines =
-        turnData.effectiveDiceRoll ??
-        turnData.baseDiceRoll ??
-        turnData.diceRoll;
-      const chronoswarmRolls = Array.isArray(turnData.chronoswarmRolls)
-        ? turnData.chronoswarmRolls.filter((roll: unknown): roll is number => typeof roll === 'number')
-        : [];
-      const playersInGame = projectedGameData.players || [];
-      for (const player of playersInGame) {
-        if (player.role === 'player') {
-          const publicSavedResources = getPublicSavedResourcesForPlayer(
-            projectedGameData,
-            phaseKey,
-            player.id,
-          );
-          const requesterOwnsEconomy =
-            participant?.role === 'player' &&
-            player.id === requestingPlayerId;
-          const ordinaryLinesAvailable = requesterOwnsEconomy
-            ? player.lines ?? 0
-            : publicSavedResources.savedLines;
-          const joiningLinesAvailable = requesterOwnsEconomy
-            ? player.joiningLines ?? 0
-            : publicSavedResources.savedJoiningLines;
-          const baseRollLines = turnData.effectiveDiceRollByPlayerId?.[player.id] ?? canonicalBaseRollLines ?? 0;
-          const chronoswarmCountRaw = turnData.chronoswarmCountByPlayerId?.[player.id];
-          const chronoswarmCount =
-            Number.isInteger(chronoswarmCountRaw) && chronoswarmCountRaw > 0
-              ? Math.min(chronoswarmCountRaw, chronoswarmRolls.length)
-              : 0;
-          let chronoswarmBonusLines = 0;
-          for (let i = 0; i < chronoswarmCount; i++) {
-            chronoswarmBonusLines += chronoswarmRolls[i] ?? 0;
-          }
-
-          savedLinesByPlayerId[player.id] = publicSavedResources.savedLines;
-          joiningLinesByPlayerId[player.id] = publicSavedResources.savedJoiningLines;
-          if (!declarationProjection.structuralProjectionAvailable) {
-            continue;
-          }
-          try {
-            const lineBonuses = computeLineBonusesForPlayer(
-              projectedGameData.gameData,
-              player.id,
-            );
-            bonusLinesByPlayerId[player.id] = lineBonuses.bonusLines;
-            bonusLinesOnEvenByPlayerId[player.id] = lineBonuses.bonusLinesOnEven;
-            joiningBonusLinesByPlayerId[player.id] = lineBonuses.joiningBonusLines;
-            bonusBreakdownByPlayerId[player.id] = [
-              ...lineBonuses.ordinaryRows,
-              ...lineBonuses.evenOnlyRows,
-              ...lineBonuses.joiningRows,
-            ].sort((a, b) => {
-              if (b.amount !== a.amount) return b.amount - a.amount;
-              return a.label.localeCompare(b.label);
-            });
-            buildEconomyByPlayerId[player.id] = {
-              ordinaryLinesAvailable,
-              joiningLinesAvailable,
-              baseRollLines,
-              ordinaryBonusLines: lineBonuses.bonusLines,
-              ordinaryBonusLinesOnEven: lineBonuses.bonusLinesOnEven,
-              joiningBonusLines: lineBonuses.joiningBonusLines,
-              chronoswarmBonusLines,
-              linesDistributed: turnData.linesDistributed === true,
-            };
-          } catch (err) {
-            console.error(`[GET game-state] Failed to compute bonus lines for ${player.id}:`, err);
-            bonusLinesByPlayerId[player.id] = 0; // Default to 0 on error
-            bonusLinesOnEvenByPlayerId[player.id] = 0;
-            joiningBonusLinesByPlayerId[player.id] = 0;
-            bonusBreakdownByPlayerId[player.id] = [];
-            buildEconomyByPlayerId[player.id] = {
-              ordinaryLinesAvailable,
-              joiningLinesAvailable,
-              baseRollLines,
-              ordinaryBonusLines: 0,
-              ordinaryBonusLinesOnEven: 0,
-              joiningBonusLines: 0,
-              chronoswarmBonusLines,
-              linesDistributed: turnData.linesDistributed === true,
-            };
-          }
-        }
-      }
-      
-      const publicAncientState = projectPublicAncientState(
-        gameData,
-        requestingPlayerId,
-      );
-      const clientSafeGameData = stripMissionChallengeAssignment(
-        sanitizeAncientStateForClient(
-          gameData,
-          requestingPlayerId,
-        ),
-      );
-      const publicShips = projectPublicShipsForClient(
-        gameData,
-        requestingPlayerId,
-      );
-      const {
-        ships: _omitShips,
-        battleLogScratch: _omitBattleLogScratch,
-        ...responseState
-      } = clientSafeGameData;
-      const {
-        shipActivationCueBatches: _omitShipActivationCueBatches,
-        turnPhaseProgress: _omitTurnPhaseProgress,
-        ...responseTurnData
-      } = responseState.gameData?.turnData ?? {};
-      const responseGameData = responseState.gameData
-        ? {
-            ...responseState.gameData,
-            turnData: responseTurnData,
-          }
-        : responseState.gameData;
-      const lastTurnDamageDealtBreakdownByPlayerId =
-        gameData.gameData?.lastTurnDamageDealtBreakdownByPlayerId ?? {};
-      const lastTurnHealingReceivedBreakdownByPlayerId =
-        gameData.gameData?.lastTurnHealingReceivedBreakdownByPlayerId ?? {};
-      const currentTurnNumber =
-        turnData.turnNumber ??
-        gameData.gameData?.turnNumber ??
-        gameData.turnNumber ??
-        0;
-      const meta = {
-        turnNumber: currentTurnNumber,
-        phaseKey,
-        subPhaseKey: sub ?? null,
-      };
-      const visibleDice = {
-        diceRoll: turnData.diceRoll ?? gameData.gameData?.diceRoll ?? null,
-        baseDiceRoll: turnData.baseDiceRoll ?? null,
-        effectiveDiceRoll: turnData.effectiveDiceRoll ?? null,
-        effectiveDiceRollByPlayerId: turnData.effectiveDiceRollByPlayerId ?? {},
-        chronoswarmRolls: Array.isArray(turnData.chronoswarmRolls)
-          ? turnData.chronoswarmRolls
-          : [],
-        cubeDiceValueByPlayerId: turnData.visibleCubeDiceValueByPlayerId ?? {},
-      };
-      const turnPhaseProgress = projectPublicTurnPhaseProgress(gameData);
-      const speciesSelectionResolved = hasCompletedSpeciesSelection(gameData);
-      const winStreakBonus = getWinStreakBonusProjection(gameData);
-      const winStreakRestartLifecycle = projectWinStreakRestartLifecycle(gameData);
-      const publicPhaseReadiness = phaseKey === 'battle.charge_declaration'
-        ? phaseReadiness.filter(
-          (entry: any) => entry?.playerId === requestingPlayerId,
-        )
-        : phaseReadiness;
-      const publicState = {
-        players: ((projectPublicPlayersForClient(
-          gameData,
-          requestingPlayerId,
-        ) as any[]) ?? []).map((player: any) =>
-          declarationProjection.structuralProjectionAvailable
-            ? {
-                ...player,
-                maxHealth: getPlayerMaxHealth(projectedGameData, player.id),
-              }
-            : player
-        ),
-        phaseReadiness: publicPhaseReadiness,
-        clock: clockSnapshot,
-        ships: publicShips,
-        voidShipsByPlayerId:
-          projectedGameData.gameData?.voidShipsByPlayerId ?? {},
-        visibleDice,
-        lastTurnStats: {
-          healthResolution: gameData.gameData?.lastTurnHealthResolution,
-          netByPlayerId: gameData.gameData?.lastTurnNetByPlayerId ?? {},
-          damageByPlayerId: gameData.gameData?.lastTurnDamageByPlayerId ?? {},
-          healByPlayerId: gameData.gameData?.lastTurnHealByPlayerId ?? {},
-        },
-        controllersByPlayerId: projectPublicSeatControllers(
-          gameData.controllersByPlayerId ??
-            gameData.gameData?.controllersByPlayerId,
-          { speciesSelectionResolved },
-        ),
-        winStreakBonus,
-        savedLinesByPlayerId,
-        joiningLinesByPlayerId,
-        bonusLinesByPlayerId,
-        bonusLinesOnEvenByPlayerId,
-        joiningBonusLinesByPlayerId,
-        bonusBreakdownByPlayerId,
-        presentationEvents: {
-          shipActivationCueBatches: redactPrivateDrawingPreludeCuesForPublic(
-            gameData,
-            projectShipActivationCueBatches(
-              turnData.shipActivationCueBatches,
-              phaseKey,
-              gameData.status,
-              currentTurnNumber,
-            ),
-          ),
-        },
-        ancient: publicAncientState,
-        thisTurn: currentTurnFields.publicThisTurn,
-        ...(turnPhaseProgress
-          ? { turnPhaseProgress }
-          : {}),
-      };
-      const drawingPrelude = projectDrawingPreludeRequesterSummary(
-        gameData,
-        requestingPlayerId,
-      );
-      const missionChallenge = projectMissionChallengeForRequester(
-        gameData,
-        requestingPlayerId,
-      );
-      const speciesSelection = projectSpeciesSelectionForRequester(
-        gameData,
-        requestingPlayerId,
-      );
-      const requesterShipActivationCueBatches = [
-        ...projectRequesterShipActivationCueBatches(
-          turnData.shipActivationCueBatches,
-          phaseKey,
-          gameData.status,
-          currentTurnNumber,
-          requestingPlayerId,
-          participant?.role
-        ),
-        ...projectPrivateDrawingPreludeCuesForRequester(
-          gameData,
-          turnData.shipActivationCueBatches,
-          requestingPlayerId,
-        ),
-      ].sort((left, right) => left.seq - right.seq);
-      const requester = {
-        playerId: requestingPlayerId,
-        availableActions,
-        winStreakReset: {
-          canRestart: canResetWinStreak(gameData, requestingPlayerId),
-          lifecycle: winStreakRestartLifecycle,
-        },
-        ...(drawingPrelude ? { drawingPrelude } : {}),
-        ...(missionChallenge ? { missionChallenge } : {}),
-        ...(speciesSelection ? { speciesSelection } : {}),
-        buildEconomy: buildEconomyByPlayerId[requestingPlayerId] ?? null,
-        buildEconomyByPlayerId,
-        lastTurnDamageDealtBreakdownByPlayerId,
-        lastTurnHealingReceivedBreakdownByPlayerId,
-        presentationEvents: {
-          shipActivationCueBatches: requesterShipActivationCueBatches,
-        },
-        thisTurn: currentTurnFields.requesterThisTurn,
-      };
-      const result = {
-        winnerPlayerId: gameData.winnerPlayerId ?? null,
-        resultReason: gameData.resultReason ?? null,
-      };
-      
-      return c.json({
-        ...responseState,
-        gameData: responseGameData,
-        stateRevision: gameData.stateRevision,
-        clock: clockSnapshot,
-        meta,
-        publicState,
-        requester,
-        result,
-      });
+      }));
 
     } catch (error) {
       console.error("Get game state error:", error);
