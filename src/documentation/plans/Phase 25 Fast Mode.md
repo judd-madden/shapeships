@@ -3,24 +3,34 @@
 ## Planning baseline
 
 - **Owner:** Judd Madden
-- **Prepared:** 11 December 2026 (first draft), updated the same day with owner decisions and live Supabase data.
-- **Status:** Starting point. Owner decisions recorded 11 Dec (§3). **25.0 (investigation) is next;** its report will update §2, §4 and §7–§10 before any implementation brief.
-- **25.0 Status:** Investigation complete, 12 December 2026; see [Turn Speed Investigation](<Phase 25 Addendum - Turn Speed Investigation.md>) for findings, corrections, validation and the recommended 25.1 split.
+- **Prepared:** 11 December 2026. Updated 13 December 2026 with the 25.0 investigation and the owner decisions that followed it.
+- **Status:** 25.0 is complete (report: `Phase 25 Addendum - Turn Speed Investigation.md`, approved 12 Dec). Owner decisions 13 Dec (§3, D19–D26). **25.1a (region pin) is next**, then 25.1c, then a live measurement that decides 25.1b.
 - **Audience:** Codex working in the live Shapeships repository.
 - **Repository location:** `src/documentation/plans/Phase 25 Fast Mode.md`
-- **Pass types:** 25.0 docs only. 25.1 Mixed (network and server). 25.2 Client. 25.3 Mixed (SQL set 07 + account server + client). 25.4 Mixed (clock). 25.5 as needed. Mixed passes need explicit approval.
+- **Pass types:**
+  - 25.0: docs only (done).
+  - 25.1a: Mixed, small.
+  - 25.1c: Client, small.
+  - 25.1b: Mixed, medium (decided after measurement).
+  - 25.2: Client.
+  - 25.3: Mixed (SQL set 07 + account server + client).
+  - 25.4: Mixed (clock).
+  - 25.5: as needed.
+  - Mixed passes need explicit approval.
 
-> This is the phase roadmap. Each pass is briefed separately; the approved brief may refine it. Game rules, intents' meaning, bots and the authority model don't change. Fast Mode only changes how long a viewer's client takes to present results it already has; the network work only changes how fast those results arrive.
+> This is the phase roadmap. Each pass is briefed separately; the approved brief may refine it. Game rules, intents' meaning, bots and the authority model don't change. Fast Mode only changes how long a viewer's client takes to present results it already has. The network work only changes how fast those results arrive. The clock allowance (25.4) uses a declared presentation mode for timing only. Implementation records are appended after the last section in the repository copy.
 
 ## 1. Goals and scope
 
 **Goals.**
-- **A — Faster turns for everyone:** cut the server and network wait in both modes.
+- **A — Faster turns for everyone:** cut the server and network wait in both modes, for players worldwide (mostly US and Europe).
 - **B — Fast Mode:** a player preference that shortens presentation.
-- **C — Fair clocks:** nobody is charged for presentation time, whichever mode they use.
+- **C — Fair clocks:** nobody is charged for their own presentation time, whichever mode they use. This is a simple allowance, not region-specific (D25).
 
 **In:**
-- server and network latency: function region, database calls per request, requests per turn, the reveal continuation, and light-touch multiplayer polling;
+- pinning the function's region;
+- trimming computer-game background polling;
+- possibly returning the full game view with each accepted action (25.1b, decided after measurement);
 - a Fast Mode preference (default Off) replacing the Health Flash toggle in both in-game menus;
 - one presentation timing profile (Normal / Fast);
 - quicker dice (visual, settle gate, sound alignment); a shorter health resolution card; faster health bars;
@@ -33,59 +43,71 @@
 - stars;
 - interface animations (phase indicator moves and wrap, hover panels, buttons, catalogue scrolling, battle log);
 - the multiplayer matchup intro and the mission intro;
-- realtime/push transport, and moving the database;
+- realtime/push transport, moving the database, new SQL for game or history storage;
+- session caching and faster multiplayer waiting polls (deferred, D23);
 - rules, help text, bots;
 - `prefers-reduced-motion` behaviour (except the flash, D4).
 
-## 2. Findings so far
+## 2. Findings
 
 ### 2.1 Where a turn's time goes
 
-| Segment | Today | After A (estimate) | Fast Mode |
-|---|---|---|---|
-| READY → Turn Resolution (network and server), computer game | emulated 2.85 s for a player in Australia (likely more live, §2.2) | ≈ 1.45 s with the region pinned (emulated); ≈ 0.8–0.9 s if a turn also needs two requests instead of four | unchanged by Fast Mode |
-| Turn Resolution → READY (presentation) | 4.0 s (measured) | 4.0 s | ≈ 1.4 s (prototype) |
-| Turn 1: board → READY | 3.6 s | 3.6 s | ≈ 1.4 s |
+READY → Turn Resolution in an ordinary computer turn, from the 25.0 regional model (§2.2). Turn Resolution → READY is the presentation.
+
+| Player region | Network today | Pinned (25.1a) | Pinned + full replies (25.1b) | Presentation Normal / Fast |
+|---|---|---|---|---|
+| US East | 0.58 s | 0.58 s | 0.48 s | 4.0 s / ≈ 1.4 s |
+| US West | 1.16 s | 0.78 s | 0.58 s | 4.0 s / ≈ 1.4 s |
+| Europe | 1.55 s | 0.86 s | 0.62 s | 4.0 s / ≈ 1.4 s |
+| Asia (example) | 2.72 s | 1.22 s | 0.80 s | 4.0 s / ≈ 1.4 s |
+| Australia | 2.85 s | 1.38 s | 0.88 s | 4.0 s / ≈ 1.4 s |
+
+Turn 1, board → READY: 3.6 s Normal, ≈ 1.4 s Fast.
 
 ### 2.2 Network and server
 
-**Live data (Judd, 11 Dec).**
-- Database: East US (Ohio) `us-east-2`, Nano; CPU 2 %, RAM 55 %, 7 / 60 connections.
-- Function `make-server-825e19ab`:
-  - 1,533 invocations since the last deploy, no errors;
-  - execution time average 401 ms, max 4,835 ms;
-  - **CPU time** average 126 ms, max 772 ms (limit 2 s per request).
-- Single requests from Melbourne: `game-state-head` 823 ms and `chat-state` 498 ms of execution. Both make only two small database reads.
-- Query Performance: KV reads are ~0 ms mean; upserts and updates average 7–27 ms (a few history writes 188–240 ms).
+**Live data.**
+- **Owner, 11–12 Dec:**
+  - Database: East US (Ohio) `us-east-2`, Nano.
+  - Function `make-server-825e19ab`: average execution 401 ms against average CPU 126 ms (max 772 ms).
+  - Frequent worker `shutdown` / `booted`.
+- **From Australia:**
+  - `x-sb-edge-region: ap-southeast-2`.
+  - Client totals: action ≈ 1.24 s, game-state ≈ 0.50 s, head ≈ 0.51 s, history ≈ 0.73 s.
+- **Query Performance:** reads ~0 ms, writes 7–27 ms. The database isn't slow; the distance is.
 
-**The database isn't slow; the distance is.**
+**25.0 findings (addendum TS1–TS13).**
+- **Region (TS1).**
+  - Supabase runs the function in the region nearest the caller, so each request reaches the Ohio database 2–5 times in sequence from wherever it runs.
+  - Pinning to **`us-east-1`** (nearest pinnable region; Ohio isn't offered) makes each request cross the distance once.
+  - Pinning model: requests × client round trip + serial DB calls × function–database round trip + 0.3 s. Steady computer turn: 4 requests and 13 DB calls; with full replies, 2 and 9.
+  - No region is worse off under representative round trips; US East is unchanged.
+  - Pinned requests don't fail over during an outage.
+- **Database calls (TS3):**
+  - game-state, head, chat and preview: 2;
+  - history: 3;
+  - `BUILD_SUBMIT`: 3, or 4 when the previous turn's archive checkpoint is reconciled (usual);
+  - a turn-finalising `CONTINUE_PHASE_HOLD`: 5;
+  - other intents: ordinarily 3;
+  - hourly session renewal adds up to 4.
+  - Parallelising reads changes failure order for little gain once pinned (~10–15 ms per call). Deferred.
+- **Requests per turn (TS6–TS8).**
+  - `BUILD_SUBMIT` → GET → `CONTINUE_PHASE_HOLD` → GET.
+  - Action replies are thin by Phase 18 design. A shared full-view builder reused by accepted actions would remove both GETs safely, but needs a cross-source ingestion seam in the client and the existing privacy tests extended to replies.
+  - The Reveal hold stays: it is a real visibility barrier.
+- **Supabase corrections (TS2, TS12):** preflight OPTIONS requests aren't billed. The 2 s CPU limit applies **per worker**, not per request, which probably drives the frequent worker restarts.
+- **Polling (TS9, TS10).**
+  - Computer games poll head every ~2 s and chat every 5 s. Neither is needed to discover the player's own results, because the client already refreshes after each of its own actions.
+  - Cutting untimed computer polling to 15 s saves ~240–270 requests per 7–8 minute game.
+  - Faster multiplayer waiting polls cost ~100 extra requests per game; deferred.
+- **Overhead:** live GETs from Australia take ~0.1 s longer than the model, suggesting per-request overhead (gateway, TLS, cold workers). If that holds elsewhere, fewer requests are worth more than modelled. Measure after 25.1a.
 
-- **N1 — Region.**
-  - Supabase runs a function in the region nearest the caller by default. For Australian players that means each database call inside a request crosses the Pacific to Ohio. Execution time is about 3× CPU time: the function spends most of each request waiting.
-  - Regional invocation can pin execution near the database, but Ohio is not offered for pinning. **`us-east-1` (N. Virginia) is the nearest** pinnable region, roughly 10–15 ms from Ohio.
-  - The region is set per request (an `x-region` header, or the `forceFunctionRegion` query parameter where a header isn't practical) and confirmed by the `x-sb-edge-region` response header.
-  - A pinned request is **not** re-routed during a regional outage.
-  - Our CORS `allowHeaders` (`account_routes.ts`) don't include `x-region`.
-- **N2 — Database calls per request (local stack, sequential).**
-  - `game-state`, `game-state-head`, `chat-state`, `build-preview`: 2 calls (session, then game or chat).
-  - `game-history`: 3.
-  - `BUILD_SUBMIT`: 4 (session → game → history → game write).
-  - `CONTINUE_PHASE_HOLD`: 5 (session → game → game write → history → history write).
-  - Every request starts with a session read.
-- **N3 — Four requests per computer-game turn.** `BUILD_SUBMIT` → `GET /game-state` → `CONTINUE_PHASE_HOLD` → `GET /game-state`. The board advances only after each follow-up GET, because action replies are deliberately thin. Phase 18 kept the viewer projections (This Turn, requester and public data, available actions) in the full GET only, as a single privacy boundary, and told the client to refresh after each accepted action. Reply and GET are built by different sanitizers (`intent_routes.ts` vs `game_routes.ts`).
-- **N4 — Battle reveal hold.** It lasts 25 ms and the client continues immediately, so it costs one of those four requests. The Reveal moment on screen lasts exactly as long as the network takes: 0.2 s locally, 0.7–0.8 s pinned, 1.3 s with an Australian-run function (emulated).
-- **N5 — Polling.** `game-state-head` every 2.0 s (+ ≤ 250 ms jitter), with a full GET when it changes. In multiplayer, the waiting player sees the opponent's READY up to ~2.25 s late. Chat polls separately.
-- **N6 — Budget.** Supabase Free allows 500,000 function invocations a month, and every request counts. CPU headroom matters if an action reply grows to include the full view (max seen 772 ms vs the 2 s limit).
+**Emulated (local stack, READY → Turn Resolution):**
 
-**Emulated (local stack: added latency per client request and per database call; computer game, two turns).**
-
-| Placement | Per request | READY → Reveal | READY → Turn Resolution |
-|---|---|---|---|
-| Local, no latency | 10–85 ms | 0.15–0.35 s | 0.36–0.59 s |
-| A: function near player, DB call 190 ms (today for Australia) | GET 422, head 417, `BUILD_SUBMIT` 803, `CONTINUE` 1,014 ms | 1.30–1.34 s | **2.85–2.87 s** |
-| B: pinned `us-east-1`, client 220 ms, DB call 15 ms | GET 266–271, head 262–264, `BUILD_SUBMIT` 312, `CONTINUE` 316–324 ms | 0.71–0.82 s | **1.38–1.50 s** |
-
-Live head checks (823 ms) run about twice emulation A (417 ms), so today's live turn wait is probably worse than 2.85 s. 25.0 measures it.
+| Case | Today | Pinned |
+|---|---|---|
+| Australia (client 25 ms + DB 190 ms per call → 220 / 15) | 2.85–2.87 s | 1.38–1.50 s |
+| Europe (20 / 90 → 90 / 15) | 1.49–1.60 s | 0.82–0.99 s |
 
 ### 2.3 Presentation (Normal today)
 
@@ -96,9 +118,9 @@ Two parallel client chains, linked only by shared constants:
 3. **Dice:** published after `TURN_START_DICE_PRESENTATION_DELAY_MS` = 2,600 (hold + wrap), roll 1,000. The settle releases new lines, held new-turn ships and Drawing (`normalDrawingInteractionHeld`).
 4. **READY** comes after both the card (4.0 s) and the settle (3.6 s).
 
-Measured (T0 = Turn Resolution appears): roll T0 + 2.61, settle + 3.60, READY + 3.99, indicator on Drawing + 4.06. Turn 1: the die sits 2.6 s before rolling; the first-turn helper stays visible after the roll anyway.
+**Measured** (T0 = Turn Resolution appears): roll at T0 + 2.61 s, settle at + 3.60, READY at + 3.99, indicator on Drawing at + 4.06. On turn 1 the die sits for 2.6 s before rolling; the first-turn helper stays visible after the roll anyway.
 
-**Server holds:** only `battle_reveal` (N4) and the multiplayer `matchup_intro` (3.3 s, clocks paused, once per game). The legacy `end_of_turn_health` hold is no longer created. Nothing on the server holds the end of a turn.
+**Server holds:** only `battle_reveal` (25 ms, released by the client's continuation) and the multiplayer `matchup_intro` (3.3 s, clocks paused, once per game). Nothing on the server holds the end of a turn.
 
 **Inventory (what Fast Mode touches):**
 
@@ -111,77 +133,115 @@ Measured (T0 = Turn Resolution appears): roll T0 + 2.61, settle + 3.60, READY + 
 | Dice face step | `Dice.tsx` `STEP_MS` | 180 (6 of 10 faces show) | derived |
 | Health resolution card | timer + `HEALTH_RESOLUTION_MOTION` | 4,000 | shorten |
 | Health bars | `healthBarAnimationConfig.ts` | 350 / 700–1,400 / 200 / 300 | ×0.65 |
-| Fleet health flash | `FleetAreaHealthDeltaFlash.tsx` | 2,000 + 400 | shorten |
+| Fleet health flash | `FleetAreaHealthDeltaFlash.tsx` | 2,000 + 400 | unchanged for now (D4) |
 | Dice sound | `dice.mp3` (silent to ~0.28 s, rattle 0.30–0.95 s) | cue at roll start | cue earlier |
 | Ship effects, entries, Solar, stars, slab moves, hover, battle log, catalogue, clock increment display | various | — | unchanged |
 
 **Prototype (scratch copy).** Hold 300, roll 500, card ending at the settle: READY at T0 + 1.40 s, and turn 1 at 1.40 s. Nothing else is hard-wired. Three issues show only when fast:
-- **G1 — indicator lags:** it reaches Drawing 0.47 s after READY, because its chain includes the 300–420 ms move that the dice-delay formula leaves out.
-- **G2 — card/settle race:** two separate 1,400 ms timers raced, giving a ~40 ms flicker of "lines saved" with READY off.
-- **G3 — readability:** a uniformly halved card leaves the outcome lines readable for only ~0.3 s.
+- **G1 — the indicator lags:** it reaches Drawing 0.47 s after READY.
+- **G2 — the card and settle timers race:** a ~40 ms flicker of "lines saved" with READY off.
+- **G3 — readability:** a uniformly halved card leaves the outcome readable for only ~0.3 s.
 
 ### 2.4 Clock
 
-The server clock runs whenever a player isn't ready. There's no presentation allowance (`engine/clock/clock.ts`). Measured in a 5 + 3 game, about 4 s comes off the player's clock between Turn Resolution and READY every turn, so the increment is used up by presentation. In multiplayer the waiting player also loses up to ~2.25 s to polling (N5).
+The server clock runs whenever a player isn't ready, from a shared `lastUpdateAtMs`. There's no presentation allowance and no durable turn-start field. Timeouts are finalised by reads or intents; there's no server timer. Compact heads accrue separately (`game_state_head.ts`). Measured in a 5 + 3 game, about 4 s comes off the player's clock between Turn Resolution and READY every turn.
 
 ### 2.5 Reduced motion
 
-It removes motion, not waits: the card still holds 4 s, the die still cycles 1 s, the dice delay is still 2.6 s. Only the indicator skips its wrap (a small pre-existing mismatch). The fleet flash still shows under reduced motion (it snaps on and off).
+It removes motion, not waits: the card still holds 4 s, the die still cycles 1 s and the dice delay is still 2.6 s. Only the indicator skips its wrap (a small pre-existing mismatch). The fleet flash still shows under reduced motion (it snaps on and off).
 
 ### 2.6 Preferences
 
 Five booleans in `playerPreferences.ts`.
 - **Guests:** localStorage (this browser; survives closing the tab).
 - **Signed in:** `account_preferences`, synced with 300 ms coalescing and a revision check, applied over local values on sign-in.
-- **Health Flash:** `healthFlashEnabled`, key `shapeships.boardFlashEnabled.v1`, default On. The column `health_flash_enabled` is used by seven SQL functions: `account_claim` (parameter `p_health_flash_enabled`), `account_finish_signin`, `account_resume`, `account_change_password`, `account_get_preferences`, `account_update_preferences`, `account_owner_streak_lookup`. The account server accepts only the five current keys.
+- **Health Flash:** `healthFlashEnabled`, key `shapeships.boardFlashEnabled.v1`, default On.
+  - Its column `health_flash_enabled` is used by seven SQL functions: `account_claim` (parameter `p_health_flash_enabled`), `account_finish_signin`, `account_resume`, `account_change_password`, `account_get_preferences`, `account_update_preferences`, `account_owner_streak_lookup`.
+  - The account server accepts only the five current keys.
 
-## 3. Decisions (Judd, 11 Dec)
+## 3. Decisions
 
 | # | Decision | Code |
 |---|---|---|
-| D1 | Phase order: 25.0 investigation → network and server → Fast Mode presentation → account rename → clock allowance → tuning. | A |
-| D2 | Fast Mode is a viewer-side presentation preference, default Off. The server, the opponent and spectators see nothing different. | A |
+| D1 | Phase order: 25.0 investigation → network and server → Fast Mode presentation → account rename → clock allowance → tuning (refined by D19–D22). | A |
+| D2 | Fast Mode is a viewer-side presentation preference, default Off. Gameplay, rules and outcomes are identical for everyone. The only server-visible effect is the declared mode used for the clock allowance (25.4). | A |
 | D3 | Same choreography, shorter: only artificial holds and presentation durations shrink; ship, star and interface animations keep their timing. | A |
-| D4 | **Health Flash** stays and is always on, **except under `prefers-reduced-motion`** (then no flash, in both modes). Shortened in Fast. Its toggle is replaced by Fast Mode. | A (Q1) |
-| D5 | **Full rename** in the account: `fast_mode_enabled` / `fastModeEnabled`, every stored value reset to Off, no orphaned column. The old browser key `shapeships.boardFlashEnabled.v1` is deleted once by the client. | A (Q2) |
-| D6 | Fast Mode is allowed everywhere, timed games included, with **a clock allowance per mode** so neither mode gains (§7). | A (Q3) |
-| D7 | Fast target ≈ 1.4 s from Turn Resolution to READY. | A (Q4) |
-| D8 | Dice sound file unchanged; in Fast the cue is scheduled so the rattle lines up with the shorter roll. | A (Q5) |
-| D9 | Shorter card in Fast, with shorter entry and exit motion (not just a shorter hold). | A (Q6) |
-| D10 | Toggle in the in-game menus only (desktop menu panel, mobile menu takeover), in Health Flash's place: Music, Sound, Fast Mode. | A (Q7) |
-| D11 | Health bars in Fast run at **0.65×** duration (0.5× possible after tuning). | A (Q8) |
-| D12 | Game end: Fast shortens the card only; terminal health bars, outcome letters and ship effects stay Normal. | A (Q9) |
+| D4 | **Health Flash** stays and is always on, **except under `prefers-reduced-motion`** (then no flash, in both modes). Its toggle is replaced by Fast Mode. **Its timing is not shortened in Fast for now** (Judd, 12 Dec; revisit in 25.2/25.5). | A |
+| D5 | **Full rename** in the account: `fast_mode_enabled` / `fastModeEnabled`, every stored value reset to Off, no orphaned column. The old browser key `shapeships.boardFlashEnabled.v1` is deleted once by the client. | A |
+| D6 | Fast Mode is allowed everywhere, timed games included, with **a clock allowance per mode** so neither mode gains (§7). | A |
+| D7 | Fast target ≈ 1.4 s from Turn Resolution to READY. | A |
+| D8 | Dice sound file unchanged; in Fast the cue is scheduled so the rattle lines up with the shorter roll. | A |
+| D9 | Shorter card in Fast, with shorter entry and exit motion (not just a shorter hold). | A |
+| D10 | Toggle in the in-game menus only (desktop menu panel, mobile menu takeover), in Health Flash's place: Music, Sound, Fast Mode. | A |
+| D11 | Health bars in Fast run at **0.65×** duration (0.5× possible after tuning). | A |
+| D12 | Game end: Fast shortens the card only; terminal health bars, outcome letters and ship effects stay Normal. | A |
 | D13 | Multiplayer polling changes only if light touch. | A |
 | D14 | One timing profile (Normal / Fast) feeds every timer in the chain; **Normal equals today's values exactly** (tested). | P |
 | D15 | The profile is captured at each turn release; a toggle mid-presentation applies from the next turn. A die already rolling finishes at its captured duration. | P |
 | D16 | In Fast, releasing Drawing is one event: the card's end and the indicator's move to Drawing follow the dice settle (fixes G1, G2). | P |
 | D17 | Applies to players and spectators (their own view), desktop and mobile, computer and multiplayer. | P |
 | D18 | Fast Mode and reduced motion are independent; both can be on. | P |
+| D19 | **Region pin (25.1a):** every hosted function request carries `x-region: us-east-1`; CORS allows the header. Players are worldwide, mostly US and Europe; pinning is chosen for the database's location. | A (13 Dec) |
+| D20 | **Outages:** no automatic fallback. Disable by building with the region turned off and redeploying the client. | A (13 Dec, O3) |
+| D21 | **Ship 25.1a on its own** once reviewed. Function first (CORS), then client. If Phases 22–24 aren't live yet, it goes with them. | A (13 Dec, O4) |
+| D22 | **Untimed computer games:** background head and chat polling every 15 s; up to ~15 s delay for passive changes (spectator joins, chat) is accepted. Timed computer games keep 2 s heads. | A (13 Dec) |
+| D23 | **Deferred:** session cache (O2), parallel database reads, faster multiplayer waiting polls, SQL to combine game and history writes. | A (13 Dec) |
+| D24 | **25.1b (full action views)** is decided after the live measurement of 25.1a. If it goes ahead, it lands before 25.2. | A (13 Dec) |
+| D25 | **Clock allowance is simple:** per-mode presentation length plus **one fixed network margin for everyone**, not region-specific. Most players use longer time controls or untimed games. | A (13 Dec) |
+| D26 | Region setting: pinned to `us-east-1` by default for the hosted function; `VITE_GAME_FUNCTION_REGION` overrides it with another region code or `none` (unpinned). Local and loopback targets are never pinned. | P |
 
 Codes (Phase 20): **E** existing, **P** proposed, **A** approved, **O** open.
 
-## 4. Workstream A — Network and server (25.1; scope set by 25.0)
+## 4. Workstream A — Network and server
 
-Candidates, in proposed order of value per effort:
+### 4.1 25.1a — Region pin (Mixed, small)
 
-- **A1 — Pin the function next to the database.**
-  - Every request names `us-east-1`. Header or query parameter per 25.0; a header needs `x-region` added to CORS `allowHeaders`.
-  - Verify with `x-sb-edge-region` and the function logs.
-  - Decide the outage fallback (O3).
-  - Measure with and without pinning, from Australia and ideally one other location.
-  - Small client change and no server logic change; emulated READY → Turn Resolution 2.85 → 1.45 s for Australian players. Players near Ohio see little change; players elsewhere pay one ocean crossing per request instead of one per database call.
-- **A2 — Fewer sequential database calls per request.** Run independent reads in parallel (session with game; history only when needed). Consider a short per-worker session cache (precedent: the 15 s account identity cache; O2). Smaller once A1 lands (~15 ms per call), so 25.0 should size it after A1.
-- **A3 — Two requests per turn instead of four.**
-  - Accepted actions return the same full view the GET builds, from the same builder (never a second sanitizer). The client ingests it through `applyAuthoritativeRawState` (which already ignores stale responses) and skips the follow-up GET.
-  - The reveal continuation is sent straight from the action reply.
-  - Guardrails: the existing privacy and absence tests run on action replies too; CPU stays well under 2 s (`BUILD_SUBMIT` already runs the computer's turn); ordering against in-flight polls is tested; the health capture path keeps its "intent then poll" de-duplication.
-  - Also saves invocations.
-- **A4 — Light-touch polling.** For example, a shorter head interval only while this player is READY and waiting on an opponent in an active multiplayer game. 25.0 prices it in invocations (N6).
+- **Client:** one shared function-fetch adapter beside `runtimeConfig.ts`.
+  - It adds `x-region` only to requests for the configured hosted function base URL (`*.supabase.co`).
+  - It preserves the caller's headers, options, timeouts and retry policy, and calls the global `fetch` at call time.
+  - It covers every function caller: `sessionManager.ts` (`fetchWithTimeout`, used by session start/me and every authenticated game, chat, history and preview call), the account and mission APIs (injected `fetch` in `accountStore.ts` and `missionProgressRuntime.ts`), and the `App.tsx` diagnostics.
+  - It never touches Turnstile, Siteverify or other hosts. The dormant `useGameState.tsx` is recorded, not changed.
+- **Server:** add `x-region` to `accountCorsOptions.allowHeaders` (global CORS).
+- **Config (D26):** hosted default `us-east-1`; `VITE_GAME_FUNCTION_REGION` accepts a region code or `none`. Invalid values mean unpinned plus a DEV warning. Local targets are unpinned.
+- **Deploy:** function first, then the client build. Already-open tabs keep the old bundle until reload.
+- **Owner checks:**
+  - `x-sb-edge-region: us-east-1` on game, account and session requests;
+  - account sign-in and claim work (proves the configured client-IP header still arrives);
+  - per-request totals before and after;
+  - `booted` events vs invocations.
+- **Expected saving per turn:** US East 0, US West ≈ 0.39 s, Europe ≈ 0.70 s, Asia/Australia ≈ 1.5 s.
 
-**Interaction with Workstream B:**
+### 4.2 25.1c — Computer-game polling (Client, small)
+
+- **Untimed computer games:** game-state head every 15 s, with no unchanged-state safety full refresh; chat baseline 15 s.
+- **Unchanged:**
+  - changed-head full reads, initial and foreground/resume reads, recovery reads and failure backoff;
+  - immediate post-send chat fetch and burst;
+  - hidden untimed suspension and the idle throttle.
+- **Timed computer games:** head stays at 2 s (timeouts are found by reads); chat goes to 15 s.
+- **Multiplayer and spectators:** unchanged.
+- **Saving:** ~240–270 requests per 7–8 minute untimed computer game; fewer worker restarts likely.
+
+### 4.3 Measurement, then 25.1b (D24)
+
+After 25.1a is live:
+- Judd's timings, ideally plus a US or European player's;
+- function logs (execution vs CPU, boots vs invocations).
+
+25.1b (addendum §5) then means:
+- extract the GET's full-view builder as a pure function and reuse it for accepted state-bearing intents, marked `stateViewVersion`;
+- prebuild before the CAS, with a thin committed fallback;
+- the client accepts GET and marked action views through one revision-ordered seam;
+- continue the Reveal hold from the ingested BUILD view;
+- extend the existing privacy tests to replies.
+
+It saves ≈ 0.10 / 0.20 / 0.24 s per turn for US East / US West / Europe (more if per-request overhead is real) and 30 requests per 15-turn game.
+
+### 4.4 Interaction with Workstream B
+
 - Faster networking starts the presentation sooner but doesn't change its timers.
-- The Reveal moment shortens with the network (N4). If players should still register it, add a minimum reveal time to the timing profile (O1), decided after 25.1 is measured.
-- Both workstreams edit the same state-arrival code in `useGameSession`, hence A before B.
+- The Reveal moment shortens with the network (pinned ≈ 0.4–0.8 s). Whether to add a minimum reveal time to the profile is decided in 25.2 after measurement (O1).
+- With 25.1b, state can arrive from an action reply and then a poll in quick succession. Presentation capture must use stable game and turn identity.
 
 ## 5. Workstream B — Fast Mode presentation (25.2)
 
@@ -197,141 +257,151 @@ Candidates, in proposed order of value per effort:
 | Health resolution card | 4,000 | ends at the dice settle ≈ 1,400 (A) |
 | Card motion | in 0–1,200; out mirrored ×0.8, ending 3,940 | in ≈ 0–350; outcome lines readable ≥ 700; out ≈ 250 ending at the settle (P) |
 | Health bars (scale / movement min–max / handover / number tween) | 350 / 700–1,400 / 200 / 300 | ×0.65 = 228 / 455–910 / 130 / 195 (A); terminal turn stays Normal (D12) |
-| Fleet flash hold / fade | 2,000 / 400 | 700 / 300 (P); none under reduced motion in either mode (D4) |
+| Fleet flash hold / fade | 2,000 / 400 | unchanged (D4); none under reduced motion in either mode |
 | Dice sound cue | at roll start | ≈ 280 ms before the roll, so the rattle starts with the die and trails ~0.15 s past the settle (P) |
 | Turn 1 pre-roll | 2,600 | 900 |
 | Minimum reveal time | none (network-bound) | O1 (both profiles) |
 
-Fast timeline:
+**Fast timeline:**
 - **T0:** card, health bars, board damage/heal pops and ship effects start.
-- **≈ T0 + 0.3–0.7 s:** hold, then the normal wrap.
+- **≈ T0 + 0.3–0.7 s:** the hold ends, then the normal wrap.
 - **T0 + 0.9 s:** the die rolls.
-- **T0 + 1.4 s:** settle; card gone, indicator on Drawing, READY.
+- **T0 + 1.4 s:** settle; the card is gone, the indicator is on Drawing, READY.
 
-Health bars finish by ≈ T0 + 2.4 s at worst; ship effects keep their 2 s and may run into Drawing.
+Health bars finish by ≈ T0 + 2.4 s at worst. Ship effects keep their 2 s and may run into Drawing.
 
 ### 5.2 Requirements
 
 - One profile source; Normal values asserted equal to today's constants.
 - The JS card timer and the panel's own total come from one value.
-- G1: the indicator reaches Drawing no later than the settle. G2: the card never clears before the settle. G3: own card choreography.
+- G1: the indicator reaches Drawing no later than the settle. G2: the card never clears before the settle. G3: the card gets its own choreography.
 - **Dice:** `Dice` gets an optional roll duration (default 1,000, so static uses don't change).
   - Animated sites: `DesktopDicePresentation` (main and helper dice), `MobileStatusRail`, `MobileDiceModifierSlots` (Chronoswarm, Cube, KNO, LEV helpers).
-  - Static: Cube choice panel, battle log card, Login shell, BuildKitShowcase.
+  - Static sites: Cube choice panel, battle log card, Login shell, BuildKitShowcase.
   - The dice sound is scheduled from the known roll start, not by seeking within the file.
 - **Toggle:**
   - `fastModeEnabled` in `PlayerPreferences`, default `false`, key `shapeships.fastMode.v1`.
   - The Health Flash controls are removed; `healthFlashEnabled` stays hidden in the store and sync until 25.3.
   - **Fast Mode stays local only** (excluded from account sync and the claim payload) until 25.3, because the server accepts only the five current keys.
+- **Flash:** not shown under reduced motion (D4).
 
 ## 6. Workstream C — Account rename (25.3)
 
-**SQL set 07** (forward / verify / rollback; Judd applies after a backup, **waiting for the export to finish** — 22F.1 lesson):
-- rename `health_flash_enabled` → `fast_mode_enabled` and set every row to `false`;
-- recreate the seven functions with the new column and JSON key `fastModeEnabled`. `account_claim` needs drop/create for its renamed parameter, with grants restored;
-- add 07-verify, re-pinning the changed bodies. After set 07, 06-verify fails by design;
-- rollback renames back and restores the old bodies; values stay `false`, so Health Flash's old values are not restored. That no longer matters, since the flash has no setting.
+**SQL set 07** (forward / verify / rollback). Judd applies it after a backup, **waiting for the export to finish** (22F.1 lesson).
+- Rename `health_flash_enabled` → `fast_mode_enabled` and set every row to `false`.
+- Recreate the seven functions with the new column and JSON key `fastModeEnabled`. `account_claim` needs drop/create for its renamed parameter, with grants restored.
+- Add 07-verify, re-pinning the changed bodies. After set 07, 06-verify fails by design.
+- Rollback renames back and restores the old bodies. Values stay `false`, so Health Flash's old values are not restored. That no longer matters, since the flash has no setting.
 
 **Server:** `accountRequests.ts` (claim preferences), `accountService.ts` (patch keys), `accountRepository.ts` (parser, claim arguments), fixtures and tests.
 
-**Client:** account types, `preferenceSync.ts`, the claim payload; `fastModeEnabled` joins sync; `healthFlashEnabled` leaves the store; the old browser key is removed once.
+**Client:** account types, `preferenceSync.ts` and the claim payload; `fastModeEnabled` joins sync; `healthFlashEnabled` leaves the store; the old browser key is removed once.
 
 Existing accounts start Off. Guests are unaffected except for the toggle swap.
 
-## 7. Workstream D — Clock allowance (25.4)
+## 7. Workstream D — Clock allowance (25.4, simple)
 
-- **Principle (fairest to all):** each player's own presentation time at the start of a turn is not charged. Normal players get the Normal length, Fast players the Fast length, so neither mode gains thinking time. A small network margin is added (larger for the waiting multiplayer player, N5).
-- **Mode declaration:** the server must know each player's mode, so the client declares it. A modified client could claim Normal while showing Fast; capping at the Normal length limits that to what an honest Normal player gets. Accepted as low risk.
-- **Scope:** `clock.ts` charging, the turn-start timestamp, the client clock display (shows the allowance as paused), timeout behaviour, bots unaffected. 25.0 proposes the mechanism; the values come from the tuned profile (after 25.2).
+- **Principle:** at each turn release, each player's own presentation time isn't charged. Normal gets the Normal length (≈ 4.0 s) and Fast the Fast length (≈ 1.4 s), plus **one fixed network margin for everyone** (D25; value set after 25.1 measurement, e.g. ~1 s). Neither mode gains thinking time. Distant or waiting players may lose a fraction of a second to network delay; that is accepted at this stage of competition.
+- **Server-latched:** at the new-turn release the server records each player's charge start = turn release time + presentation(mode) + margin, in the same game write. It is frozen for that turn: reconnects and repeated requests don't renew it. No timeout can happen inside the allowance. The once-only increment and the terminal result rules are unchanged.
+- **Mode declaration:** the client sends its mode with its ordinary intents (e.g. `presentationMode` on the intent envelope); the server keeps each human player's latest declaration.
+  - Missing declaration means Normal.
+  - Spectators don't declare a player's mode; bots get no allowance.
+  - The presentation part is capped at the Normal length, so a modified client claiming Normal while showing Fast gains at most what an honest Normal player gets. Accepted.
+  - How a toggle after the player's last request is treated (next turn vs next declaration) is settled in the 25.4 brief against D15.
+- **Display and heads:** full views, action replies and compact heads project each player's charge start. The client clock holds still until it, then counts down. Head timeout prediction uses the same accrual.
+- **Untimed games:** unaffected.
 
 ## 8. Integration points (verify in the live repo; line numbers approximate)
 
-- **Network (client):**
-  - `src/utils/sessionManager.ts` (`authenticatedFetch`, headers);
-  - `src/utils/supabase/runtimeConfig.ts` (function base URL);
-  - `src/game/client/useGameSession.ts`: `refreshGameStateOnce` ~1835, `applyAuthoritativeRawState`, `continueAuthoritativePhaseHold` ~2030, submit paths;
-  - `clienteffects/useNetworkingEffects.ts` (polling).
-- **Network (server):**
-  - `index.tsx` (CORS via `routes/account_routes.ts` `accountCorsOptions`, maxAge 600);
-  - `routes/intent_routes.ts` (`responseBody`, `sanitizeStateForResponse`);
-  - `routes/game_routes.ts` (`prepareGameStateRead` ~1154, full GET ~2574, head ~2998);
-  - `routes/intent_persistence.ts`, `kv_store.tsx`, `requireSession`.
+- **25.1a:**
+  - `src/utils/supabase/runtimeConfig.ts` (+ new adapter), `src/utils/sessionManager.ts` (`fetchWithTimeout` ~67);
+  - `src/game/client/account/accountStore.ts` ~350, `src/game/client/gameSession/mission/missionProgressRuntime.ts` ~257 (injected `fetch`);
+  - `src/App.tsx` diagnostics (~247, 752, 774);
+  - server `routes/account_routes.ts` `accountCorsOptions` (global CORS, `index.tsx` ~222).
+- **25.1c:** `useNetworkingEffects.ts` (poll constants and safety refresh), `useChatPolling.ts`, `useGameSession.ts` (computer-game and timed flags passed to both hooks).
+- **25.1b:** `game_routes.ts` (GET builder ~2574–2990, `prepareGameStateRead` ~1154), `intent_routes.ts` (`sanitizeStateForResponse` ~158, response ~382), `useGameSession.ts` (`applyAuthoritativeRawState` ~1236, `refreshGameStateOnce` ~1835, phase-hold handler), `intents.ts` refresh call sites, `useEndOfTurnPresentation.ts`.
 - **Presentation:** `turnPhasePresentationTiming.ts`, `useEndOfTurnPresentation.ts` (card timer ~593), `useTurnPhasePresentation.ts`, `turnStartPresentationGates.ts`, `Dice.tsx` and the sites in §5.2, `HealthResolutionPanel.tsx`, `healthBars/healthBarAnimationConfig.ts`, `FleetAreaHealthDeltaFlash.tsx`, `audio/useGameSound.ts`.
 - **Toggle:** `preferences/playerPreferences.ts`, `GameScreen.tsx` (~191–270), `MenuActionPanel.tsx`, `MobileMenuTakeover.tsx`, `ActionPanelFrame.tsx`, `MainStage.tsx`, `MobileGameLayout.tsx`.
-- **Account:** `supabase/manual/account/07-*`, the server and client files in §6.
-- **Clock:** `engine/clock/clock.ts`, the clock presentation hook and TopHud clock.
-- **Docs:** the new plan + `INDEX.md`; `infrastructure/polling-and-scaling.md` (region, requests per turn); Phase 20 §4.1 Preferences row; Phase 22 account design preference list.
+- **Account:** `supabase/manual/account/07-*`, plus the server and client files in §6.
+- **Clock:** `engine/clock/clock.ts`, `engine/phase/advancePhase.ts` (turn release ~330), `routes/game_state_head.ts`, `useClockPresentation.ts`, the TopHud clock.
+- **Docs:** this plan + the 25.0 addendum; `infrastructure/polling-and-scaling.md` (region and polling); Phase 20 §4.1 Preferences row; Phase 22 account design preference list.
 
 ## 9. Tests (pure logic; no UI or layout tests)
 
-- **A:**
-  - pinning applied to every function request (header or parameter), and CORS allows it if a header is used;
-  - action-reply view equals the GET view for the same viewer and revision (player, opponent, spectator);
-  - private-data absence on action replies;
-  - stale reply vs newer poll ordering;
-  - no follow-up GET after an accepted action that returns the view;
+- **25.1a:**
+  - the adapter adds `x-region` only for the hosted base, never for local/loopback or other hosts;
+  - it preserves existing headers (Headers, array and record forms), method, body and signal;
+  - region resolution (default, override, `none`, invalid);
+  - CORS allows `x-region` in preflight.
+- **25.1c:**
+  - poll delay selection: untimed computer 15 s with no unchanged safety refresh;
+  - timed computer head 2 s;
+  - multiplayer and spectator unchanged;
+  - chat 15 s in computer games, with burst and post-send fetch kept.
+- **25.1b:**
+  - the reply view equals the GET view for the same viewer and revision (player, opponent, spectator);
+  - private-data absence on replies;
+  - cross-source ordering (old GET → new action, old action → new GET, equal revisions);
+  - no follow-up GET after a marked reply;
   - health capture de-duplication;
-  - parallel reads keep the same failure behaviour.
+  - the thin fallback after a projection failure.
 - **B:**
-  - Normal profile equals today's constants;
-  - Fast derived values consistent;
-  - chain with fake timers in both profiles (dice published at the profile delay, settled at the profile roll; card cleared no earlier than the settle; indicator on Drawing no later than the settle; turn 1 uses the profile delay);
+  - the Normal profile equals today's constants; Fast derived values are consistent;
+  - the chain with fake timers in both profiles (G1/G2 ordering; turn 1);
   - capture on toggle mid-presentation;
-  - Dice face schedule for 1,000 and 500 ms;
+  - the Dice face schedule;
   - sound cue timing;
-  - flash off under reduced motion;
-  - preference default, storage key, local-only exclusion.
+  - no flash under reduced motion;
+  - preference default, key and local-only exclusion.
 - **C:**
-  - server accepts `fastModeEnabled` and refuses `healthFlashEnabled`;
+  - the server accepts `fastModeEnabled` and refuses `healthFlashEnabled`;
   - repository mapping;
   - claim / sign-in round trip;
   - SQL forward / verify / rollback on PG17, LF and CRLF.
 - **D:**
-  - allowance charging per mode, with the cap;
-  - timeout never inside the allowance;
+  - per-mode allowance with cap and margin; frozen per turn;
+  - no timeout inside the allowance;
+  - absolute-deadline timeout ordering across players;
+  - head/full parity;
   - bots unchanged;
-  - clock display.
+  - clock display flat then counting.
 
 ## 10. Passes
 
-- **25.0 — Investigation (Codex, docs only).** A report in the style of 22D.0 / 22E.1, answering §11.
-  - In parallel, Claude measures on the local stack.
-  - Judd's live check: DevTools timings plus the `x-sb-edge-region` header from Australia, and the function logs.
-- **25.1 — Network and server (Codex, Mixed).** A1 first, then A2–A4 as 25.0 recommends; may split into 25.1a (pin + database calls) and 25.1b (two-request turns). Live measurement after A1.
-- **25.2 — Fast Mode presentation (Codex, Client).** §5, the toggle (local only), the flash rule (D4), plan doc + `INDEX.md`.
+- **25.0 — Investigation (done 12 Dec).** Addendum TS1–TS13; regional model; baseline: server 989 + 16 steps, vitest 1,673 + 7 skipped, lint 0 / 28.
+- **25.1a — Region pin (Codex, Mixed, small).** §4.1. Ship independently (D21).
+- **25.1c — Computer-game polling (Codex, Client, small).** §4.2. Can follow 25.1a straight away.
+- **Measurement (Judd + Claude).** Live timings after 25.1a; decide 25.1b (D24).
+- **25.1b — Full action views (Codex, Mixed, medium; if approved).** §4.3.
+- **25.2 — Fast Mode presentation (Codex, Client).** §5.
 - **25.3 — Account rename (Codex, Mixed).** §6.
-- **25.4 — Clock allowance (Codex, Mixed).** §7, with values from the tuned profile.
+- **25.4 — Clock allowance (Codex, Mixed).** §7.
 - **25.5 — Tuning and fixes.** After Claude's browser runs (desktop and mobile, both profiles) and Judd's device checks. Judd may adjust profile numbers by hand.
-- **Deploy:** per Judd's usual rule (deploy when nobody is playing). A1 can ship on its own early if wanted (O4).
 
-## 11. Questions for 25.0
+## 11. 25.0 outcome (summary)
 
-1. **Request map:** every request per turn and which ones the UI waits on — computer games, and multiplayer for both the submitter and the waiting player. Include preflights and their caching (`maxAge` 600, cached per URL).
-2. **Region:**
-   - header vs `forceFunctionRegion` for this client (CORS, preflight, Supabase gateway behaviour);
-   - whether every route can be pinned (game, account, chat, history, preview);
-   - outage fallback options;
-   - effect on Turnstile, account and IP-source handling (`cf-connecting-ip`).
-3. **Database calls per route:** sequential vs parallelisable; whether the session read can be cached safely; history read/write necessity per intent.
-4. **Action reply vs GET:**
-   - field-by-field difference;
-   - which intents can return the full view;
-   - reusing the GET builder without a second sanitizer;
-   - CPU cost of the view build added to `BUILD_SUBMIT` (with the bot turn) against the 2 s limit;
-   - client ingestion, ordering and the health capture paths.
-5. **Reveal:** what depends on clients observing `battle.reveal`, whether the continuation can be sent from the action reply, and what a minimum reveal time would need.
-6. **Polling:** head → full GET pattern, a light-touch waiting cadence, and its invocation cost per game.
-7. **Clock:** how `clock.ts` charges, where the turn start is recorded, a per-mode allowance design (declaration, cap, network margin), and the client display.
-8. **Risks and the recommended 25.1 split,** with expected savings per item.
+The addendum `Phase 25 Addendum - Turn Speed Investigation.md` holds the request map, database paths, field-by-field reply vs GET contract, offline CPU timings and clock analysis. Key results:
+- region pinning helps every region except US East, which is unchanged;
+- full replies are feasible from one shared builder (local p95 extra view cost ~8–10 ms for bot builds, ~28 ms for an Ancient charge);
+- keep the Reveal hold and the archive ordering;
+- defer session caching and parallel reads;
+- trim computer polling;
+- the clock needs a server-latched charge start, which is simplified here (D25).
 
 ## 12. Owner checks (by pass)
 
-- **25.1:**
-  - turns feel faster in both modes;
-  - DevTools shows `x-sb-edge-region: us-east-1`;
-  - no new errors in the function logs;
-  - the opponent and spectators see the same game;
-  - chat, history and account screens work.
+- **25.1a:**
+  - `x-sb-edge-region: us-east-1` on game, account and session requests;
+  - turns feel faster;
+  - account sign-in and claim work;
+  - no new errors in the logs;
+  - chat, history and account screens work;
+  - the opponent and spectators see the same game.
+- **25.1c:**
+  - computer games play exactly as before;
+  - DevTools shows heads and chat roughly every 15 s while idle in an untimed computer game;
+  - a spectator joining shows within ~15 s;
+  - timed computer games still end on time.
 - **25.2:**
   - Normal is exactly as before;
   - Fast gives READY ≈ 1.4 s after Turn Resolution with a readable outcome;
@@ -349,18 +419,17 @@ Existing accounts start Off. Guests are unaffected except for the toggle swap.
   - claim and sign-in keep it;
   - the old toggle is gone.
 - **25.4:**
-  - in a timed game the clock doesn't drop during presentation in either mode;
-  - the waiting player isn't charged for polling lag;
-  - the clock display pauses visibly.
+  - in a timed game the clock holds still during presentation in either mode, then counts;
+  - no timeout during the allowance.
 - **Game end:** the finished menu appears after the final presentation (D12).
 
 ## 13. Open items
 
-- **O1 — Minimum reveal time** in both profiles, once 25.1 shortens the Reveal moment.
-- **O2 — Session cache:** accept up to ~15 s for a revoked session to stop working on a warm worker?
-- **O3 — Pinned-region outage plan:** accept the risk, a client fallback to unpinned on network failure, or a quick rebuild.
-- **O4 — Ship A1 early** on its own, or with the rest of Phase 25.
-- **O5 — Fast flash values** and card choreography (tuned in 25.5).
+- **O1 — Minimum reveal time** in both profiles, decided in 25.2 after measurement.
+- **O5 — Fast card choreography** (tuned in 25.5).
+- **O6 — 25.1b go / no-go** after the live 25.1a measurement (D24).
+- **O7 — Network margin value** for the clock allowance (25.4, after measurement).
+- **Resolved 13 Dec:** O2 session cache deferred (D23); O3 no automatic fallback (D20); O4 ship 25.1a independently (D21).
 
 ## Appendix — Measurement and tools
 
@@ -370,13 +439,14 @@ Existing accounts start Off. Guests are unaffected except for the toggle swap.
   - Vite;
   - samplers `claude/tools/fast-mode-timeline.js` (per-frame presentation timeline) and `claude/tools/turn-rtt.js` (per-request durations and READY → Reveal → Turn Resolution).
 - **Live (Judd):**
-  - Supabase → Edge Functions → `make-server-825e19ab` → Logs (execution time and region per request) and Overview (average execution vs CPU time);
-  - Chrome DevTools → Network, filter `intent|game-state`, then response headers `x-sb-edge-region` and per-request totals over two computer turns.
-- **Supabase references:**
-  - Regional Invocations — https://supabase.com/docs/guides/functions/regional-invocation
-  - Edge Function limits — https://supabase.com/docs/guides/functions/limits
-  - Invocation quotas — https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations
-  - Regions — https://supabase.com/regions
+  - Supabase → Edge Functions → `make-server-825e19ab` → Logs (execution time per request, `booted` events) and Overview (average execution vs CPU);
+  - browser DevTools → Network, filter `intent|game-state`: response header `x-sb-edge-region` and per-request totals over two computer turns.
+- **Supabase references (checked 11–12 Dec):**
+  - Regional Invocations — https://supabase.com/docs/guides/functions/regional-invocation (header or `forceFunctionRegion`; `us-east-2` not offered; no automatic failover);
+  - Edge Function limits — https://supabase.com/docs/guides/functions/limits (2 s CPU per worker; Free wall clock 150 s);
+  - Invocation quotas — https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations (Free 500,000; preflight OPTIONS not billed).
+
+- **25.0 Status:** Investigation complete, 12 December 2026; see [Turn Speed Investigation](<Phase 25 Addendum - Turn Speed Investigation.md>) for findings, corrections, validation and the recommended 25.1 split.
 
 ## 25.0 record — 12 December 2026
 
@@ -384,3 +454,66 @@ Existing accounts start Off. Guests are unaffected except for the toggle swap.
 - Recommended region pinning first, shared full action views second, then selective polling; deferred session caching and transactional history SQL. The report records corrections to the modern build count, preflight billing and CPU-budget assumptions without changing this roadmap body.
 - Validation: server check passed; 989 offline server tests passed (16 steps); client typecheck passed; 1,673 client tests passed / 7 skipped; lint 0 errors / 28 warnings. Final documentation checks are recorded in the report.
 - No gameplay, client, test, SQL, configuration or environment file changes; no live/browser run, service startup, deployment, commit or ZIP. Judd and the planning assistant review the report before briefing 25.1.
+
+## 25.1a implementation record — 14 December 2026
+
+**Pass:** small Mixed Pass, approved by Judd 13 December; file plan and D26 approved before implementation. This implements region placement only. Server authority, rules, request URLs, account/session semantics, timeouts, retries and presentation timing are unchanged.
+
+### Files and behavior
+
+- New `src/utils/supabase/functionRegion.ts`: pure `resolveGameFunctionRegion({ baseUrl, configured }): string | null` and one named hosted-default constant. `src/utils/supabase/runtimeConfig.ts` retains base-URL resolution, exports the resolved region, and warns once at module initialization for invalid hosted configuration in DEV only.
+- New `src/utils/supabase/gameFunctionFetch.ts`: adapter assignable to `typeof fetch`. It adds `x-region` only for the configured hosted function's normalized origin and exact base pathname or slash-delimited descendants. Query and fragment are ignored for matching; original inputs and URLs are forwarded unchanged. Other targets and disabled configurations pass through with their original arguments.
+- The adapter copies explicit `init.headers` (record, tuple array or `Headers`), otherwise inherits a `Request`'s headers, then sets the region on the copy. It preserves method, body, signal, credentials and other options, and resolves `globalThis.fetch` at call time so retained injections still observe replaced test stubs. It adds no retry or request.
+- `src/utils/sessionManager.ts`: both fetches in `fetchWithTimeout` use the adapter, covering session start/me and all authenticated game, action, state/head, chat, history, preview and streak requests. Existing retry-once, Authorization guard and token handling are unchanged.
+- `src/game/client/account/accountStore.ts` and `src/game/client/gameSession/mission/missionProgressRuntime.ts`: production fetch injections use the adapter, with only corresponding import additions. Account API internals, deadlines and no-replay semantics are unchanged.
+- `src/App.tsx`: only the adapter import and the three health/echo/endpoints diagnostic calls change. Both intentional UI entry paths and the data-API diagnostic remain intact.
+- `src/supabase/functions/server/routes/account_routes.ts`: the only server production change adds `x-region` to global `accountCorsOptions.allowHeaders`. Origin, methods, exposed headers and maxAge are unchanged.
+- New tests: `src/game/client/tests/account/functionRegion_test.ts`, `src/game/client/tests/account/gameFunctionFetch_test.ts`, and `src/supabase/functions/server/tests/routes/functionRegionCors_test.ts`. Existing client and server tests are unchanged. Both new client files match `vite.config.mts`'s existing `src/game/client/tests/**/*_test.ts` include; no config change.
+- This roadmap now uses the attached 13 December baseline. Repo-only text retained: the original `25.0 Status` bullet, moved immediately before the appended records, and the complete original 25.0 record, preserved verbatim. `src/documentation/infrastructure/polling-and-scaling.md` gains the Function region section. The investigation addendum is unchanged.
+
+### Resolution table and supported overrides
+
+| Target / configured value | Resolved region |
+|---|---|
+| Any non-`*.supabase.co` hostname, including localhost, loopback, local stack and LAN; or malformed URL | `null`, regardless of setting |
+| Hosted; unset, empty or whitespace | `us-east-1` |
+| Hosted; trimmed value matching `/^[a-z]{2}-[a-z]+-\d+$/` after lowercasing | That normalized code |
+| Hosted; case-insensitive `none` | `null` |
+| Hosted; any other syntax | `null`; one DEV-only warning |
+
+**D26 is adopted:** hosted requests pin by default rather than relying on an environment line. This supersedes the investigation's earlier empty/unset=unpinned proposal. The default is the pinnable region nearest the Ohio database, not a player-location preference.
+
+**R1:** Use only codes from [Supabase's regional-invocation list](https://supabase.com/docs/guides/functions/regional-invocation). **`us-east-2` (Ohio) is not pinnable.** Validation checks code syntax, not support; Supabase does not document what an unsupported code does. Use `none` to disable pinning, never an arbitrary code. No region allow-list or unsupported-code fallback was added.
+
+### Deploy, disable and owner checks
+
+1. Deploy when nobody is playing: function first (`deno task deploy`), then build and upload the client. New clients require the CORS allowance before they can send `x-region`; old clients remain compatible. If Phases 22–24 are not live yet, ship with them (D21).
+2. To disable, set `VITE_GAME_FUNCTION_REGION=none` in `.env.production.local`, rebuild and upload. Build-time configuration is not an instant runtime switch; already-open tabs need reload. There is no automatic regional failover or new retry policy (D20).
+3. Owner/planning-assistant local checks: local requests carry no added region header; a hosted-looking target routed to a local fake receives the default header across session, game and account requests; the local function permits the preflight.
+4. Judd's live checks: `x-sb-edge-region: us-east-1` on pinned session/game/account requests; account sign-in/claim and Turnstile still work, including configured client-IP forwarding; request totals over two computer turns; function errors, execution versus CPU time, and boot events versus invocations. Seek US/European numbers as well as the Australian reference before claiming worldwide measured improvement. No IP/token logging is added.
+
+**R2 contingency (documentation only):** If the live check does not show `x-sb-edge-region: us-east-1` on pinned requests, the follow-up is to switch the single shared adapter to Supabase's documented `forceFunctionRegion` query parameter. That would also pin browser preflights because they use the same URL. No query-parameter code is included in this pass.
+
+Supabase documents header pinning, response-region verification and no automatic failover. Its docs do not specify regional routing for browser-generated preflights, which list `x-region` in `Access-Control-Request-Headers` without its value. Nearest/default placement of those OPTIONS requests remains an inference, not a guarantee. [Preflight OPTIONS requests are not billed](https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations); CORS maxAge remains 600 seconds, and no response-header exposure change is needed for DevTools inspection.
+
+### Validation
+
+- Focused new client tests: **71 passed** across two files. Cover resolution/defaults/local targets, URL boundaries and all input/header forms, unchanged caller objects/options, Request inheritance, call-time fetch replacement, failure propagation without retry, and DEV warning behavior.
+- Full `npm run test:client`: **1,744 passed / 7 skipped**, 85 files passed / 1 skipped. Increase over the 25.0 baseline is exactly the 71 new tests. Existing session/account tests passed unchanged with the added header; `EQU_BROWSER_REPLAY` was unset.
+- Focused server CORS tests: **5 passed**, using the real exported CORS options on session, game and account/mission paths. OPTIONS terminates before route handling, allows both requested headers and preserves existing CORS settings.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed, **0 errors / 28 existing warnings**.
+- `npm run build`: passed; existing large-chunk advisory remains.
+- `deno task check --frozen`: passed; existing ignored `allowImportingTsExtensions` / `allowJs` warnings remain.
+- Full offline server suite: **994 passed (16 steps), 0 failed**, 98 test files, excluding `intent_persistence_live_integration_test.ts`; `PHASE14E0_RUN_LIVE_SUPABASE_INTEGRATION` unset; `--cached-only --frozen --no-prompt --allow-env --allow-read`, no `--allow-net` or `--allow-run`. Increase over the 25.0 baseline is exactly the five new CORS tests.
+- `git diff --check` and whitespace checks including all five new files: passed. Scoped caller/server edits match the approved replacements exactly; all **182 pre-existing test files are byte-identical**. The roadmap body matches the supplied attachment after LF normalization, the original 25.0 record is preserved verbatim, and the status bullet is retained once in the appended records.
+- Line endings: every changed existing file except `src/App.tsx` is LF before and after; all five new files use LF. All 13 files remain BOM-free. App's **1,133 CRLF / 100 LF** becomes **1,133 CRLF / 101 LF**, with one added LF import line; reversing only the approved import/call edits reproduces the original bytes exactly. Git's existing `core.autocrlf=true` normalization advisories remain; no configuration was changed.
+- Browser/live: **Not run — browser/Vite testing handled by user**.
+
+### Guest impact, boundaries and deviations
+
+Guests keep the existing entry/session flow, with no added application requests, account requirement, storage or retries. Pinning and regional-outage exposure are shared by guest and signed-in traffic; owner account/IP-forwarding checks remain necessary. Turnstile loading and server-side Siteverify are not pinned by this adapter.
+
+`src/game/hooks/useGameState.tsx` still contains two dormant hard-coded hosted fetches (`game-state` and `send-action`), with no runtime importer. It is intentionally unchanged; any reactivation must wire it through the adapter in a separately approved pass.
+
+No scope deviations: the adapter lives beside the pure resolver as approved; required imports accompany the injection-only and diagnostic-only edits. No account API internals, other production server code, SQL, environment/build config, polling or presentation code changed. No deployment, commit, ZIP, dev server or live request was made. Line endings were checked against byte snapshots, including App's pre-existing mixed terminators; final counts are recorded with validation.

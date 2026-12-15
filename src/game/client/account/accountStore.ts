@@ -1,5 +1,6 @@
 import { getPlayerPreferencesStore, type createPlayerPreferencesStore } from '../preferences/playerPreferences';
 import { gameFunctionBaseUrl } from '../../../utils/supabase/runtimeConfig';
+import { gameFunctionFetch } from '../../../utils/supabase/gameFunctionFetch';
 import { publicAnonKey } from '../../../utils/supabase/info';
 import { createAccountApi } from './accountApi';
 import { createPreferenceSync, isAccountAuthorityError, operationError } from './preferenceSync';
@@ -347,7 +348,7 @@ export function getAccountStore(): AccountStore {
     let storage: Storage | null = null;
     try { storage = eventTarget?.localStorage ?? null; } catch { /* Privacy mode. */ }
     defaultStore = createAccountStore({
-      api: createAccountApi({ baseUrl: gameFunctionBaseUrl, anonKey: publicAnonKey, fetch: globalThis.fetch, timeoutMs: 12000 }),
+      api: createAccountApi({ baseUrl: gameFunctionBaseUrl, anonKey: publicAnonKey, fetch: gameFunctionFetch, timeoutMs: 12000 }),
       storage, eventTarget, clock: accountClock, preferences: getPlayerPreferencesStore(),
     });
   }

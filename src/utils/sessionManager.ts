@@ -12,6 +12,7 @@
 
 import { publicAnonKey } from './supabase/info';
 import { gameFunctionBaseUrl } from './supabase/runtimeConfig';
+import { gameFunctionFetch } from './supabase/gameFunctionFetch';
 import { getAccountStore } from '../game/client/account/accountStore';
 import { isAccountAuthorityError } from '../game/client/account/preferenceSync';
 import {
@@ -71,14 +72,14 @@ async function fetchWithTimeout(
 ): Promise<Response> {
   // If timeoutMs <= 0, behave like normal fetch
   if (!timeoutMs || timeoutMs <= 0) {
-    return fetch(input, init);
+    return gameFunctionFetch(input, init);
   }
 
   const controller = new AbortController();
   const id = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    return await fetch(input, {
+    return await gameFunctionFetch(input, {
       ...init,
       signal: controller.signal,
     });

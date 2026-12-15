@@ -3,6 +3,7 @@ import { createAccountMissionApi } from '../../account/accountApi';
 import { isAccountAuthorityError } from '../../account/preferenceSync';
 import type { AccountMissionApi, AccountMissionProgress, AccountResult } from '../../account/types';
 import { gameFunctionBaseUrl } from '../../../../utils/supabase/runtimeConfig';
+import { gameFunctionFetch } from '../../../../utils/supabase/gameFunctionFetch';
 import { publicAnonKey } from '../../../../utils/supabase/info';
 import {
   clearMissionProgress, migrateMissionProgressStorage, readCompletedMissionIds,
@@ -254,7 +255,7 @@ export function getMissionProgressRuntime(): MissionProgressRuntime {
     try { storage = eventTarget?.localStorage ?? null; } catch { /* Privacy mode. */ }
     try { sessionStorage = eventTarget?.sessionStorage ?? null; } catch { /* Privacy mode. */ }
     singleton = createMissionProgressRuntime({ accounts, storage, sessionStorage, eventTarget,
-      api: createAccountMissionApi({ baseUrl: gameFunctionBaseUrl, anonKey: publicAnonKey, fetch: globalThis.fetch, timeoutMs: 12000 }),
+      api: createAccountMissionApi({ baseUrl: gameFunctionBaseUrl, anonKey: publicAnonKey, fetch: gameFunctionFetch, timeoutMs: 12000 }),
       onAuthorityError: async () => {
         const captured = accounts.getSnapshot();
         if (captured.status !== 'signedIn') return;

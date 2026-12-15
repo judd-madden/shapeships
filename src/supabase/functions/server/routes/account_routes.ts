@@ -15,6 +15,7 @@ export const accountCorsOptions = {
     "apikey",
     "X-Session-Token",
     "X-Account-Token",
+    "x-region",
   ],
   allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   exposeHeaders: ["Content-Length", "Retry-After"],

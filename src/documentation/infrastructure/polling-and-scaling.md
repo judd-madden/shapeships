@@ -15,6 +15,16 @@ This file exists to:
 - capture the practical trade-offs of the current polling posture
 - provide a factual baseline for future infrastructure discussions
 
+## Function region
+
+The database is in Ohio (`us-east-2`). Hosted game-function requests use one shared fetch adapter to send `x-region: us-east-1`, the nearest pinnable region, reducing the distance covered by sequential database calls. Local, loopback, LAN and other non-`*.supabase.co` targets are never pinned.
+
+`VITE_GAME_FUNCTION_REGION` is a build-time override: unset or empty uses `us-east-1`, a region-shaped code overrides it, and case-insensitive `none` disables pinning. Invalid syntax disables pinning and warns once in DEV only. Use only codes from [Supabase's regional-invocation list](https://supabase.com/docs/guides/functions/regional-invocation); **`us-east-2` (Ohio) is not pinnable**. The syntax check is not an availability check. Supabase does not document what an unsupported code does: use `none` to disable pinning, never an arbitrary code.
+
+Confirm actual execution in browser DevTools using the response header `x-sb-edge-region` on session, game and account requests. There is no automatic failover. To disable, set `VITE_GAME_FUNCTION_REGION=none` in `.env.production.local`, rebuild and upload the client; already-open tabs need a reload.
+
+Deploy the function **before** the client, so global CORS permits `x-region` before browsers send it. The CORS cache allowance stays at 600 seconds. Browser-generated preflights list the header name without its routing value; their regional placement is not documented by Supabase and remains an owner check. [Preflight OPTIONS requests are not billed](https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations).
+
 ## Current runtime seams
 
 The current client runtime is centered on `src/game/client/useGameSession.ts` and extracted helper hooks under `src/game/client/gameSession/clienteffects/`.

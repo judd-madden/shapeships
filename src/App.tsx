@@ -10,6 +10,7 @@ import { Input } from './components/ui/input';
 import { supabase } from './utils/supabase/client';
 import { projectId, publicAnonKey } from './utils/supabase/info';
 import { gameFunctionBaseUrl } from './utils/supabase/runtimeConfig';
+import { gameFunctionFetch } from './utils/supabase/gameFunctionFetch';
 import { ensureSession, authenticatedFetch, authenticatedGet, authenticatedPostWithSessionRecovery, getSessionToken, getSessionDisplayName, getSessionGeneration, clearSession, subscribeSessionEntryRequired, SessionRequestError } from './utils/sessionManager';
 import ScreenManager from './components/ScreenManager';
 import type { CreatePrivateGameSettings } from './components/panels/CreatePrivateGamePanel';
@@ -249,7 +250,7 @@ export default function App() {
     console.log('[DeployCheck] start', { url, projectId });
 
     try {
-      const response = await fetch(url, {
+      const response = await gameFunctionFetch(url, {
         headers: { Authorization: `Bearer ${publicAnonKey}` },
       });
 
@@ -749,7 +750,7 @@ function DeploymentTestView({
   const testEcho = async () => {
     setEchoTest(null);
     try {
-      const response = await fetch(`${gameFunctionBaseUrl}/echo`, {
+      const response = await gameFunctionFetch(`${gameFunctionBaseUrl}/echo`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -776,7 +777,7 @@ function DeploymentTestView({
     console.log('[Endpoints] start', { url });
 
     try {
-      const response = await fetch(url, {
+      const response = await gameFunctionFetch(url, {
         headers: { Authorization: `Bearer ${publicAnonKey}` },
       });
 
