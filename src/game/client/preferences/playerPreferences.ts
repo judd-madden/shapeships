@@ -1,6 +1,6 @@
 export interface PlayerPreferences {
   soundEnabled: boolean;
-  healthFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   chatMinimized: boolean;
   battleLogPreferred: boolean;
   musicEnabled: boolean;
@@ -10,7 +10,7 @@ export type PlayerPreferenceKey = keyof PlayerPreferences;
 
 export const PLAYER_PREFERENCE_DEFAULTS: Readonly<PlayerPreferences> = Object.freeze({
   soundEnabled: true,
-  healthFlashEnabled: true,
+  fastModeEnabled: false,
   chatMinimized: false,
   battleLogPreferred: false,
   musicEnabled: true,
@@ -18,7 +18,7 @@ export const PLAYER_PREFERENCE_DEFAULTS: Readonly<PlayerPreferences> = Object.fr
 
 export const PLAYER_PREFERENCE_STORAGE_KEYS: Readonly<Record<PlayerPreferenceKey, string>> = Object.freeze({
   soundEnabled: 'shapeships.soundEnabled.v1',
-  healthFlashEnabled: 'shapeships.boardFlashEnabled.v1',
+  fastModeEnabled: 'shapeships.fastMode.v1',
   chatMinimized: 'shapeships.chatMinimized.v1',
   battleLogPreferred: 'shapeships.preferBattleLog.v2',
   musicEnabled: 'shapeships.musicEnabled.v1',
@@ -34,6 +34,11 @@ export function createPlayerPreferencesStore({ storage, eventTarget }: {
   storage: Storage | null;
   eventTarget: EventTarget | null;
 }) {
+  try {
+    storage?.removeItem('shapeships.boardFlashEnabled.v1');
+  } catch {
+    // Legacy cleanup must not prevent guest preferences from loading.
+  }
   const initial = { ...PLAYER_PREFERENCE_DEFAULTS };
   for (const key of preferenceKeys) {
     try {

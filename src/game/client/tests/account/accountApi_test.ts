@@ -17,7 +17,7 @@ const routes: { route: string; status: number; body: unknown; call: (api: Accoun
   { route: 'name-check', status: 200, body: { ok: true, nameKey: 'pilot1', displayName: 'Pilot1', outcome: 'available' }, call: (api) => api.nameCheck('Pilot1'), request: { name: 'Pilot1' } },
   { route: 'claim', status: 201, body: entry(), call: (api) => api.claim({ ...credentials, preferences: envelope().values }, SESSION_TOKEN), session: true, request: { ...credentials, preferences: envelope().values } },
   { route: 'sign-in', status: 200, body: entry(), call: (api) => api.signIn(credentials, SESSION_TOKEN), session: true, request: credentials },
-  { route: 'password', status: 200, body: entry(), call: (api) => api.changePassword({ name: 'Pilot1', currentPassword: 'old-password', newPassword: 'new-password' }, SESSION_TOKEN), session: true, request: { name: 'Pilot1', currentPassword: 'old-password', newPassword: 'new-password' } },
+  { route: 'password', status: 200, body: entry(), call: (api) => api.changePassword({ name: 'Pilot1', currentPassword: 'old-password', newPassword: 'new-password' }, SESSION_TOKEN), session: true, request: { name: 'Pilot1', currentPassword: 'old-password', newPassword: 'new-password', preferenceSchema: 'fast-mode-v1' } },
   { route: 'resume', status: 200, body: resumed(), call: (api) => api.resume(TOKEN), account: true, request: {} },
   { route: 'resume', status: 200, body: resumed(true), call: (api) => api.resume(TOKEN, SESSION_TOKEN), session: true, account: true, request: {} },
   { route: 'logout', status: 204, body: undefined, call: (api) => api.logout(TOKEN), account: true, request: {} },
@@ -27,6 +27,24 @@ const routes: { route: string; status: number; body: unknown; call: (api: Accoun
 ];
 
 describe('account API contract', () => {
+  it.each(routes.filter(test => ['claim', 'sign-in', 'password', 'resume', 'preferences'].includes(test.route)))(
+    'rejects the old five-key preference shape on $route $method', async (test) => {
+      const values: Record<string, boolean> = { ...envelope().values, healthFlashEnabled: true };
+      delete values.fastModeEnabled;
+      const body = { ...(test.body as AccountEntryBody), preferences: { ...envelope(), values } };
+      const { api } = setup(json(body, test.status));
+      expect(await test.call(api)).toEqual({ kind: 'unavailable' });
+    },
+  );
+
+  it('rejects an old-shape conflict instead of retrying an unusable envelope', async () => {
+    const values: Record<string, boolean> = { ...envelope().values, healthFlashEnabled: true };
+    delete values.fastModeEnabled;
+    const { api, fetchMock } = setup(json({ ok: false, error: { code: 'PREFERENCE_CONFLICT', message: 'Conflict' }, preferences: { ...envelope(), values } }, 409));
+    expect(await api.putPreferences(TOKEN, { fastModeEnabled: true }, '1')).toEqual({ kind: 'unavailable' });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it.each(routes)('$route $method validates success and sends only the route headers/body', async (test) => {
     const response = test.status === 204 ? new Response(null, { status: 204 }) : json(test.body, test.status);
     const { api, fetchMock } = setup(response);

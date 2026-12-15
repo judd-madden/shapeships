@@ -73,7 +73,7 @@ export function claimPreferences(value: unknown): PreferenceValues {
   const row = value as Record<string, unknown>;
   const keys = [
     "soundEnabled",
-    "healthFlashEnabled",
+    "fastModeEnabled",
     "chatMinimized",
     "battleLogPreferred",
     "musicEnabled",

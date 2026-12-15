@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCOUNT_TOKEN_STORAGE_KEY as tokenKey } from '../../account/accountStore';
+import { ACCOUNT_TOKEN_STORAGE_KEY as tokenKey, FAST_MODE_CARRY_STORAGE_KEY as carryKey } from '../../account/accountStore';
 import { PLAYER_PREFERENCE_STORAGE_KEYS as keys } from '../../preferences/playerPreferences';
 import {
   OTHER_ACCOUNT_ID, OTHER_TOKEN, SESSION_TOKEN, TOKEN, cleanup, deferred, entry, envelope, error,
@@ -9,6 +9,19 @@ import {
 afterEach(cleanup);
 
 describe('account store lifecycle and storage', () => {
+  it('an incompatible resume retains the token without hydrating or consuming carry-over', async () => {
+    const h = harness({ savedToken: TOKEN });
+    h.preferences.setPreference('fastModeEnabled', true);
+    const values: Record<string, boolean> = { ...envelope().values, healthFlashEnabled: false };
+    delete values.fastModeEnabled;
+    h.fetchMock.mockResolvedValueOnce(json({ ...resumed(), preferences: { ...envelope(), values } }));
+    await h.store.resume();
+    expect(h.store.getSnapshot()).toMatchObject({ status: 'unavailable', lastError: { code: 'ACCOUNT_SERVICE_UNAVAILABLE' } });
+    expect(h.storage!.getItem(tokenKey)).toBe(TOKEN);
+    expect(h.storage!.getItem(carryKey)).toBeNull();
+    expect(h.preferences.getSnapshot().fastModeEnabled).toBe(true);
+  });
+
   it('publishes cancellation of passwordChangeRequired without logout semantics', async () => {
     const h = harness();
     h.fetchMock.mockResolvedValueOnce(error('PASSWORD_CHANGE_REQUIRED', 403));
@@ -227,7 +240,7 @@ describe('account store lifecycle and storage', () => {
     const [, init] = h.fetchMock.mock.calls[0];
     expect(JSON.parse(String(init?.body)).preferences).toEqual(guest);
     expect(new Headers(init?.headers).get('X-Session-Token')).toBe(SESSION_TOKEN);
-    expect([...h.data.keys()].sort()).toEqual([tokenKey, ...Object.values(keys)].sort());
+    expect([...h.data.keys()].sort()).toEqual([tokenKey, carryKey, ...Object.values(keys)].sort());
     expect(h.store.getSnapshot().status).toBe('signedIn');
   });
 

@@ -144,7 +144,7 @@ export function createPreferenceSync({ api, preferences, clock, isCurrent, onPre
   });
 
   return {
-    start(next: SyncContext, latest: AccountPreferences, preservePending = false): void {
+    start(next: SyncContext, latest: AccountPreferences, preservePending = false, carryFastMode = false): void {
       const same = context?.token === next.token && context.generation === next.generation;
       if (!same) {
         epoch++;
@@ -162,7 +162,15 @@ export function createPreferenceSync({ api, preferences, clock, isCurrent, onPre
       }
       context = next;
       active = true;
+      const startingEpoch = epoch;
       apply(latest);
+      if (epoch !== startingEpoch || context !== next || !active || !isCurrent(next.generation)) return;
+      // Deliberate queued edits win, including edits made by hydration subscribers.
+      // Use the ordinary setter so carry-over shares debounce, conflicts and retry.
+      if (carryFastMode && pending.fastModeEnabled === undefined) {
+        preferences.setPreference('fastModeEnabled', true);
+      }
+      if (epoch !== startingEpoch || context !== next || !active || !isCurrent(next.generation)) return;
       status();
       schedule();
     },

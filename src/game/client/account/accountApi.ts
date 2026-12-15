@@ -268,6 +268,7 @@ export function createAccountApi({ baseUrl, anonKey, fetch: fetchRequest, timeou
     }, entryBody, 200, undefined, sessionToken),
     changePassword: (input, sessionToken) => request('password', 'POST', {
       name: input.name, currentPassword: input.currentPassword, newPassword: input.newPassword,
+      preferenceSchema: 'fast-mode-v1',
       ...(input.turnstileToken === undefined ? {} : { turnstileToken: input.turnstileToken }),
     }, entryBody, 200, undefined, sessionToken),
     resume: (accountToken, sessionToken) => request('resume', 'POST', {},

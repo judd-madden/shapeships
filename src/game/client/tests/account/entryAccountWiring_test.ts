@@ -50,7 +50,7 @@ describe('Entry account actions used by App', () => {
     const request = h.fetchMock.mock.calls[1][1];
     expect(new Headers(request?.headers).get('X-Session-Token')).toBe(SESSION_TOKEN);
     expect(JSON.parse(String(request?.body))).toEqual({ name: credentials.name, currentPassword: credentials.password,
-      newPassword: 'replacement-password', turnstileToken: 'fresh-password-proof' });
+      newPassword: 'replacement-password', turnstileToken: 'fresh-password-proof', preferenceSchema: 'fast-mode-v1' });
     expect(h.destinations).toEqual([invite ?? 'menu']);
     expect(h.storage!.getItem('shapeships-player-name')).toBeNull();
     expect(JSON.stringify([...h.data.entries()])).not.toContain(credentials.password);

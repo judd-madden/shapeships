@@ -25,7 +25,7 @@ export interface AccountIdentity {
 }
 export interface PreferenceValues {
   soundEnabled: boolean;
-  healthFlashEnabled: boolean;
+  fastModeEnabled: boolean;
   chatMinimized: boolean;
   battleLogPreferred: boolean;
   musicEnabled: boolean;
@@ -379,7 +379,7 @@ function preferences(value: unknown): AccountPreferences {
   for (
     const key of [
       "soundEnabled",
-      "healthFlashEnabled",
+      "fastModeEnabled",
       "chatMinimized",
       "battleLogPreferred",
       "musicEnabled",
@@ -486,7 +486,7 @@ export function createAccountRepository(
           p_token_hash: bytea(i.tokenHash),
           p_session_id: i.sessionId,
           p_sound_enabled: i.preferences.soundEnabled,
-          p_health_flash_enabled: i.preferences.healthFlashEnabled,
+          p_fast_mode_enabled: i.preferences.fastModeEnabled,
           p_chat_minimized: i.preferences.chatMinimized,
           p_battle_log_preferred: i.preferences.battleLogPreferred,
           p_music_enabled: i.preferences.musicEnabled,

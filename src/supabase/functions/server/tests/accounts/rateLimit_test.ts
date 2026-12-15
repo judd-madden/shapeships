@@ -122,6 +122,7 @@ Deno.test("sign-in/password share escalation after 3 IP+name failures, then hard
     );
   }
   const challenge = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "wrong-password",
     newPassword: "new-password",

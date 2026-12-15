@@ -25,7 +25,7 @@ import { FakeAccountRepository, FakeHasher } from "./fakeAccountRepository.ts";
 export const prefix = "/make-server-825e19ab";
 export const preferences = {
   soundEnabled: true,
-  healthFlashEnabled: false,
+  fastModeEnabled: false,
   chatMinimized: true,
   battleLogPreferred: true,
   musicEnabled: false,

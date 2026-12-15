@@ -15,7 +15,7 @@ function setup(values: Record<string, string> = {}) {
     key: (index) => [...data.keys()][index] ?? null,
     getItem: vi.fn((key: string) => data.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => { data.set(key, value); }),
-    removeItem: (key) => { data.delete(key); },
+    removeItem: vi.fn((key: string) => { data.delete(key); }),
     clear: () => { data.clear(); },
   };
   const eventTarget = new EventTarget();
@@ -34,6 +34,44 @@ afterEach(() => {
 });
 
 describe('player preferences', () => {
+  it('keeps the 25.2 Fast Mode key and deletes legacy flash storage once at construction', () => {
+    const { store, storage } = setup({
+      'shapeships.fastMode.v1': 'true', 'shapeships.boardFlashEnabled.v1': 'false',
+    });
+    expect(Object.keys(defaults)).toEqual(['soundEnabled', 'fastModeEnabled', 'chatMinimized', 'battleLogPreferred', 'musicEnabled']);
+    expect(defaults.fastModeEnabled).toBe(false);
+    expect(keys.fastModeEnabled).toBe('shapeships.fastMode.v1');
+    expect(store.getSnapshot().fastModeEnabled).toBe(true);
+    expect(storage.removeItem).toHaveBeenCalledExactlyOnceWith('shapeships.boardFlashEnabled.v1');
+    expect(storage.getItem('shapeships.boardFlashEnabled.v1')).toBeNull();
+    store.getSnapshot(); store.subscribe('fastModeEnabled', vi.fn());
+    store.setPreference('fastModeEnabled', false);
+    expect(storage.removeItem).toHaveBeenCalledOnce();
+    expect(storage.setItem).toHaveBeenCalledExactlyOnceWith(keys.fastModeEnabled, 'false');
+  });
+
+  it('ignores legacy cleanup failures and supports unavailable storage', () => {
+    const storage = setup({ [keys.fastModeEnabled]: 'true' }).storage;
+    vi.mocked(storage.removeItem).mockImplementation(() => { throw new Error('blocked cleanup'); });
+    const store = createPlayerPreferencesStore({ storage, eventTarget: null });
+    const memory = createPlayerPreferencesStore({ storage: null, eventTarget: null });
+    stores.push(store, memory);
+    expect(store.getSnapshot().fastModeEnabled).toBe(true);
+    memory.setPreference('fastModeEnabled', true);
+    expect(memory.getSnapshot().fastModeEnabled).toBe(true);
+  });
+
+  it('applies Fast Mode storage changes, removal and clearing without deliberate saves', () => {
+    const { store, storage, external } = setup();
+    const deliberate = vi.fn(); store.subscribeDeliberateChanges(deliberate);
+    external(keys.fastModeEnabled, 'true'); expect(store.getSnapshot().fastModeEnabled).toBe(true);
+    external(keys.fastModeEnabled, null); expect(store.getSnapshot().fastModeEnabled).toBe(false);
+    external(keys.fastModeEnabled, 'true'); external(null, null);
+    expect(store.getSnapshot().fastModeEnabled).toBe(false);
+    expect(deliberate).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
   it('reads defaults once without writes on read or subscribe', () => {
     const { store, storage } = setup();
     const first = store.getSnapshot();
@@ -92,12 +130,12 @@ describe('player preferences', () => {
     const store = createPlayerPreferencesStore({ storage, eventTarget: new EventTarget() });
     stores.push(store);
     const listener = vi.fn();
-    store.subscribe('healthFlashEnabled', listener);
+    store.subscribe('fastModeEnabled', listener);
     expect(store.getSnapshot()).toEqual(defaults);
-    expect(() => store.setPreference('healthFlashEnabled', false)).not.toThrow();
-    expect(store.getSnapshot().healthFlashEnabled).toBe(false);
+    expect(() => store.setPreference('fastModeEnabled', true)).not.toThrow();
+    expect(store.getSnapshot().fastModeEnabled).toBe(true);
     expect(listener).toHaveBeenCalledOnce();
-    store.setPreference('healthFlashEnabled', false);
+    store.setPreference('fastModeEnabled', true);
     expect(storage.setItem).toHaveBeenCalledTimes(1);
   });
 

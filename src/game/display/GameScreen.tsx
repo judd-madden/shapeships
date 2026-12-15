@@ -19,7 +19,6 @@ import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo } from 
 import { useGameSound } from '../client/audio/useGameSound';
 import { useMusicGame } from '../client/audio/music/useMusic';
 import { getPlayerPreference, setPreference } from '../client/preferences/playerPreferences';
-import { getFastModeEnabled, setFastModeEnabled as persistFastModeEnabled, useFastModePreference } from '../client/preferences/fastModePreference';
 import { usePlayerPreference } from '../client/preferences/usePlayerPreference';
 import { type GameSessionViewModel, useGameSession } from '../client/useGameSession';
 import { LeftRail } from './layout/LeftRail';
@@ -189,7 +188,7 @@ export default GameScreen;
 function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExpired, onNavigateToGame, onReactDiagnostic }:
   GameScreenProps & { onReactDiagnostic?: ReactUpdateDiagnostic }) {
   const soundEnabled = usePlayerPreference('soundEnabled');
-  const fastModeEnabled = useFastModePreference();
+  const fastModeEnabled = usePlayerPreference('fastModeEnabled');
   const isMobileGameLayout = useMobileGameLayout();
   const [healthBarCompletion, setHealthBarCompletion] = useState<ResolvedHealthCompletionIdentity | null>(null);
   const { vm, actions, loadFailure, retryInitialLoad } = useGameSession(gameId, playerName, {
@@ -262,7 +261,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
   }
 
   function setFastModeEnabled(enabled: boolean) {
-    persistFastModeEnabled(enabled);
+    setPreference('fastModeEnabled', enabled);
   }
 
   function toggleSound() {
@@ -270,7 +269,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
   }
 
   function toggleFastMode() {
-    setFastModeEnabled(!getFastModeEnabled());
+    setFastModeEnabled(!getPlayerPreference('fastModeEnabled'));
   }
 
   async function handleReturnToMainMenu() {

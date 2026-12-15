@@ -77,7 +77,7 @@ export function enabledGameFixture(
   }, new StreakTestStore(streaks));
   const preferences = {
     soundEnabled: true,
-    healthFlashEnabled: true,
+    fastModeEnabled: true,
     chatMinimized: false,
     battleLogPreferred: false,
     musicEnabled: true,

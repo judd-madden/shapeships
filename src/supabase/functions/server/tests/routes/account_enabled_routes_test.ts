@@ -203,10 +203,14 @@ Deno.test("body parser bounds real streamed bytes, accepts exactly 8KiB, and req
 
 Deno.test("request schemas reject account IDs, extra credentials and incomplete preferences before hashing", async () => {
   const f = accountFixture();
+  const legacy: Record<string, boolean> = { ...preferences, healthFlashEnabled: false };
+  delete legacy.fastModeEnabled;
   for (
     const body of [
       { ...credentials, preferences, accountId: "spoof" },
       { ...credentials, preferences, passwordHash: "spoof" },
+      { ...credentials, preferences: legacy },
+      { ...credentials, preferences: { ...preferences, healthFlashEnabled: false } },
       { ...credentials, preferences: { soundEnabled: true } },
       { ...credentials, preferences: { ...preferences, extra: true } },
       { ...credentials, preferences: { ...preferences, musicEnabled: "true" } },

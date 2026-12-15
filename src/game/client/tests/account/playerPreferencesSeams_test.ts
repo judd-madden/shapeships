@@ -1,4 +1,4 @@
-import { createFastModePreferenceStore } from '../../preferences/fastModePreference';
+import { readFileSync } from 'node:fs';
 import { PLAYER_PREFERENCE_DEFAULTS } from '../../preferences/playerPreferences';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPlayerPreferencesStore, PLAYER_PREFERENCE_STORAGE_KEYS as keys } from '../../preferences/playerPreferences';
@@ -7,31 +7,36 @@ import { cleanup, envelope, harness, memoryStorage, entry, json, SESSION_TOKEN, 
 afterEach(cleanup);
 
 describe('player preference account seams', () => {
-  it('Fast stays outside five-key account hydration, patches and the claim request', async () => {
+  it('Fast joins five-key account hydration, deliberate patches and the claim request', async () => {
     vi.useFakeTimers(); const h = harness();
-    const fast = createFastModePreferenceStore({ storage: h.storage, eventTarget: h.events });
-    try {
-      const deliberate = vi.fn(); h.preferences.subscribeDeliberateChanges(deliberate);
-      fast.set(true); expect(deliberate).not.toHaveBeenCalled(); expect(h.fetchMock).not.toHaveBeenCalled();
-      expect(Object.keys(PLAYER_PREFERENCE_DEFAULTS)).toHaveLength(5);
-      expect(Object.keys(h.preferences.getSnapshot())).toHaveLength(5);
-      h.preferences.applyExternalSnapshot(envelope('1', { healthFlashEnabled: false }).values);
-      expect(fast.getSnapshot()).toBe(true); expect(h.storage!.getItem(keys.healthFlashEnabled)).toBe('false');
-      await h.signIn(); expect(h.store.getSnapshot().status).toBe('signedIn'); expect(fast.getSnapshot()).toBe(true);
-      fast.set(false); await vi.advanceTimersByTimeAsync(301); expect(putBodies(h.fetchMock)).toEqual([]);
-      h.preferences.setPreference('healthFlashEnabled', false); await vi.advanceTimersByTimeAsync(301);
-      expect(putBodies(h.fetchMock)[0].patch).toEqual({ healthFlashEnabled: false });
-      const result = await h.api.claim({ name: 'Pilot1', password: 'synthetic-password', turnstileToken: 'synthetic-captcha', preferences: h.preferences.getSnapshot() }, SESSION_TOKEN);
-      expect(result.kind).toBe('ok');
-      const claim = h.fetchMock.mock.calls.find(([url]) => String(url).endsWith('/claim'))!;
-      expect(Object.keys(JSON.parse(String(claim[1]!.body)).preferences).sort()).toEqual(Object.keys(PLAYER_PREFERENCE_DEFAULTS).sort());
-    } finally { fast.dispose(); }
+    expect(Object.keys(PLAYER_PREFERENCE_DEFAULTS)).toHaveLength(5);
+    h.fetchMock.mockResolvedValueOnce(json(entry(TOKEN, undefined, undefined, envelope('4', { fastModeEnabled: true }))));
+    await h.signIn();
+    expect(h.preferences.getSnapshot().fastModeEnabled).toBe(true);
+    expect(h.storage!.getItem(keys.fastModeEnabled)).toBe('true');
+    await vi.advanceTimersByTimeAsync(301); expect(putBodies(h.fetchMock)).toEqual([]);
+    h.preferences.setPreference('fastModeEnabled', false); await vi.advanceTimersByTimeAsync(301);
+    expect(putBodies(h.fetchMock)).toEqual([{ patch: { fastModeEnabled: false }, expectedRevision: '4' }]);
+    const result = await h.api.claim({ name: 'Pilot1', password: 'synthetic-password', turnstileToken: 'synthetic-captcha', preferences: h.preferences.getSnapshot() }, SESSION_TOKEN);
+    expect(result.kind).toBe('ok');
+    const claim = h.fetchMock.mock.calls.find(([url]) => String(url).endsWith('/claim'))!;
+    expect(JSON.parse(String(claim[1]!.body)).preferences).toEqual(h.preferences.getSnapshot());
   });
-  it('account parsing still accepts exactly five values and rejects Fast as a sixth key', async () => {
+  it('account parsing accepts exactly five values and rejects the legacy flash key as a sixth', async () => {
     const h = harness();
     expect((await h.api.getPreferences(TOKEN)).kind).toBe('ok');
-    h.fetchMock.mockResolvedValueOnce(json(entry(undefined, undefined, undefined, envelope('1', { fastModeEnabled: true }))));
+    h.fetchMock.mockResolvedValueOnce(json(entry(undefined, undefined, undefined, envelope('1', { healthFlashEnabled: true }))));
     expect((await h.api.signIn({ name: 'Pilot1', password: 'synthetic-password' }, SESSION_TOKEN)).kind).toBe('unavailable');
+  });
+  it('GameScreen feeds the unified Fast Mode value and callbacks into runtime and both menus', () => {
+    const source = readFileSync(new URL('../../../display/GameScreen.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("usePlayerPreference('fastModeEnabled')");
+    expect(source).toContain("setPreference('fastModeEnabled', enabled)");
+    expect(source).toContain("getPlayerPreference('fastModeEnabled')");
+    expect(source).not.toContain('fastModePreference');
+    expect(source).toMatch(/useGameSession\([\s\S]*?fastModeEnabled,/);
+    expect(source.match(/fastModeEnabled=\{fastModeEnabled\}/g)).toHaveLength(2);
+    expect(source.match(/onFastModeEnabledChange=\{setFastModeEnabled\}/g)).toHaveLength(2);
   });
   it('isolates a throwing deliberate listener and still completes a guest toggle', () => {
     const h = harness();

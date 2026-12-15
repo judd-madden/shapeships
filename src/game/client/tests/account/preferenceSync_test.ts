@@ -12,7 +12,7 @@ afterEach(cleanup);
 describe('account preference synchronization', () => {
   it('hydrates and persists all five account values without a save-back', async () => {
     const h = harness();
-    const values = { soundEnabled: false, healthFlashEnabled: false, chatMinimized: true, battleLogPreferred: true, musicEnabled: false };
+    const values = { soundEnabled: false, fastModeEnabled: false, chatMinimized: true, battleLogPreferred: true, musicEnabled: false };
     h.fetchMock.mockResolvedValueOnce(json(entry(TOKEN, undefined, undefined, envelope('4', values))));
     await h.signIn();
     expect(h.preferences.getSnapshot()).toEqual(values);

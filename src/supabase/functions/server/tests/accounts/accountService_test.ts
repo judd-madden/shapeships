@@ -8,6 +8,52 @@ import { accountFixture, preferences } from "./accountTestFixture.ts";
 import { DAY } from "./fakeAccountRepository.ts";
 
 const credentials = { name: "Pilot1", password: "abcdefghij" };
+
+Deno.test("set 07 account entry operations round-trip Fast Mode On", async () => {
+  const f = accountFixture();
+  const values = { ...preferences, fastModeEnabled: true };
+  const claim = await f.post("claim", { ...credentials, preferences: values, turnstileToken: "synthetic-proof" });
+  assert.equal(claim.status, 201);
+  const claimed = await claim.json();
+  const signin = await f.post("sign-in", credentials, "s2");
+  assert.equal(signin.status, 200);
+  const signedIn = await signin.json();
+  const changed = await f.post("password", {
+    name: credentials.name, currentPassword: credentials.password,
+    newPassword: "replacement123", preferenceSchema: "fast-mode-v1",
+  }, "s3");
+  assert.equal(changed.status, 200);
+  const password = await changed.json();
+  const resume = await f.post("resume", {}, null, password.accountToken);
+  assert.equal(resume.status, 200);
+  for (const body of [claimed, signedIn, password, await resume.json()]) {
+    assert.deepEqual(body.preferences.values, values);
+    assert.equal("healthFlashEnabled" in body.preferences.values, false);
+  }
+});
+
+Deno.test("stale password requests cannot read credentials, hash, revoke tokens or change data", async () => {
+  const f = accountFixture(), account = await f.claim();
+  const snapshot = () => structuredClone({ accounts: [...f.repository.accounts], credentials: [...f.repository.credentials],
+    tokens: [...f.repository.tokens], links: [...f.repository.links], preferences: [...f.repository.preferences] });
+  const before = snapshot(), hashes = f.fakeHasher.hashCalls, verifications = f.fakeHasher.verifyCalls;
+  const read = f.repository.readCredential.bind(f.repository);
+  let reads = 0;
+  f.repository.readCredential = (...args) => { reads++; return read(...args); };
+  for (const marker of [undefined, "health-flash-v1", false, 1]) {
+    const response = await f.post("password", { name: "Pilot1", currentPassword: credentials.password,
+      newPassword: "replacement123", ...(marker === undefined ? {} : { preferenceSchema: marker }) });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(body.error.code, "INVALID_REQUEST");
+    assert.equal(body.error.field, "preferenceSchema");
+    assert.deepEqual(snapshot(), before);
+  }
+  assert.equal(reads, 0);
+  assert.equal(f.fakeHasher.hashCalls, hashes);
+  assert.equal(f.fakeHasher.verifyCalls, verifications);
+  assert.equal((await f.post("resume", {}, null, account.accountToken)).status, 200);
+});
 const errorCode = async (response: Response) =>
   (await response.json()).error.code;
 
@@ -211,6 +257,7 @@ Deno.test("password change verifies and hashes sequentially within one admission
     return hash(password);
   };
   const pending = f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "abcdefghij",
     newPassword: "replacement123",
@@ -454,6 +501,7 @@ Deno.test("forced and voluntary password changes revoke old authority, preserve 
   assert.equal("accountToken" in required, false);
   assert.equal(f.repository.tokens.size, 1);
   const changed = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "temporary12345",
     newPassword: "replacement123",
@@ -475,6 +523,7 @@ Deno.test("forced and voluntary password changes revoke old authority, preserve 
     "ACCOUNT_TOKEN_INVALID",
   );
   const voluntary = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "replacement123",
     newPassword: "anotherpass123",
@@ -491,6 +540,7 @@ Deno.test("password validation precedes verification, NFC equality follows verif
     claimed = await f.claim("Pilot1", "s1", "é".repeat(10));
   const hashes = f.fakeHasher.hashCalls;
   const invalid = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "wrongxxxxx",
     newPassword: "short",
@@ -498,6 +548,7 @@ Deno.test("password validation precedes verification, NFC equality follows verif
   assert.equal(await errorCode(invalid), "INVALID_PASSWORD");
   assert.equal(f.fakeHasher.verifyCalls, 0);
   const unchanged = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "e\u0301".repeat(10),
     newPassword: "é".repeat(10),
@@ -507,6 +558,7 @@ Deno.test("password validation precedes verification, NFC equality follows verif
   await f.claim("Pilot2", "s2");
   const before = (await f.repository.readCredential("pilot1"))!;
   const result = await f.post("password", {
+    preferenceSchema: "fast-mode-v1",
     name: "Pilot1",
     currentPassword: "é".repeat(10),
     newPassword: "replacement123",

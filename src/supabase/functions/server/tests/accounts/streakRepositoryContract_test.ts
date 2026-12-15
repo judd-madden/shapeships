@@ -17,7 +17,7 @@ import type {
 type Seat = StreakAuth & { accountId: string };
 const prefs = {
   soundEnabled: true,
-  healthFlashEnabled: true,
+  fastModeEnabled: true,
   chatMinimized: false,
   battleLogPreferred: false,
   musicEnabled: true,

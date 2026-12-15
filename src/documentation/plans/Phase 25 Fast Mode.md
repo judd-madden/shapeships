@@ -289,9 +289,9 @@ Health bars finish by ≈ T0 + 2.4 s at worst. Ship effects keep their 2 s and m
 
 **SQL set 07** (forward / verify / rollback). Judd applies it after a backup, **waiting for the export to finish** (22F.1 lesson).
 - Rename `health_flash_enabled` → `fast_mode_enabled` and set every row to `false`.
-- Recreate the seven functions with the new column and JSON key `fastModeEnabled`. `account_claim` needs drop/create for its renamed parameter, with grants restored.
+- Recreate the six preference functions with the new column and JSON key `fastModeEnabled`; `account_owner_streak_lookup` does not read preferences and stays identical. `account_claim` needs drop/create for its renamed parameter, with grants restored.
 - Add 07-verify, re-pinning the changed bodies. After set 07, 06-verify fails by design.
-- Rollback renames back and restores the old bodies. Values stay `false`, so Health Flash's old values are not restored. That no longer matters, since the flash has no setting.
+- Rollback renames back and restores the old bodies. Current values, revisions and timestamps are retained, so Health Flash's original values are not restored. That no longer matters, since the flash has no setting.
 
 **Server:** `accountRequests.ts` (claim preferences), `accountService.ts` (patch keys), `accountRepository.ts` (parser, claim arguments), fixtures and tests.
 
@@ -674,7 +674,7 @@ Guest play adds no entry steps, waits or account dependency. A steady successful
 Test organization deviation only: Mission, health, streak and Reveal integration cases execute production callbacks/scheduler through the new Node extraction harness, rather than modifying unrelated existing storage or pure-presentation test files. A small shared synthetic server fixture module avoids duplicating adapters between route and performance tests. No architectural/scope deviation.
 
 
-## 25.2 implementation record ? 15 December 2026
+## 25.2 implementation record — 15 December 2026
 
 **Pass type:** Client/UI, one owner-approved pass. **Status:** implemented and locally validated; browser/device acceptance pending. The owner approved the additional health-bar hook and the indicator overlap, with R1 card safety expiry and R2 audio fallback refinements. No commit or deployment.
 
@@ -687,8 +687,8 @@ Test organization deviation only: Mission, health, streak and Reveal integration
 - In Fast the initial indicator movement overlaps the hold. Its unchanged 300 ms slab movement toward Drawing begins at 1100; Dice Roll remains the milestone until the settle commit. Normal's sequential choreography remains intact.
 - The settle callback clears the matching Fast card together with the existing settled turn/economy publication. Drawing input, READY, materialisation, deferred Bug charge presentation, This Turn stats and new lines retain that one release source; no parallel timer was added to those gates. Ship effects retain their existing durations.
 - **R1:** nonterminal Fast expiry is a matching-identity fallback at release + NORMAL card length (4000 ms). Settle normally removes the card at 1400 and cancels the fallback. Replacement, game reset and cleanup cancel obsolete deadlines. Expiry never invents a settle or bypasses an interaction gate.
-- Card entry timings (start/duration): background 0/100, digits 100/90 with 20 stagger, label 140/60, names 220/80, outcomes 250/100. Outcomes are fully readable 350?1150 (800 ms); reverse scale 5/7 gives an overall 250 ms exit ending at 1400. Normal retains every original motion value, including exit end 3940 and reverse scale 0.8.
-- Health-bar durations scale from their existing config by 0.65: movement 455?910, handover 130, scale transition 227.5 and number tween 195 ms. Outcome-letter fade stays 400. Terminal bars/letters/indicator/effects stay Normal; only the terminal Fast card uses a 1400 ms expiry timer.
+- Card entry timings (start/duration): background 0/100, digits 100/90 with 20 stagger, label 140/60, names 220/80, outcomes 250/100. Outcomes are fully readable 350–1150 (800 ms); reverse scale 5/7 gives an overall 250 ms exit ending at 1400. Normal retains every original motion value, including exit end 3940 and reverse scale 0.8.
+- Health-bar durations scale from their existing config by 0.65: movement 455–910, handover 130, scale transition 227.5 and number tween 195 ms. Outcome-letter fade stays 400. Terminal bars/letters/indicator/effects stay Normal; only the terminal Fast card uses a 1400 ms expiry timer.
 - Fast schedules unchanged dice.mp3 from its beginning at 620 ms, 280 ms before the roll. **R2:** only a successfully started pre-roll cue suppresses publication audio. Missed/muted/late/throttled/rejected scheduling falls back at roll publication when Sound permits; callbacks cannot replay after settle. Normal keeps its publication cue.
 - Health Flash no longer reads its legacy preference; reduced motion suppresses it. Otherwise its two-frame start, 2000 ms hold and 400 ms fade are unchanged, including after a Fast card disappears. Normal's intentional policy changes are the toggle replacement and D4; other Normal timings remain tested against the baseline.
 - WelcomePanel is an animated entry-screen use, retains the default 1000 ms duration and its existing reduced-motion handling. Cube choice, log, LoginShell and BuildKitShowcase remain unchanged; KNO has no rolling die and LEV remains a static six.
@@ -744,7 +744,7 @@ Added **58 cases** using pure logic, production hook-body/effect/session-express
 - `npm run build`: passed; existing large-chunk warning remains.
 - `git diff --check` and byte-level line-ending preservation: passed. All 22,243 unchanged lines retain their original bytes and terminators; no file was normalized. All six new source/test files use LF.
 - Server suite not required: no server files changed.
-- **Not run ? browser/Vite testing handled by user.** No dev server, browser runner or live-project requests were used. The build command was run as specified.
+- **Not run — browser/Vite testing handled by user.** No dev server, browser runner or live-project requests were used. The build command was run as specified.
 
 ### Line-ending evidence
 
@@ -796,3 +796,116 @@ Guest entry adds no steps, requests, account dependency or waits. The account pr
 The existing fleet activation tokens wait indirectly on the presented Drawing milestone; Fast changes that milestone only at settle. First-turn helper delays/fades, two-second ship effects, terminal health completion and outcome-letter fades keep their own existing lengths. Existing player/spectator fleet visibility rules were preserved. R1 removes a stranded card without asserting that missing authoritative/presentation work completed.
 
 Owner/planning-assistant acceptance remains: per-frame desktop/mobile timelines, turn 1 and later turns, terminal turns, both profiles and reduced motion; physical indicator arrival and audio alignment; all CHR/CUB helpers; readability; no READY-off/lines-saved flicker; guest persistence and mid-turn toggles; unchanged ship/Solar/star/interface animation durations. Browser stalls, rendering frames and device audio remain visual/device checks, not claims established by the Node tests. Client-only deployment remains owner work.
+
+## 25.3 implementation record — 16 December 2026
+
+**Pass type:** approved Mixed Pass (manual SQL, authoritative account service, client runtime and narrow display wiring). Fast Mode now occupies the five-key account preference slot previously used by hidden Health Flash. Menus keep their existing appearance; the flash remains always on except under reduced motion. No gameplay/timing/clock authority changed.
+
+### SQL and server result
+
+Set 07 is delivered unapplied in supabase/manual/account/, never supabase/migrations/. Forward and rollback are postgres-only transactions with a two-second lock timeout, exclusive preferences-table lock, exact preceding-contract checks and final checks. Forward renames health_flash_enabled to fast_mode_enabled, retains NOT NULL, and adds DEFAULT false explicitly because set 06 has no default. One UPDATE resets every row Off, bumps revision once even if its old value was false, and sets updated_at. Mission progress, other preferences and streaks are retained.
+
+Exactly six functions change: account_claim (insert, p_fast_mode_enabled and result), account_finish_signin, account_resume, account_change_password and account_get_preferences (results), and account_update_preferences (unknown-key guard, assignment and success/conflict snapshots). Claim is dropped/recreated with RESTRICT and exact postgres ownership, SECURITY INVOKER/volatility/settings and service-role grants restored. Other signatures/settings/grants remain. account_owner_streak_lookup reads no preferences; its body and the other 24 untouched bodies remain identical.
+
+07-verify retains all 31 functions (23 service, eight owner), re-pins the six changed literal bodies, and checks exact preference columns/default, named arguments, owner/security/grants and existing schema contracts. All stored/expected source comparisons strip carriage returns. 06-verify intentionally fails after set 07. Rollback requires exact set 07, restores the old column with no default and the exact six set-06 bodies/claim argument/grants, then verifies set 06. Current values, revisions and timestamps remain; original flash values are not recoverable from rollback.
+
+Server claim/patch validation accepts fastModeEnabled and refuses healthFlashEnabled with INVALID_REQUEST. Existing PREFERENCE_CONFLICT returns the latest envelope for the existing one-retry client path; no refetch was added. New password JSON includes preferenceSchema: "fast-mode-v1"; missing/incorrect values are INVALID_REQUEST (field preferenceSchema) before credential reads, hashing, password changes or token revocation. This is the owner-selected stale-tab mitigation, with no new error code, header, CORS change or dual-shape response.
+
+### Client carry-over
+
+The unified store contains soundEnabled, fastModeEnabled, chatMinimized, battleLogPreferred and musicEnabled. Fast Mode defaults false and uses shapeships.fastMode.v1 unchanged from 25.2. Construction attempts one idempotent deletion of shapeships.boardFlashEnabled.v1; failures are ignored. The interim store and its obsolete test file are removed; existing guest persistence/storage-event coverage moved into playerPreferences tests. GameScreen reads the unified hook and forwards the same value/actions to runtime and both menus.
+
+On a successful current resume/sign-in/password result, accountStore captures local Fast Mode before sync.start applies account values. The first hydration consumes shapeships.fastModeCarry.v1=true regardless of carry or save outcome. Local On plus account Off applies ordinary hydration/pending overlay, then contributes one deliberate true edit through the existing setter/debounce/conflict/unsaved handling. Pending deliberate Fast Mode wins over synthetic carry; unrelated pending fields remain. Existing epochs/generations fence logout, disposal and obsolete responses.
+
+Other local/account combinations use account values. Successful claim consumes the marker without patching because the existing App snapshot already carries Fast Mode. Failed/malformed/obsolete results do not consume it. Later hydration uses account-wins plus pending edits. Guests make no account calls and never consume the marker. Storage failures use completion in the running store; durable once-per-browser behavior requires available storage.
+
+Accepted edge: device B with pre-25.3 local On and no hydration yet can turn the account back On once after device A switched it Off.
+
+### Coordinated deployment and stale tabs
+
+1. With account activity idle, take the usual private export and **wait for it to finish**.
+2. As postgres, paste the **whole** [07-forward.sql](../../../supabase/manual/account/07-forward.sql) in one run, then run [07-verify.sql](../../../supabase/manual/account/07-verify.sql); every row, including SET 07, must PASS.
+3. Immediately deploy the function with `deno task deploy`.
+4. Upload the matching client. Retain [07-rollback.sql](../../../supabase/manual/account/07-rollback.sql), the backup and verification evidence.
+
+The old function cannot use set 07 (renamed JSON key and claim argument); the new function cannot use set 06. Stale clients reject the renamed successful preference envelopes. Guests have no new account dependency and remain unaffected. Keep account mutations idle throughout the gap: the new password guard cannot protect a request still handled by the old function. Apply SQL, function and client back to back when nobody is playing. No deployment is performed by this pass.
+
+| Stale pre-25.3 action | After the new function and set 07 are installed | Token / data result |
+| --- | --- | --- |
+| Resume on load | Old strict parser rejects the new five-key envelope; unavailable/Entry until reload. | Remembered token retained; identity hidden; canonical games and progress retained. |
+| Sound, Music, chat or battle-log toggle | A current-revision patch can commit, but success is unparseable; a stale revision returns an unparseable conflict and does not write. Local edit remains unsaved. | No token removal or immediate sign-out; accepted writes persist. An unaccepted edit can be replaced by account values after reload. Reload before further account edits. |
+| Claim | Legacy Health Flash preference is INVALID_REQUEST before creation. | No new account/token or data loss; existing remembered token unchanged. Reload and retry. |
+| Sign-in | May issue an unused token and relink S before the old client rejects success. | New token is not remembered; a previously remembered token is retained. Reload then resume/sign in repairs access/linking; credentials/progress stay intact. |
+| Change password | Missing preferenceSchema marker is INVALID_REQUEST before credential reads, hashing or mutation. | Credentials and tokens retained. Without this guard, mutation would revoke old tokens before the stale parser rejects success; later requests could erase the remembered token. Reload and retry. |
+| Logout | Existing 204 contract works. | Intentional local token removal and remote revocation; account data retained. |
+| Mission state/add/reset | Preference-independent bodies/RPCs remain compatible while signed in. Account calls pause if resume became unavailable; browser progress remains for later sync. | No rename-induced token clearing or progress loss; explicit reset retains its existing semantics. |
+
+Ordinary expiry, revocation, forced password-change handling and deliberate logout retain their existing behavior. No dual-shape response compatibility layer is added.
+
+### Files and line endings
+
+32 paths: 26 modified, four new, two removed. Counts are physical CRLF / lone-LF before and after. Existing LF/CRLF styles are retained; Account Design retains its mixed 566 / 71 endings. App's mixed 1133 / 101 endings and bytes are untouched. Hash comparison confirms all 19 set-01-through-06 SQL/seed files are unchanged. No generator/tooling edits were needed.
+
+| File | Purpose | Before CRLF / LF | After CRLF / LF |
+| --- | --- | --- | --- |
+| `src/documentation/plans/Phase 20 Game UI and Health Bars.md` | Update stored-preference policy and superseding note. | 1427 / 0 | 1427 / 0 |
+| `src/documentation/plans/Phase 22 Addendum - Account Design.md` | Rename current SQL/JSON/local-key contracts, defaults and password request contract. | 566 / 71 | 566 / 71 |
+| `src/documentation/plans/Phase 25 Fast Mode.md` | Correct six-function inventory, rollback wording and four stray dashes; append this record. | 0 / 798 | 0 / 911 |
+| `src/game/client/account/accountApi.ts` | Send the password schema marker; retain strict derived preference parsing. | 0 / 279 | 0 / 280 |
+| `src/game/client/account/accountStore.ts` | Capture pre-hydration local Fast Mode, consume browser marker, distinguish successful claims. | 0 / 356 | 0 / 372 |
+| `src/game/client/account/preferenceSync.ts` | Contribute carry through the deliberate setter after hydration, preserving pending edits and generation guards. | 0 / 199 | 0 / 207 |
+| `src/game/client/preferences/fastModePreference.ts` | Remove interim independent browser store. | 0 / 47 | deleted |
+| `src/game/client/preferences/playerPreferences.ts` | Unify Fast Mode at the existing guest key, default Off; best-effort legacy flash cleanup. | 0 / 146 | 0 / 151 |
+| `src/game/client/tests/account/accountApi_test.ts` | Assert new password transport and refusal of old envelopes/conflicts across preference-bearing operations. | 0 / 141 | 0 / 159 |
+| `src/game/client/tests/account/accountStore_test.ts` | Assert incompatible resume preserves token/values/opportunity; update marker storage inventory. | 0 / 554 | 0 / 567 |
+| `src/game/client/tests/account/entryAccountWiring_test.ts` | Update existing forced-password request assertion for schema marker. | 0 / 154 | 0 / 154 |
+| `src/game/client/tests/account/playerPreferencesSeams_test.ts` | Unified hydration/save/claim and pure GameScreen/runtime/menu wiring seams. | 0 / 105 | 0 / 110 |
+| `src/game/client/tests/account/preferenceSync_test.ts` | Rename the five-key hydration fixture; preserve existing sync coverage. | 0 / 287 | 0 / 287 |
+| `src/game/client/tests/preferences/fastModePreference_test.ts` | Remove obsolete independent-store tests after transferring guest behavior coverage. | 0 / 42 | deleted |
+| `src/game/client/tests/preferences/playerPreferences_test.ts` | Default/key, existing guest choice, cleanup, storage failures and storage-event coverage. | 0 / 172 | 0 / 210 |
+| `src/game/display/GameScreen.tsx` | Use unified preference hook/getter/setter; existing menu prop chain unchanged. | 0 / 585 | 0 / 584 |
+| `src/supabase/functions/server/accounts/accountRepository.ts` | Rename server preference type/parser and named claim RPC argument. | 0 / 600 | 0 / 600 |
+| `src/supabase/functions/server/accounts/accountRequests.ts` | Accept the new exact five-key claim shape. | 0 / 90 | 0 / 90 |
+| `src/supabase/functions/server/accounts/accountService.ts` | Rename patch key; refuse stale password requests before credential work. | 0 / 510 | 0 / 515 |
+| `src/supabase/functions/server/tests/accounts/accountRepository_test.ts` | Assert claim RPC argument and refusal of old result envelopes. | 0 / 377 | 0 / 394 |
+| `src/supabase/functions/server/tests/accounts/accountService_test.ts` | Four entry-operation round trips; mutation-free stale-password refusal; mark existing valid password requests. | 0 / 563 | 0 / 615 |
+| `src/supabase/functions/server/tests/accounts/accountTestFixture.ts` | Rename shared fixture. | 0 / 173 | 0 / 173 |
+| `src/supabase/functions/server/tests/accounts/gameIdentityFixture.ts` | Rename fixture only; identity semantics unchanged. | 0 / 126 | 0 / 126 |
+| `src/supabase/functions/server/tests/accounts/rateLimit_test.ts` | Mark existing password request so CAPTCHA escalation remains exercised. | 0 / 309 | 0 / 310 |
+| `src/supabase/functions/server/tests/accounts/streakRepositoryContract_test.ts` | Rename preference fixture only; streak semantics unchanged. | 0 / 799 | 0 / 799 |
+| `src/supabase/functions/server/tests/routes/account_enabled_routes_test.ts` | Refuse old-shape and extra legacy-key claims before hashing. | 0 / 431 | 0 / 435 |
+| `src/supabase/functions/server/tests/routes/account_preferences_routes_test.ts` | Fast Mode read/write/conflict parity and legacy patch refusal. | 0 / 262 | 0 / 281 |
+| `supabase/manual/account/README.md` | Set 07 owner instructions, corrected set-06 status, coordination, stale tabs and rollback order. | 386 / 0 | 437 / 0 |
+| `src/game/client/tests/account/fastModeCarry_test.ts` | Four combinations, resume/password/claim, repeat/reload, conflicts, failures, pending changes, cancellation and guests. | new | 0 / 166 |
+| `supabase/manual/account/07-forward.sql` | New guarded rename/default/reset and six function replacements. | new | 0 / 3785 |
+| `supabase/manual/account/07-rollback.sql` | New guarded exact set-06 schema/routine restoration, retaining current values. | new | 0 / 3784 |
+| `supabase/manual/account/07-verify.sql` | New single-SELECT schema/security and 31 literal-source verification. | new | 0 / 1740 |
+
+The generic fakeAccountRepository already stores typed incoming preference values and patches; renamed fixtures and route tests establish parity without an unnecessary implementation edit. The existing App claim snapshot, account/types.ts, usePlayerPreference and menu prop chain need no edits.
+
+### Tests and validation
+
+| Check | Final result |
+| --- | --- |
+| deno check --frozen --deny-import src/supabase/functions/server/index.tsx | PASS; existing ignored-compiler-option notice for allowImportingTsExtensions/allowJs. |
+| Offline server suite: deno test --cached-only --frozen --no-prompt --allow-env --allow-read, excluding tests/routes/intent_persistence_live_integration_test.ts | 1,012 passed + 16 steps, zero failed; baseline 1,008 + 16. Live integration flag unset; no --allow-net/--allow-run. |
+| npm run typecheck | PASS. |
+| npm run test:client -- --maxWorkers=2; EQU_BROWSER_REPLAY=0 | 2,136 passed / 7 skipped; 93 files passed / one skipped. Baseline 2,110 / 7. |
+| npm run lint | PASS, zero errors / 28 existing warnings. |
+| npm run build | PASS, 2,079 modules; existing mixed-import and chunk-size warnings. Production build only. |
+| SQL static comparison | PASS: 31 literal pins, exactly six changed / 25 identical; all six forward DDL bodies match 07 pins and rollback bodies match 06 pins; verifier embedding, revision-reset statement and claim inventory checked. |
+| git diff --check; byte/EOL/scope review | PASS. Sets 01–06 and App hashes unchanged; no config/deployment changes. |
+
+New server cases cover account entry Fast Mode On, stale password rejection with unchanged account/credential/token/link/preference state and zero credential/hash work, legacy RPC result refusal, and Fast Mode get/update/conflict parity. Existing claim/patch validation now includes legacy-key refusal.
+
+Client cases cover exact keys/default/storage, legacy cleanup and failures, all local/account carry combinations, resume/password/claim, marker/reload behavior, conflict retry, retained failed saves, pending edits including deliberate Off versus synthetic carry, obsolete results and logout reentrancy, guests, strict old-envelope/conflict refusal, token retention and production wiring.
+
+The first broad server run exposed an existing limiter test's unmarked password request; adding the transport marker preserves its CAPTCHA escalation assertion. The first broad client run timed out in an unrelated unchanged health-bar scale test while checks competed for CPU; the full suite passed with two workers without changing that test or its timeout.
+
+**Not run — the planning assistant tests set 07 on PostgreSQL 17 and the routes/browser on the local stack; Judd owns live checks/deployment.** Required acceptance remains: LF/CRLF populated forward with differing revisions, all 07-verify PASS, repeated-forward refusal, rollback → 06-verify → reapply, isolated source tampering, PostgREST round trips, unknown legacy-key refusal, and the guest/claim/two-browser/carry/Off/stale-tab browser scenarios from the brief. No dev server, browser runner, PostgreSQL, live project, commit or ZIP was used.
+
+### Deviations, guest impact and assumptions
+
+The inspected SQL required six changed routines rather than seven, and a new false default rather than retaining a nonexistent default. The README's stale set-06 status is corrected to owner-reported applied on 27 November 2026. Entry and limiter test assertions were updated for the selected password marker. Fake repository, App and the menu chain remain untouched because their existing seams already support the rename.
+
+Guest play adds no steps, requests, waits or account failure mode. Existing guest Fast Mode values stay at the same key; legacy flash cleanup cannot interrupt store creation. Coordinated owner deployment and the accepted carry-over/storage caveats above remain required.

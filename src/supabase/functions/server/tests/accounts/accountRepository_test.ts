@@ -10,7 +10,7 @@ import {
 const id = "00000000-0000-4000-8000-000000000001";
 const values = {
   soundEnabled: true,
-  healthFlashEnabled: false,
+  fastModeEnabled: false,
   chatMinimized: true,
   battleLogPreferred: false,
   musicEnabled: true,
@@ -182,6 +182,8 @@ Deno.test("pinned service client sends exact RPC arguments and bytea, preserving
   assert.equal(requests[3].body.p_session_id, null);
   assert.equal(requests[6].body.p_new_password_hash, "new-hash");
   assert.equal(requests[0].body.p_music_enabled, true);
+  assert.equal(requests[0].body.p_fast_mode_enabled, values.fastModeEnabled);
+  assert.equal("p_health_flash_enabled" in requests[0].body, false);
   assert.equal("password" in requests[0].body, false);
 });
 
@@ -299,6 +301,21 @@ Deno.test("set 04 adapter: exact preference RPCs, normal conflict results and sa
     () => bad.repository.updatePreferences(hash, { soundEnabled: false }, "1"),
     { code: "ACCOUNT_SERVICE_UNAVAILABLE" },
   );
+});
+
+Deno.test("set 07 adapter refuses the legacy five-key preference envelope", async () => {
+  const legacy: Record<string, boolean> = { ...values, healthFlashEnabled: false };
+  delete legacy.fastModeEnabled;
+  const prefs = { ...success.preferences, values: legacy };
+  for (const operation of ["resume", "get", "update"] as const) {
+    const data = operation === "resume" ? { ...success, preferences: prefs }
+      : { status: "updated", preferences: prefs };
+    const f = fixture([{ data }]);
+    await assert.rejects(() => operation === "resume" ? f.repository.resume(hash)
+      : operation === "get" ? f.repository.getPreferences(hash)
+      : f.repository.updatePreferences(hash, { fastModeEnabled: true }, "1"),
+      { code: "ACCOUNT_SERVICE_UNAVAILABLE" });
+  }
 });
 
 Deno.test("malformed RPC results and network failures fail as service faults", async () => {

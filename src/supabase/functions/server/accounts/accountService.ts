@@ -290,7 +290,7 @@ export function createAccountService(
             Object.entries(patch).some(([key, value]) =>
               ![
                 "soundEnabled",
-                "healthFlashEnabled",
+                "fastModeEnabled",
                 "chatMinimized",
                 "battleLogPreferred",
                 "musicEnabled",
@@ -357,9 +357,14 @@ export function createAccountService(
           category === "claim"
             ? ["name", "password", "turnstileToken", "preferences"]
             : category === "password"
-            ? ["name", "currentPassword", "newPassword", "turnstileToken"]
+            ? ["name", "currentPassword", "newPassword", "turnstileToken", "preferenceSchema"]
             : ["name", "password", "turnstileToken"],
         );
+        // Stale clients reject the renamed success envelope after mutation.
+        // Refuse them before changing credentials or revoking remembered tokens.
+        if (category === "password" && body.preferenceSchema !== "fast-mode-v1") {
+          throw new AccountFault("INVALID_REQUEST", "preferenceSchema");
+        }
         const keys = nameKeys(body.name);
         const newPassword = category === "password"
           ? normalizePassword(body.newPassword, "newPassword")

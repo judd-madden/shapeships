@@ -523,7 +523,7 @@ The following checklist is a minimum, not an exhaustive list of everything in th
 | Fleet | Entry/activation/layout animations, targeting, stacks, hover/tap, Solar ledger, copied ships, delayed materialisation and reveal sequencing. |
 | Menus/overlays | Rules/species tabs, ship catalogue/modals, menu takeovers, missions, chat/draw offers, spectators and overlay precedence. |
 | Finished games | Health finish, narrow victory/draw, resignation/timeout/disconnect or other existing finish reasons, stats handoff, replayed/persisted state and rematch/navigation. |
-| Preferences | Existing sound and Health Flash state, persistence and controls, until a specific preference change is approved. |
+| Preferences | Sound and Fast Mode use the account-synced player-preference store (25.3); Fast Mode preserves the browser choice for guests. Health Flash is always on except under reduced motion. |
 | Responsive behaviour | Existing supported viewports, short heights, scrolling, safe areas, orientation policy, zoom/resizing and breakpoint transitions. |
 
 ### 4.2 Preserve semantics, not only displayed totals
@@ -1008,7 +1008,7 @@ Preserve clock authority and pause semantics. Animation cannot earn players extr
 The 20B.7 audit found no demonstrated health integration defect requiring changes to the existing overlay, Health Flash, fleet effects, dice publication or sounds. These keep their existing keyed triggers and lifecycle owners; bar completion does not retrigger them. Both live layouts consume the shared bar controller's number stream, with settled/recovery numbers direct.
 
 Health Flash retains its existing setting, name and separate effect lifecycle; it does not control bar motion. Live bars observe the existing reduced-motion media preference. Existing sound controls/cues remain unchanged. No new preference, sound addition or timing adjustment belongs to this pass.
-Phase 25.2 supersedes this preference policy: Fast Mode replaces the in-game Health Flash controls; the flash is always enabled except under reduced motion, and the legacy account preference remains hidden until 25.3.
+Phase 25.2 supersedes this preference policy: Fast Mode replaces the in-game Health Flash controls; the flash is always enabled except under reduced motion, and 25.3 replaces the legacy stored account preference with Fast Mode.
 
 ## 14. Phase 20B — Health Bars passes
 

@@ -88,7 +88,7 @@ Deno.test("preferences: rejects empty/unknown/type/ownership/revision input and 
     [],
     {},
     { patch: {}, expectedRevision: "1" },
-    ...[null, [], true, { soundEnabled: 1 }, { other: true }, {
+    ...[null, [], true, { soundEnabled: 1 }, { other: true }, { healthFlashEnabled: true }, {
       soundEnabled: null,
     }, { soundEnabled: true, other: false }].map((patch) => ({
       patch,
@@ -124,6 +124,25 @@ Deno.test("preferences: rejects empty/unknown/type/ownership/revision input and 
     expectedRevision: "1",
   });
   assert.equal(huge.status, 413);
+});
+
+Deno.test("set 07 Fast Mode updates round-trip in the fake repository and conflict envelope", async () => {
+  const f = accountFixture(), a = await f.claim();
+  const updated = await request(f, "PUT", a.accountToken, {
+    patch: { fastModeEnabled: true }, expectedRevision: "1",
+  });
+  assert.equal(updated.status, 200);
+  const latest = (await updated.json()).preferences;
+  assert.equal(latest.values.fastModeEnabled, true);
+  assert.equal("healthFlashEnabled" in latest.values, false);
+  const read = await request(f, "GET", a.accountToken);
+  assert.deepEqual((await read.json()).preferences, latest);
+  const conflict = await request(f, "PUT", a.accountToken, {
+    patch: { fastModeEnabled: false }, expectedRevision: "1",
+  });
+  assert.equal(conflict.status, 409);
+  assert.deepEqual((await conflict.json()).preferences, latest);
+  assert.deepEqual(f.repository.preferences.get(a.account.id), latest);
 });
 
 for (const method of ["GET", "PUT"]) {

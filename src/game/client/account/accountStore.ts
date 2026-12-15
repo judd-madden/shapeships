@@ -10,6 +10,7 @@ import type {
 } from './types';
 
 export const ACCOUNT_TOKEN_STORAGE_KEY = 'shapeships.accountToken.v1';
+export const FAST_MODE_CARRY_STORAGE_KEY = 'shapeships.fastModeCarry.v1';
 const LOGOUT_RETRY_DELAYS = [1000, 3000, 10000];
 const idlePreferences: PreferenceSyncStatus = Object.freeze({ saving: false, unsaved: false });
 export const SIGNED_OUT_ACCOUNT_SNAPSHOT: AccountSnapshot = Object.freeze({
@@ -46,6 +47,7 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
   let token: string | null = null;
   let tokenPersistence: 'localStorage' | 'memory' = 'memory';
   let suppressStoredResume = false;
+  let fastModeCarryDone = false;
   let identityId: string | null = null;
   let state: AccountState = { status: 'signedOut' };
   let lastError: AccountOperationError | null = null;
@@ -122,7 +124,19 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
   async function safe<T>(operation: () => Promise<AccountResult<T>>): Promise<AccountResult<T>> {
     try { return await operation(); } catch { return { kind: 'unavailable' }; }
   }
-  async function enter(name: string, operation: () => Promise<AccountResult<AccountEntryBody>>): Promise<void> {
+  function consumeFastModeCarry(accountFastMode: boolean, claimed = false): boolean {
+    if (fastModeCarryDone) return false;
+    try {
+      fastModeCarryDone = storage?.getItem(FAST_MODE_CARRY_STORAGE_KEY) === 'true';
+    } catch { /* Completion still works in memory when storage is unavailable. */ }
+    if (fastModeCarryDone) return false;
+    // Capture before sync.start replaces local values with the account snapshot.
+    const carry = !claimed && preferences.getSnapshot().fastModeEnabled && !accountFastMode;
+    fastModeCarryDone = true;
+    try { storage?.setItem(FAST_MODE_CARRY_STORAGE_KEY, 'true'); } catch { /* In-memory fallback. */ }
+    return carry;
+  }
+  async function enter(name: string, operation: () => Promise<AccountResult<AccountEntryBody>>, claimed = false): Promise<void> {
     if (disposed) return;
     const captured = generation, sequence = ++authSequence;
     lastError = null;
@@ -136,6 +150,7 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
     if (result.kind === 'ok') {
       const data = result.data;
       const preserve = identityId === data.account.id;
+      const carryFastMode = consumeFastModeCarry(data.preferences.values.fastModeEnabled, claimed);
       generation++;
       writeToken(data.accountToken);
       identityId = data.account.id;
@@ -143,7 +158,7 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
         status: 'signedIn', identity: data.account, preferences: data.preferences, expiresAt: data.expiresAt,
         linkedSessionId: data.link.sessionId, tokenPersistence,
       };
-      sync.start({ token: data.accountToken, generation }, data.preferences, preserve);
+      sync.start({ token: data.accountToken, generation }, data.preferences, preserve, carryFastMode);
     } else {
       lastError = operationError(result);
       if (result.kind === 'error' && result.code === 'PASSWORD_CHANGE_REQUIRED') {
@@ -279,12 +294,13 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
       }
       if (result.kind === 'ok') {
         const data = result.data;
+        const carryFastMode = consumeFastModeCarry(data.preferences.values.fastModeEnabled);
         identityId = data.account.id;
         state = {
           status: 'signedIn', identity: data.account, preferences: data.preferences, expiresAt: data.expiresAt,
           linkedSessionId: data.link?.sessionId ?? null, tokenPersistence,
         };
-        sync.start({ token: stored, generation }, data.preferences, true);
+        sync.start({ token: stored, generation }, data.preferences, true, carryFastMode);
       } else if (result.kind === 'error' && isAccountAuthorityError(result.code)) {
         invalidate(result.code, operationError(result));
       } else {
@@ -295,7 +311,7 @@ export function createAccountStore({ api, storage, eventTarget, clock, preferenc
         publish();
       }
     },
-    claim: (request: ClaimRequest, sessionToken: string): Promise<void> => enter(request.name, () => api.claim(request, sessionToken)),
+    claim: (request: ClaimRequest, sessionToken: string): Promise<void> => enter(request.name, () => api.claim(request, sessionToken), true),
     signIn: (request: SignInRequest, sessionToken: string): Promise<void> => enter(request.name, () => api.signIn(request, sessionToken)),
     changePassword: (request: ChangePasswordRequest, sessionToken: string): Promise<void> => enter(request.name, () => api.changePassword(request, sessionToken)),
     invalidateNameChecks(): void {

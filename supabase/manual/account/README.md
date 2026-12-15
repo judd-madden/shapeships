@@ -8,7 +8,8 @@ Set 01 belongs to **22C.1, Server Pass**. These files are for Judd to paste into
 | --- | --- |
 | 01–04 | Existing account foundations, credentials, protection, preferences and owner operations; applied by Judd. |
 | 05 | 22D.1 account streaks: [forward](05-forward.sql), [single-SELECT verify](05-verify.sql), [empty-only rollback](05-rollback.sql). **Owner-reported:** Judd applied this live on 25 November 2026 after a private backup; verification PASS. It is used by the completed 22D.2 server/22D.3 client work. Planning-assistant PostgreSQL 17.6 evidence is recorded in the [Integration Review status](../../../src/documentation/plans/Phase%2022%20Addendum%20-%20Integration%20Review.md). Populated rollback refuses and requires backup restoration. |
-| 06 | 22F.1 account mission progress: [forward](06-forward.sql), [single-SELECT verify](06-verify.sql), [default-only rollback](06-rollback.sql). Delivered unapplied; PostgreSQL 17 and local-route acceptance remain with the planning assistant. One preferences column, three service-only RPCs; populated rollback refuses and requires backup restoration. |
+| 06 | 22F.1 account mission progress: [forward](06-forward.sql), [single-SELECT verify](06-verify.sql), [default-only rollback](06-rollback.sql). Owner-reported applied on 27 November 2026; use 06-verify until set 07 is applied. One preferences column, three service-only RPCs; populated rollback refuses and requires backup restoration. |
+| 07 | Phase 25.3 Fast Mode: [forward](07-forward.sql), [single-SELECT verify](07-verify.sql), [rollback](07-rollback.sql). Delivered unapplied; exact set 06 required. Coordinated SQL/function/client deployment; 07-verify supersedes 06-verify. |
 
 ## Current owner routines (set 05)
 
@@ -93,7 +94,7 @@ Verification includes actual effective browser-role ACLs, column ACLs, required 
 
 1. **Emergency:** first set `ACCOUNTS_MODE=names-only` under 25 November amendment 4. Sign-in/claim and streak routes are dormant, claimed names stay protected and existing games keep session authority. Remembered owners see the "couldn't reach your account" outage note and can play under another name. Historical off-first emergency wording is superseded by amendment 4.
 2. **Fix forward where possible:** retain data/schema while repairing the service. A mode switch is neither a schema rollback nor a backup.
-3. **Full schema rollback, only if Judd chooses it:** take/confirm a private backup → set `ACCOUNTS_MODE=off` → ensure deployed client/server code will not call removed routines → reverse **06 → 05 → 04 → 03 → 02 → 01** after set 06 is applied (otherwise start at 05), respecting every guard. Set 06 refuses non-default mission progress; set 05 refuses populated runs/imports. Restore from backup instead of bypassing either guard. Never use set 01's destructive override as an activation recipe. SQL reversal cannot rebuild accounts, credentials, counts or consumed anchors. Keep legitimate game/session/history KV rows and independent index maintenance intact. In `off`, guests can use claimed names; coordinate new-entry restriction during full rollback.
+3. **Full schema rollback, only if Judd chooses it:** take/confirm a private backup → set `ACCOUNTS_MODE=off` → ensure deployed client/server code will not call removed routines → reverse **07 → 06 → 05 → 04 → 03 → 02 → 01**, starting at the latest applied set, respecting every guard. Set 06 refuses non-default mission progress; set 05 refuses populated runs/imports. Restore from backup instead of bypassing either guard. Never use set 01's destructive override as an activation recipe. SQL reversal cannot rebuild accounts, credentials, counts or consumed anchors. Keep legitimate game/session/history KV rows and independent index maintenance intact. In `off`, guests can use claimed names; coordinate new-entry restriction during full rollback.
 
 For the final set-01 reversal only, after all later sets have been removed, paste the entire `01-rollback.sql` as one run. All preconditions execute before any changes; it locks/checks every account table and refuses if any has rows. **Historical set-01 guard detail, not an activation recipe:** its commented `allow_account_data_loss := true;` override explicitly permits destruction of all account rows, including credentials, ownership, preferences, remembered tokens, links, moderation data/counters and owner events. Do not enable it for activation recovery. Restore the private backup instead; schema rollback does not restore that data. Unexpected external dependencies still fail with RESTRICT.
 
@@ -356,7 +357,7 @@ Run all scenarios only on a disposable database:
 
 ### Set 04 rollback and remaining evidence
 
-For full SQL reversal, follow [Rollback](#rollback): backup → `off` → compatible code → reverse set 06 if applied, then set 05 before set 04, then 03 → 02 → 01. An application emergency uses `names-only` first. Run the entire 04-rollback.sql as postgres. It checks 04-verify, the exact ten added/replaced function bodies and existing privileges/configuration, then locks counters and refuses any preferences_global rows. It restores set 03's limiter and constraint verbatim and drops the nine new routines with RESTRICT; it deletes no data. Owner mutations already performed, changed preferences and guest-renewal KV fields are retained. Restoring an old password or deleted account requires the private backup; schema rollback cannot reconstruct them.
+For full SQL reversal, follow [Rollback](#rollback): backup → `off` → compatible code → reverse set 07 if applied, then set 06 if applied, then set 05 before set 04, then 03 → 02 → 01. An application emergency uses `names-only` first. Run the entire 04-rollback.sql as postgres. It checks 04-verify, the exact ten added/replaced function bodies and existing privileges/configuration, then locks counters and refuses any preferences_global rows. It restores set 03's limiter and constraint verbatim and drops the nine new routines with RESTRICT; it deletes no data. Owner mutations already performed, changed preferences and guest-renewal KV fields are retained. Restoring an old password or deleted account requires the private backup; schema rollback cannot reconstruct them.
 
 Guest renewal is Edge-only and independent of account mode/SQL. Non-due accepted intents use zero extra database operations; due attempts use at most token read + CAS + mirror read + CAS, with no retries. Token and mirror writes are separate; the token is authoritative and mirror failure is best effort. Judd chose to preserve the current reducer's rejection of spectator chat (PLAYER_NOT_ACTIVE); rejected chat does not renew. Any accepted spectator intent uses the same hook. Full API/client obligations are in addendum §2.16 and the pass record in main-plan §15.
 
@@ -364,7 +365,7 @@ Guest renewal is Edge-only and independent of account mode/SQL. Non-due accepted
 
 ## Set 06 — 22F.1 account mission progress
 
-**Server Pass; delivered unapplied.** Sets 01–05 are owner-reported applied. This package adds only `account_preferences.mission_progress`, its named CHECK, and three new functions. Existing SQL functions remain byte-identical. Existing preferences INSERTs use explicit columns and receive the default. Development-account deletion already cascades through the preferences row; bounded cleanup needs no change.
+**Server Pass; owner-reported applied on 27 November 2026.** The following apply procedure is historical; sets 01–06 are applied. This package adds only `account_preferences.mission_progress`, its named CHECK, and three new functions. Existing SQL functions remain byte-identical. Existing preferences INSERTs use explicit columns and receive the default. Development-account deletion already cascades through the preferences row; bounded cleanup needs no change.
 
 ### Owner apply order
 
@@ -384,3 +385,53 @@ Guest renewal is Edge-only and independent of account mode/SQL. Non-due accepted
 - For owner-chosen schema reversal, follow [Rollback](#rollback), stop consumers, and run the entire set-06 rollback as postgres. It validates the contract, locks preferences, and refuses **any** non-default progress without deleting data. Restore the backup in that case. Otherwise it drops only the three functions and column with RESTRICT and verifies set 05 restoration. No CASCADE or populated-data bypass.
 
 SQL execution: **Not run — the planning assistant tests set 06 on PostgreSQL 17 (LF/CRLF forward → verify → rollback → reapply, populated-rollback refusal, real RPCs through PostgREST).**
+
+## Set 07 — Phase 25.3 Fast Mode account rename
+
+**Mixed Pass; delivered unapplied.** Sets 01–06 are owner-reported applied. This is a coordinated account contract change, replacing the hidden Health Flash preference with Fast Mode. Never run these files through CLI migrations.
+
+### SQL contract and reversal
+
+- Forward requires postgres and exact set 06, including source pins, column inventory and named arguments, under a transaction with two-second lock timeout and an exclusive preferences-table lock. Rename health_flash_enabled to fast_mode_enabled, retain NOT NULL, and explicitly add DEFAULT false: set 06 has no default on that boolean.
+- One UPDATE resets every account to Off, increments every preference revision once (including already-false rows) and updates updated_at. A stale envelope conflicts instead of silently overwriting the reset. Conflict responses contain the latest envelope; the new client uses its existing single retry.
+- Exactly six routines change: account_claim (insert, p_fast_mode_enabled and result); account_finish_signin, account_resume, account_change_password and account_get_preferences (result); account_update_preferences (allowed patch key, assignment, success/conflict results). account_owner_streak_lookup never reads preferences and stays byte-identical, as do the other 24 unchanged bodies.
+- Claim uses DROP/CREATE RESTRICT, postgres ownership, SECURITY INVOKER, unchanged volatility/search_path/lock_timeout and restored service-role-only EXECUTE after revoking PUBLIC, anon, authenticated and service_role. The other five retain signatures/settings/grants.
+- The single-SELECT verifier carries all 31 function pins and schema/security checks. Literal prosrc comparisons strip carriage returns on both sides. It checks the exact preference column set, old-column absence, NOT NULL/default false, argument names and ownership/grants. **06-verify intentionally fails after 07**; use 07-verify.
+- Rollback requires exact set 07, restores the old column and absent default plus exact set-06 bodies, argument names and claim grants; it verifies exact set 06. Current values, revisions and timestamps stay as they are. Original flash values are irrecoverable without backup. No mission/streak data is reset. Reverse 07 before 06 for full rollback and use compatible application code. After a failed run, execute rollback; alone before further SQL.
+
+### Browser carry-over
+
+The unified five-key store uses fastModeEnabled (default false) at the unchanged guest key shapeships.fastMode.v1. Store construction attempts one idempotent removal of shapeships.boardFlashEnabled.v1, ignoring storage errors. Health Flash remains always on except under reduced motion.
+
+On this browser's first successful current resume/sign-in/password hydration, read local Fast Mode before applying account values. Mark shapeships.fastModeCarry.v1=true once, regardless of carry/save outcome. Local On plus account Off applies normal hydration then contributes one deliberate true patch through existing debounce/conflict/unsaved handling; pending deliberate values take priority. Other combinations use account values. Successful claim marks done without patching because its payload already includes local Fast Mode. Failed/malformed/obsolete responses and guests do not consume the marker. Storage failure falls back to completion in the running store; persistence across reload requires working storage.
+
+Accepted edge: a browser with pre-25.3 local On that has not yet hydrated can turn the account back On once after another device switched it Off. Later hydrations use normal account-wins behavior, with existing pending edits overlaid.
+
+### Coordinated deploy — owner only
+
+1. With account activity idle, take the usual private export and **wait for it to finish**.
+2. As postgres, paste the **whole** [07-forward.sql](07-forward.sql) in one run, then run [07-verify.sql](07-verify.sql); every row, including SET 07, must PASS.
+3. Immediately deploy the function with `deno task deploy`.
+4. Upload the matching client. Retain [07-rollback.sql](07-rollback.sql), the backup and verification evidence.
+
+The old function cannot use set 07 (renamed JSON key and claim argument); the new function cannot use set 06. Stale clients reject the renamed successful preference envelopes. Guests have no new account dependency and remain unaffected. Keep account mutations idle throughout the gap: the new password guard cannot protect a request still handled by the old function. Apply SQL, function and client back to back when nobody is playing. No deployment is performed by this pass.
+
+### Stale tabs
+
+New password requests include preferenceSchema: "fast-mode-v1" in their JSON body. The new server rejects a missing/incorrect marker with existing INVALID_REQUEST, field preferenceSchema, before credential work. This is a transport field, not an additional stored preference; no CORS/header change is needed.
+
+| Stale pre-25.3 action | After the new function and set 07 are installed | Token / data result |
+| --- | --- | --- |
+| Resume on load | Old strict parser rejects the new five-key envelope; unavailable/Entry until reload. | Remembered token retained; identity hidden; canonical games and progress retained. |
+| Sound, Music, chat or battle-log toggle | A current-revision patch can commit, but success is unparseable; a stale revision returns an unparseable conflict and does not write. Local edit remains unsaved. | No token removal or immediate sign-out; accepted writes persist. An unaccepted edit can be replaced by account values after reload. Reload before further account edits. |
+| Claim | Legacy Health Flash preference is INVALID_REQUEST before creation. | No new account/token or data loss; existing remembered token unchanged. Reload and retry. |
+| Sign-in | May issue an unused token and relink S before the old client rejects success. | New token is not remembered; a previously remembered token is retained. Reload then resume/sign in repairs access/linking; credentials/progress stay intact. |
+| Change password | Missing preferenceSchema marker is INVALID_REQUEST before credential reads, hashing or mutation. | Credentials and tokens retained. Without this guard, mutation would revoke old tokens before the stale parser rejects success; later requests could erase the remembered token. Reload and retry. |
+| Logout | Existing 204 contract works. | Intentional local token removal and remote revocation; account data retained. |
+| Mission state/add/reset | Preference-independent bodies/RPCs remain compatible while signed in. Account calls pause if resume became unavailable; browser progress remains for later sync. | No rename-induced token clearing or progress loss; explicit reset retains its existing semantics. |
+
+Ordinary expiry, revocation, forced password-change handling and deliberate logout retain their existing behavior. No dual-shape response compatibility layer is added.
+
+### Acceptance outside this pass
+
+Not run — the planning assistant tests set 07 on PostgreSQL 17 and the routes/browser on the local stack; Judd owns live checks and deployment. Cover LF/CRLF forward on populated set-06 replicas with differing revisions; every 07-verify row PASS; repeated-forward refusal; rollback → 06-verify PASS → reapply; isolated pinned-source tampering; service-role PostgREST claim/sign-in/resume/get/update round trips; legacy-key refusal. Browser acceptance covers guest claim, second-device sync, one-time carry, later Off staying Off, and stale tabs. Keep SQL sets 01–06 byte-identical.
