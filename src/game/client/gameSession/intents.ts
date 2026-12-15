@@ -325,10 +325,12 @@ export async function runSpeciesConfirmFlow(args: {
   submitIntent: (body: any) => Promise<Response>;
   appendEvents: (events: any[], meta?: { label?: string; turn?: number; phaseKey?: string }) => void;
   refreshGameStateOnce: () => Promise<void>;
+  recoverUncertainIntent?: boolean;
   mySessionId: string;
   getLatestRawState: () => any;
   bumpDiceRollSeq: (n: number) => void;
 }): Promise<boolean> {
+  let needsReconciliation = false;
   try {
     const {
       selectedSpecies,
@@ -376,6 +378,7 @@ export async function runSpeciesConfirmFlow(args: {
     // Generate nonce
     const nonce = generateNonce();
 
+    needsReconciliation = true;
     const response = await submitIntent({
       gameId: effectiveGameId,
       intentType: 'SPECIES_SUBMIT',
@@ -384,6 +387,7 @@ export async function runSpeciesConfirmFlow(args: {
       nonce,
     });
 
+    if (response.status === 429) needsReconciliation = false;
     if (!response.ok) {
       const errorText = await readFailureResponseText(response);
       console.error('[useGameSession] SPECIES_SUBMIT failed:', errorText);
@@ -412,6 +416,7 @@ export async function runSpeciesConfirmFlow(args: {
     }
 
     // Refresh game state immediately to pull server's updated commitments
+    needsReconciliation = false;
     await refreshGameStateOnce();
 
     // Verify server state reflects the selection via commitments (authoritative)
@@ -453,6 +458,8 @@ export async function runSpeciesConfirmFlow(args: {
   } catch (err: any) {
     console.error('[useGameSession] Species confirmation error:', err);
     return false;
+  } finally {
+    if (args.recoverUncertainIntent && needsReconciliation) await args.refreshGameStateOnce();
   }
 }
 
@@ -498,6 +505,8 @@ export async function runReadyToggleFlow(args: {
   refreshGameStateOnce: () => Promise<void>;
   bumpDiceRollSeq: (n: number) => void;
 
+  recoverUncertainIntent?: boolean;
+
   // charge panel context (Prompt 9)
   availableActions: any[] | null;
   getLatestAvailableActions: () => any[] | null;
@@ -535,12 +544,27 @@ export async function runReadyToggleFlow(args: {
     evolverChoicesByRowId,
     setBuildSubmittedByTurn,
     generateNonce,
-    submitIntent,
+    submitIntent: sendIntent,
     appendEvents,
     onIntentResult,
-    refreshGameStateOnce,
+    refreshGameStateOnce: refreshState,
     bumpDiceRollSeq,
   } = args;
+
+  // Track only attempted mutations; guards and existing reconciliation add no reads.
+  let needsReconciliation = false;
+  const submitIntent = args.recoverUncertainIntent
+    ? async (...parameters: Parameters<typeof sendIntent>): Promise<Response> => {
+        needsReconciliation = true;
+        const response = await sendIntent(...parameters);
+        if (response.status === 429) needsReconciliation = false;
+        return response;
+      }
+    : sendIntent;
+  const refreshGameStateOnce = () => {
+    needsReconciliation = false;
+    return refreshState();
+  };
 
   if (!effectiveGameId) {
     console.warn('[intents] runReadyToggleFlow called without effectiveGameId');
@@ -1106,6 +1130,9 @@ export async function runReadyToggleFlow(args: {
       if (!response.ok) {
         const errorText = await readFailureResponseText(response);
         console.error('[useGameSession] BUILD_SUBMIT failed:', errorText);
+        if (args.recoverUncertainIntent && response.status >= 400 && response.status < 500 && response.status !== 429) {
+          await refreshGameStateOnce();
+        }
         return response.status >= 400 && response.status < 500
           ? { kind: 'rejected', turnNumber: serverTurnNumber, reason: errorText || `http_${response.status}` }
           : { kind: 'uncertain', turnNumber: serverTurnNumber, reason: errorText || `http_${response.status}` };
@@ -1148,6 +1175,7 @@ export async function runReadyToggleFlow(args: {
         }
         
         console.error('[useGameSession] BUILD_SUBMIT rejected:', result.rejected);
+        if (args.recoverUncertainIntent) await refreshGameStateOnce();
         return {
           kind: 'rejected',
           turnNumber: submittedTurnNumber,
@@ -1238,11 +1266,19 @@ export async function runReadyToggleFlow(args: {
   } catch (err: any) {
     console.error('[useGameSession] onReadyToggle error:', err);
     if (phaseKey === 'build.drawing') {
+      // The session reconciles every returned uncertain Drawing result.
+      needsReconciliation = false;
       return {
         kind: 'uncertain',
         turnNumber,
         reason: err?.message ?? 'unexpected_error',
       };
+    }
+  } finally {
+    // Ordinary BUILD uncertainty is already reconciled by the session caller.
+    const callerReconcilesBuild = phaseKey === 'build.drawing' && drawingStage.kind !== 'prelude';
+    if (args.recoverUncertainIntent && needsReconciliation && !callerReconcilesBuild) {
+      await refreshGameStateOnce();
     }
   }
 }

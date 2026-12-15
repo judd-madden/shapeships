@@ -203,6 +203,7 @@ import {
   useSpectatorCountDebugEffect,
 } from './gameSession/clienteffects/useDevEffects';
 import { useChatPolling } from './gameSession/clienteffects/useChatPolling';
+import { hasBotController, isReducedComputerPollingEligible } from './gameSession/clienteffects/computerPolling';
 import {
   LIVE_GAME_STATE_REQUEST_TIMEOUT_MS,
   classifyGameLoadFailure,
@@ -1098,6 +1099,7 @@ export function useGameSession(
   const chatBurstUntilRef = useRef(0);
   const chatPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleNextChatPollRef = useRef<((delayMs?: number) => void) | null>(null);
+  const requestRecoveryPollRef = useRef<((gameId: string | null) => void) | null>(null);
   const currentChatGameIdRef = useRef<string | null>(effectiveGameId);
   const isChatAliveRef = useRef(true);
   
@@ -1589,6 +1591,7 @@ export function useGameSession(
   const isUntimedAuthoritative =
     rawState?.gameData != null &&
     rawState.gameData.clock == null;
+  const reducedComputerPolling = isReducedComputerPollingEligible(rawState, myRole);
   const terminalWinnerPlayerId = getWinnerPlayerId(rawState);
   const terminalResultReason = getResultReason(rawState);
   const isOrdinaryFinished = isFinished && terminalResultReason !== 'restart';
@@ -1650,6 +1653,8 @@ export function useGameSession(
     isUntimedAuthoritative,
     untimedPollingMode,
     foregroundResumeToken,
+    reducedComputerPolling,
+    requestRecoveryPollRef,
     postGamePollMs: POSTGAME_POLL_MS,
     observeShipEffectSync: observeShipEffectPolling,
     loadAttempt,
@@ -1672,6 +1677,7 @@ export function useGameSession(
     chatBurstUntilRef,
     chatPollTimerRef,
     scheduleNextChatPollRef,
+    reducedComputerPolling,
     isUntimedAuthoritative,
     untimedPollingMode,
   });
@@ -1836,6 +1842,7 @@ export function useGameSession(
     unlockEligible?: boolean;
     allowImmediateRetry?: boolean;
   }): Promise<void> {
+    let requestRecoveryPoll = false;
     const requestMeta = beginGameStateRequest({
       unlockEligible: options?.unlockEligible === true || resumeSyncLockedRef.current,
     });
@@ -1862,6 +1869,8 @@ export function useGameSession(
             unlockEligible: requestMeta.unlockEligible,
             allowImmediateRetry: false,
           });
+        } else {
+          requestRecoveryPoll = true;
         }
 
         return;
@@ -1892,9 +1901,12 @@ export function useGameSession(
           unlockEligible: requestMeta.unlockEligible,
           allowImmediateRetry: false,
         });
+      } else {
+        requestRecoveryPoll = true;
       }
     } finally {
       finishGameStateRequest(requestMeta.requestSeq);
+      if (requestRecoveryPoll) requestRecoveryPollRef.current?.(effectiveGameId);
     }
   }
   
@@ -3064,17 +3076,7 @@ export function useGameSession(
   
   // Determine if we're in species selection phase
   const isInSpeciesSelection = phaseKey === 'setup.species_selection';
-  const isComputerGame = useMemo(() => {
-    const controllersByPlayerId =
-      rawState?.controllersByPlayerId ??
-      rawState?.gameData?.controllersByPlayerId ??
-      null;
-
-    return Boolean(
-      controllersByPlayerId &&
-      Object.values(controllersByPlayerId).some((controller: any) => controller?.kind === 'bot')
-    );
-  }, [rawState]);
+  const isComputerGame = useMemo(() => hasBotController(rawState), [rawState]);
   const authoritativeWinStreakGame = useMemo(
     () => projectAuthoritativeWinStreakGame(rawState, mySessionId),
     [mySessionId, rawState],
@@ -7518,6 +7520,7 @@ useEffect(() => {
           submitIntent,
           appendEvents: (events, meta) => appendEventsToTape(setEventTape, events, meta),
           onIntentResult: handleIntentResultForHealthPresentation,
+          recoverUncertainIntent: reducedComputerPolling,
           refreshGameStateOnce,
           bumpDiceRollSeq: (n: number) => setDiceRollSeq(prev => prev + n),
 
@@ -7919,6 +7922,7 @@ useEffect(() => {
           submitIntent,
           appendEvents: (events, meta) => appendEventsToTape(setEventTape, events, meta),
           refreshGameStateOnce,
+          recoverUncertainIntent: reducedComputerPolling,
           mySessionId: mySessionId!,
           getLatestRawState: () => rawStateRef.current,
           bumpDiceRollSeq: (n: number) => setDiceRollSeq(prev => prev + n),

@@ -15,9 +15,40 @@ import type {
 const ACTIVE_POLL_MS = 2000;
 export const LIVE_GAME_STATE_REQUEST_TIMEOUT_MS = 8000;
 const UNTIMED_IDLE_POLL_MS = 12000;
+const COMPUTER_POLL_MS = 15000;
 const SAFETY_FULL_REFRESH_MS = 15000;
 const POLL_JITTER_MAX_MS = 250;
 const FAILURE_BACKOFF_MS = [2500, 5000, 10000, 20000, 30000] as const;
+
+export function selectRecurringPollDelayMs(args: {
+  isFinished: boolean;
+  postGamePollMs?: number;
+  isUntimedAuthoritative: boolean;
+  untimedPollingMode: UntimedPollingMode;
+  reducedComputerPolling?: boolean;
+}): number | null {
+  const { isFinished, postGamePollMs = 5000, isUntimedAuthoritative,
+    untimedPollingMode, reducedComputerPolling = false } = args;
+  if (isFinished) return postGamePollMs > 0 ? postGamePollMs : null;
+  if (!isUntimedAuthoritative) return ACTIVE_POLL_MS;
+  if (untimedPollingMode === 'hidden') return null;
+  if (reducedComputerPolling) return COMPUTER_POLL_MS;
+  return untimedPollingMode === 'idle' ? UNTIMED_IDLE_POLL_MS : ACTIVE_POLL_MS;
+}
+
+export function shouldRunSafetyFullRefresh(args: {
+  isUntimedAuthoritative: boolean;
+  untimedPollingMode: UntimedPollingMode;
+  reducedComputerPolling?: boolean;
+  lastAcceptedFullSyncAtMs: number;
+  nowMs: number;
+}): boolean {
+  const { isUntimedAuthoritative, untimedPollingMode, reducedComputerPolling = false,
+    lastAcceptedFullSyncAtMs, nowMs } = args;
+  if (isUntimedAuthoritative && reducedComputerPolling) return false;
+  const active = !isUntimedAuthoritative || untimedPollingMode === 'active';
+  return active && lastAcceptedFullSyncAtMs > 0 && nowMs - lastAcceptedFullSyncAtMs >= SAFETY_FULL_REFRESH_MS;
+}
 
 export type GameLoadFailure = 'notFound' | 'sessionExpired' | 'loadFailed';
 
@@ -264,6 +295,8 @@ export function usePollingEffect(args: {
   isUntimedAuthoritative: boolean;
   untimedPollingMode: UntimedPollingMode;
   foregroundResumeToken: number;
+  reducedComputerPolling?: boolean;
+  requestRecoveryPollRef?: React.MutableRefObject<((gameId: string | null) => void) | null>;
   postGamePollMs?: number;
   observeShipEffectSync?: (event: ShipEffectSyncObservation) => void;
   loadAttempt?: number;
@@ -295,6 +328,8 @@ export function usePollingEffect(args: {
     isUntimedAuthoritative,
     untimedPollingMode,
     foregroundResumeToken,
+    reducedComputerPolling = false,
+    requestRecoveryPollRef,
     postGamePollMs,
     loadAttempt,
     canPoll,
@@ -303,6 +338,8 @@ export function usePollingEffect(args: {
     isValidInitialState,
   } = args;
 
+  // Timed head behavior is independent of computer-player eligibility.
+  const reducedUntimedComputerPolling = isUntimedAuthoritative && reducedComputerPolling;
   const lastGatedGameIdRef = useRef<string | null>(null);
   const terminalStopGameIdRef = useRef<string | null>(null);
   const terminalStopReasonRef = useRef<'finished' | '403' | '404' | 'load_failure' | null>(null);
@@ -341,23 +378,13 @@ export function usePollingEffect(args: {
       return;
     }
 
-    const getRecurringDelayMs = (nextIsFinished: boolean): number | null => {
-      if (nextIsFinished) {
-        return POSTGAME_POLL_MS > 0 ? POSTGAME_POLL_MS : null;
-      }
-
-      if (!isUntimedAuthoritative) {
-        return ACTIVE_POLL_MS;
-      }
-
-      if (untimedPollingMode === 'hidden') {
-        return null;
-      }
-
-      return untimedPollingMode === 'idle'
-        ? UNTIMED_IDLE_POLL_MS
-        : ACTIVE_POLL_MS;
-    };
+    const getRecurringDelayMs = (nextIsFinished: boolean): number | null => selectRecurringPollDelayMs({
+      isFinished: nextIsFinished,
+      postGamePollMs: POSTGAME_POLL_MS,
+      isUntimedAuthoritative,
+      untimedPollingMode,
+      reducedComputerPolling: reducedUntimedComputerPolling,
+    });
 
     const initialDelayMs = getRecurringDelayMs(isFinished);
     const hasResumeEvent =
@@ -374,6 +401,7 @@ export function usePollingEffect(args: {
 
     let mounted = true;
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollTimerDueAtMs: number | null = null;
     let shouldStopPolling = false;
     let isPolling = false;
     let latestHeadRequestToken = 0;
@@ -393,6 +421,7 @@ export function usePollingEffect(args: {
         clearTimeout(pollTimer);
         pollTimer = null;
       }
+      pollTimerDueAtMs = null;
     };
 
     const stopPolling = (reason: 'finished' | '403' | '404' | 'load_failure') => {
@@ -410,7 +439,10 @@ export function usePollingEffect(args: {
       }
 
       const scheduledDelayMs = addPollJitter(delayMs) ?? delayMs;
+      pollTimerDueAtMs = Date.now() + scheduledDelayMs;
       pollTimer = setTimeout(() => {
+        pollTimer = null;
+        pollTimerDueAtMs = null;
         void poll();
       }, scheduledDelayMs);
       return scheduledDelayMs;
@@ -715,13 +747,13 @@ export function usePollingEffect(args: {
               maybeUnlockResumeSyncFromValidatedUnchangedHead();
             }
 
-            const isActivePollingPosture =
-              !isUntimedAuthoritative ||
-              untimedPollingMode === 'active';
-            const safetyFullRefreshDue =
-              isActivePollingPosture &&
-              getLastAcceptedFullSyncAtMs() > 0 &&
-              Date.now() - getLastAcceptedFullSyncAtMs() >= SAFETY_FULL_REFRESH_MS;
+            const safetyFullRefreshDue = shouldRunSafetyFullRefresh({
+              isUntimedAuthoritative,
+              untimedPollingMode,
+              reducedComputerPolling: reducedUntimedComputerPolling,
+              lastAcceptedFullSyncAtMs: getLastAcceptedFullSyncAtMs(),
+              nowMs: Date.now(),
+            });
             const shouldTriggerFullFromHead =
               headFinished ||
               headDiffers ||
@@ -802,6 +834,17 @@ export function usePollingEffect(args: {
       }
     };
 
+    const requestRecoveryPoll = (gameId: string | null) => {
+      if (
+        gameId !== effectiveGameId || !mounted || shouldStopPolling || canPoll?.() === false ||
+        !reducedUntimedComputerPolling || isFinished || !hasAcceptedFullGameState() ||
+        isPolling || consecutivePollFailures > 0 || pollTimerDueAtMs == null ||
+        pollTimerDueAtMs - Date.now() <= ACTIVE_POLL_MS + POLL_JITTER_MAX_MS
+      ) return;
+      scheduleNextPoll(ACTIVE_POLL_MS);
+    };
+    if (requestRecoveryPollRef) requestRecoveryPollRef.current = requestRecoveryPoll;
+
     if (shouldFetchImmediately) {
       void poll();
     } else {
@@ -811,6 +854,9 @@ export function usePollingEffect(args: {
     return () => {
       mounted = false;
       shouldStopPolling = true;
+      if (requestRecoveryPollRef?.current === requestRecoveryPoll) {
+        requestRecoveryPollRef.current = null;
+      }
       clearPollTimer();
     };
   }, [
@@ -818,6 +864,7 @@ export function usePollingEffect(args: {
     hasJoinedCurrentGame,
     isFinished,
     isUntimedAuthoritative,
+    reducedUntimedComputerPolling,
     untimedPollingMode,
     foregroundResumeToken,
     postGamePollMs,
@@ -828,5 +875,6 @@ export function usePollingEffect(args: {
     isGameStateRequestInFlight,
     loadAttempt,
     canPoll,
+    requestRecoveryPollRef,
   ]);
 }

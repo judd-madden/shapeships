@@ -517,3 +517,80 @@ Guests keep the existing entry/session flow, with no added application requests,
 `src/game/hooks/useGameState.tsx` still contains two dormant hard-coded hosted fetches (`game-state` and `send-action`), with no runtime importer. It is intentionally unchanged; any reactivation must wire it through the adapter in a separately approved pass.
 
 No scope deviations: the adapter lives beside the pure resolver as approved; required imports accompany the injection-only and diagnostic-only edits. No account API internals, other production server code, SQL, environment/build config, polling or presentation code changed. No deployment, commit, ZIP, dev server or live request was made. Line endings were checked against byte snapshots, including App's pre-existing mixed terminators; final counts are recorded with validation.
+
+## 25.1a live check (15 Dec) — 15 December 2026
+
+Owner-reported Melbourne measurements after deployment on 14–15 December; these were supplied for this record, not remeasured by Codex. Hosted requests carried `x-region: us-east-1`, and responses showed `x-sb-edge-region: us-east-1`.
+
+| Request | Before | After |
+|---|---|---|
+| intent | ≈1.24 s | ≈0.52 s |
+| game-state | ≈0.50 s | ≈0.37 s |
+| game-history | ≈0.73 s | ≈0.39 s |
+| head | ≈0.51 s | 0.33–0.48 s |
+| chat | ≈0.50 s | 0.36–0.46 s |
+| build-preview | Not recorded | ≈0.35 s |
+
+## 25.1c implementation record — 15 December 2026
+
+Client pass, small. Eligibility is a bot controller plus confirmed role `player`. Spectators and unknown roles are never eligible. Bots run inside accepted player intents; own actions already issue foreground full reads, so their successful progression does not need background discovery.
+
+### Files and behavior
+
+- `gameSession/clienteffects/computerPolling.ts` shares pure bot detection and eligibility with the later `isComputerGame` memo in `useGameSession.ts`; the existing root-map-before-nested-map precedence is retained.
+- `useNetworkingEffects.ts` exports pure recurring-delay and safety-refresh selectors and owns the recovery timer callback. `useChatPolling.ts` exports the chat-delay selector, also used by post-send scheduling. Both optional eligibility inputs default to false.
+- `useGameSession.ts` derives eligibility before the polling calls and wires foreground-failure recovery. **R1:** both hooks receive the real `isUntimedAuthoritative`; there is no identity/session-ID-based startup coalescing. Only the combined `isUntimedAuthoritative && reducedComputerPolling` restarts the head effect for eligibility changes, leaving timed heads alone.
+- Approved expansion in `gameSession/intents.ts`: eligible computer players get one foreground reconciliation read on uncertain species/READY/choice outcomes and, under **R2**, confirmed `ok: false` or HTTP 4xx rejections other than 429 when no existing read would follow. Pre-request guards add no read, 429 keeps existing behavior, existing uncertain BUILD reads remain caller-owned, and mutation retry rules are unchanged.
+- Pure tests live in `tests/gameSession/computerPolling_test.ts` and `intentRecovery_test.ts`; `gameLoadFailures_test.ts` extends the existing node hook harness, and `gameFailureActions_test.ts` exercises the production foreground-refresh callback. Infrastructure documentation records the same posture.
+
+### Cadence
+
+| Background read | Untimed computer player | Timed computer player | Multiplayer / spectator / unknown role |
+|---|---|---|---|
+| Head active / idle | 15 s / 15 s | 2 s / 2 s | Existing 2 s active, untimed idle 12 s |
+| Unchanged-head safety full refresh | None | Unchanged | Unchanged |
+| Chat baseline active / idle | 15 s / 15 s | 15 s / 15 s | Existing 5 s, untimed idle 12 s |
+| Chat burst | 800 ms active; idle remains 15 s | 800 ms | Existing behavior |
+
+Head jitter remains 0–250 ms. Initial, changed/finished/malformed-head, foreground/resume and recovery reads, hidden untimed suspension, failure backoff, `Retry-After`, post-game head stopping, immediate post-send chat and the 15-second chat burst window are retained. The idle throttle takes precedence over chat bursts, as clarified during planning.
+
+### Recovery and startup requests
+
+After a terminal foreground full-read failure, including failure of its one existing immediate retry, the polling-owned ref brings a pending healthy 15-second head timer forward to 2 seconds plus jitter, at most 2.25 seconds. It checks game identity, loaded/unfinished posture, permission, no background poll in flight, no backoff and a timer beyond the near deadline. Repeated nudges cannot postpone the timer; successful retries and ignored stale responses do not nudge. The next successful head returns to 15 seconds; a failed head retains existing backoff. Request completion still depends on transport time and later failures.
+
+Successful active-tab startup counts include the accepted initial state and the renders that settle its authoritative clock posture and role. The normal two bootstrap full reads (join confirmation and initial accepted load) are unchanged.
+
+| Viewer | Head reads before → after | Chat reads before → after |
+|---|---|---|
+| Untimed computer player | 1 → 2 | 2 → 3 |
+| Timed computer player | 0 → 0 | 1 → 2 |
+| Untimed multiplayer / spectator / unknown role | 1 → 1 | 2 → 2 |
+| Timed multiplayer / spectator / unknown role | 0 → 0 | 1 → 1 |
+
+TS9 estimates approximately **240–270 fewer requests per 7–8 minute untimed computer game**. This is a nominal estimate, not a new live measurement; RTT, idle periods, chat bursts, recovery and the accepted startup restarts affect real totals. Timed computer games primarily save chat baseline requests. Passive participant/chat changes retain the accepted approximately 15-second discovery delay.
+
+### Validation and boundaries
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:client` | 2,008 passed, 7 skipped; 87 test files passed, 1 skipped. This adds 264 passing cases over the supplied 1,744 baseline. Browser replay was explicitly disabled for this node-only run. |
+| `npm run lint` | Passed: 0 errors, 28 warnings, matching the supplied baseline |
+| `npm run build` | Passed: 2,079 modules transformed; dynamic/static import and large-chunk warnings remain |
+| `git diff --check` | Passed |
+| File scope | Exactly the 11 approved runtime/test/documentation files; no server/config/SQL changes |
+
+Coverage includes every head-delay combination, post-game delays, safety boundaries, controller-map precedence and all roles, chat delay/burst/idle scheduling, changed/finished/malformed heads, the nudge and its jitter bound, backoff/`Retry-After`, in-flight and old-game callback fencing, foreground immediate retry/stale response handling, revised startup counts, and eligible-player uncertainty/rejection recovery with 429 and existing BUILD recovery preserved.
+
+Byte snapshots were taken before editing. Every unchanged line in the eight edited existing files retains its original terminator; no whole-file normalization was performed. The six other existing edited files remain LF-only, and the three new files are LF-only.
+
+| Mixed-ending file | Before CRLF / LF | After CRLF / LF |
+|---|---|---|
+| `useGameSession.ts` | 7,475 / 1,481 | 7,482 / 1,478 |
+| `gameSession/intents.ts` | 329 / 919 | 331 / 953 |
+
+No server, SQL, environment/config, history, presentation, Fast Mode or untimed-throttle threshold changes. The server suite is not required because server files are unchanged. Guest entry adds no steps or waits, and successful foreground action refreshes retain their existing path. No deployment, commit, ZIP, dev server or live request was made.
+
+Not run — browser/Vite testing handled by user.
+
+The approved deviation from the original file list is the narrow `intents.ts` recovery expansion and its session wiring/tests. R1 and R2 supersede the original startup-coalescing and rejection-exclusion proposals.

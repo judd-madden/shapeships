@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runReadyToggleFlow, runSpeciesConfirmFlow } from '../../gameSession/intents';
+import type { ProjectedCarrierAction } from '../../gameSession/drawingPrelude';
+import { json } from '../account/fixtures';
+
+beforeEach(() => {
+  for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+const failures = ['network', 'timeout', 'json', 'payload', 'rejected', '400', '401', '403', '404', '409', '429', '503'] as const;
+type Failure = typeof failures[number];
+function failure(kind: Failure): Response {
+  if (kind === 'network') throw new TypeError('network reply lost');
+  if (kind === 'timeout') throw new DOMException('timeout', 'AbortError');
+  if (kind === 'json') return new Response('unreadable success');
+  if (kind === 'payload') return json({});
+  if (kind === 'rejected') return json({ ok: false, rejected: { code: 'STALE_PHASE' } });
+  return json({ ok: false, rejected: { code: 'STALE_PHASE' } }, Number(kind));
+}
+
+function speciesArgs() {
+  const order: string[] = [];
+  const args = {
+    selectedSpecies: 'human' as const, botSpecies: 'xenite' as const,
+    phaseKey: 'setup.species_selection', phaseInstanceKey: '1::setup.species_selection',
+    effectiveGameId: 'source', turnNumber: 1, mySessionId: 'human',
+    speciesCommitDoneByPhase: {} as Record<string, boolean>, speciesRevealDoneByPhase: {},
+    setSpeciesCommitDoneByPhase: vi.fn(), setSpeciesRevealDoneByPhase: vi.fn(),
+    speciesCommitCache: { getOrCreate: vi.fn(), getCache: vi.fn(() => ({})), setCache: vi.fn(), clearCache: vi.fn() },
+    generateNonce: () => 'nonce', makeCommitHash: vi.fn(async () => 'hash'),
+    submitIntent: vi.fn<Parameters<typeof runSpeciesConfirmFlow>[0]['submitIntent']>(async body => {
+      order.push(body.intentType); return json({ ok: true, events: [] });
+    }),
+    refreshGameStateOnce: vi.fn(async () => { order.push('read'); }),
+    appendEvents: vi.fn(), bumpDiceRollSeq: vi.fn(), recoverUncertainIntent: true,
+    getLatestRawState: () => ({ players: [{ id: 'human', role: 'player' }],
+      gameData: { turnData: { commitments: { SPECIES_1: { human: { hasCommitted: true, hasRevealed: true } } } } } }),
+  };
+  return { args, order };
+}
+
+function readyArgs() {
+  const order: string[] = [];
+  const args = {
+    isFinished: false, readyEnabled: true, readyDisabledReason: null, resumeSyncLocked: false,
+    phaseKey: 'battle.reveal', myRole: 'player' as const, mySessionId: 'human',
+    drawingParticipation: 'participant' as const,
+    normalizedDrawingPrelude: { kind: 'not_applicable', reason: 'outside_drawing' } as Parameters<typeof runReadyToggleFlow>[0]['normalizedDrawingPrelude'],
+    drawingStage: { kind: 'normal' } as Parameters<typeof runReadyToggleFlow>[0]['drawingStage'],
+    currentCarrierActions: null as ProjectedCarrierAction[] | null, carrierChoiceIdBySourceInstanceId: {},
+    requesterPlayerId: 'human', effectiveGameId: 'source', turnNumber: 1, buildInstanceKey: 'BUILD_1',
+    buildPreviewCounts: {}, buildGroupOrder: [], frigateSelectedTriggers: [], quantumMysticSelectedNumbers: [],
+    evolverChoiceSourceRowIds: [], evolverChoicesByRowId: {}, setBuildSubmittedByTurn: vi.fn(), generateNonce: () => 'nonce',
+    submitIntent: vi.fn<Parameters<typeof runReadyToggleFlow>[0]['submitIntent']>(async body => {
+      order.push(body.intentType); return json({ ok: true, events: [] });
+    }),
+    appendEvents: vi.fn(), refreshGameStateOnce: vi.fn(async () => { order.push('read'); }),
+    bumpDiceRollSeq: vi.fn(), recoverUncertainIntent: true,
+    availableActions: [] as any[], getLatestAvailableActions: () => [] as any[],
+    getLatestRawState: () => ({ currentPhase: 'build', currentSubPhase: 'drawing', turnNumber: 1,
+      gameData: { turnNumber: 1 }, requester: {} }),
+    selectedChoiceIdBySourceInstanceId: {}, allocatedDestroyTargetIdsBySourceInstanceId: {},
+    allocatedDestroyTargetIdBySourceInstanceId: {}, destroyTargetSatisfiedBySourceInstanceId: {},
+  };
+  return { args, order };
+}
+
+describe('species reconciliation', () => {
+  it.each(failures)('reconciles %s once, except 429', async kind => {
+    const { args } = speciesArgs(); args.submitIntent.mockImplementation(async () => failure(kind));
+    expect(await runSpeciesConfirmFlow(args)).toBe(false);
+    expect(args.submitIntent).toHaveBeenCalledOnce();
+    expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(kind === '429' ? 0 : 1);
+  });
+  it('keeps the successful action at one refresh', async () => {
+    const { args, order } = speciesArgs(); expect(await runSpeciesConfirmFlow(args)).toBe(true);
+    expect(order).toEqual(['SPECIES_SUBMIT', 'read']);
+  });
+  it('keeps unreadable species HTTP 429 replies unchanged', async () => {
+    const { args } = speciesArgs(), response = json({}, 429);
+    vi.spyOn(response, 'text').mockRejectedValue(new Error('unreadable error body'));
+    args.submitIntent.mockResolvedValue(response); await runSpeciesConfirmFlow(args);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it.each(['no game', 'already committed', 'nonce failure'])('does not read before a request: %s', async guard => {
+    const { args } = speciesArgs();
+    if (guard === 'no game') args.effectiveGameId = '';
+    if (guard === 'already committed') args.speciesCommitDoneByPhase[args.phaseInstanceKey] = true;
+    if (guard === 'nonce failure') args.generateNonce = () => { throw new Error('local failure'); };
+    await runSpeciesConfirmFlow(args);
+    expect(args.submitIntent).not.toHaveBeenCalled(); expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it.each(failures)('keeps default-disabled behavior for %s', async kind => {
+    const { args } = speciesArgs(); args.recoverUncertainIntent = false;
+    args.submitIntent.mockImplementation(async () => failure(kind)); await runSpeciesConfirmFlow(args);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe('READY and choice reconciliation', () => {
+  const paths = ['ready', 'choice batch', 'choice ready', 'carrier'] as const;
+  function fixture(path: typeof paths[number]) {
+    const ctx = readyArgs();
+    if (path.startsWith('choice')) {
+      ctx.args.phaseKey = 'battle.charge_declaration';
+      ctx.args.availableActions = [{ kind: 'choice', actionId: 'ANT#0', shipDefId: 'ANT',
+        sourceInstanceId: 'ant', choices: [{ choiceId: 'damage' }, { choiceId: 'hold' }] }];
+    }
+    if (path === 'carrier') {
+      ctx.args.phaseKey = 'build.drawing'; ctx.args.drawingStage = { kind: 'prelude', passIndex: 1 };
+      ctx.args.normalizedDrawingPrelude = { kind: 'awaiting_actions', turnNumber: 1, passIndex: 1, passCount: 1 };
+      const actions: ProjectedCarrierAction[] = [{ kind: 'choice', actionId: 'CAR#0', shipDefId: 'CAR',
+        sourceInstanceId: 'carrier', passIndex: 1, choices: [{ choiceId: 'hold' }] }];
+      ctx.args.currentCarrierActions = actions; ctx.args.carrierChoiceIdBySourceInstanceId = { carrier: 'hold' };
+      ctx.args.getLatestAvailableActions = () => actions;
+      ctx.args.getLatestRawState = () => ({ currentPhase: 'build', currentSubPhase: 'drawing', turnNumber: 1,
+        gameData: { turnNumber: 1 }, requester: { drawingPrelude: {
+          status: 'awaiting_actions', turnNumber: 1, passIndex: 1, passCount: 1,
+        } } });
+    }
+    return ctx;
+  }
+  it.each(paths.flatMap(path => failures.map(kind => ({ path, kind }))))('$path / $kind', async ({ path, kind }) => {
+    const { args } = fixture(path); let requestCount = 0;
+    args.submitIntent.mockImplementation(async () => {
+      requestCount++;
+      if (path === 'choice ready' && requestCount === 1) return json({ ok: true, events: [] });
+      return failure(kind);
+    });
+    const result = await runReadyToggleFlow(args);
+    // Match the existing session caller for uncertain Drawing results.
+    if (result?.kind === 'uncertain') await args.refreshGameStateOnce();
+    expect(args.submitIntent).toHaveBeenCalledTimes(path === 'choice ready' ? 2 : 1);
+    expect(args.refreshGameStateOnce).toHaveBeenCalledTimes((path === 'carrier' ? 1 : 0) + (kind === '429' ? 0 : 1));
+  });
+  it.each(paths)('keeps successful %s at its existing reads', async path => {
+    const { args } = fixture(path); await runReadyToggleFlow(args);
+    expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(path === 'carrier' ? 2 : 1);
+  });
+  it.each(['no game', 'finished', 'locked', 'no session', 'disabled'])('adds no pre-request read for %s', async guard => {
+    const { args } = readyArgs();
+    if (guard === 'no game') args.effectiveGameId = '';
+    if (guard === 'finished') args.isFinished = true;
+    if (guard === 'locked') args.resumeSyncLocked = true;
+    if (guard === 'no session') args.mySessionId = '';
+    if (guard === 'disabled') args.readyEnabled = false;
+    await runReadyToggleFlow(args);
+    expect(args.submitIntent).not.toHaveBeenCalled(); expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it.each(failures)('keeps default-disabled READY behavior for %s', async kind => {
+    const { args } = readyArgs(); args.recoverUncertainIntent = false;
+    args.submitIntent.mockImplementation(async () => failure(kind)); await runReadyToggleFlow(args);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it('does not retry reconciliation if the supplied refresh throws', async () => {
+    const { args } = readyArgs(); args.submitIntent.mockResolvedValue(json({ ok: true }));
+    args.refreshGameStateOnce.mockRejectedValue(new Error('read failed'));
+    await runReadyToggleFlow(args);
+    expect(args.refreshGameStateOnce).toHaveBeenCalledOnce();
+  });
+  it.each(paths)('keeps unreadable 429 replies unchanged for %s', async path => {
+    const { args } = fixture(path); let sends = 0;
+    args.submitIntent.mockImplementation(async () => {
+      if (path === 'choice ready' && ++sends === 1) return json({ ok: true });
+      const response = json({}, 429);
+      vi.spyOn(response, 'text').mockRejectedValue(new Error('unreadable error body'));
+      return response;
+    });
+    await runReadyToggleFlow(args);
+    expect(args.refreshGameStateOnce).toHaveBeenCalledTimes(path === 'carrier' ? 1 : 0);
+  });
+});
+
+describe('ordinary BUILD keeps caller-owned uncertainty recovery', () => {
+  it.each(['400', '403', '404', '409', 'rejected'] as const)('reconciles confirmed %s rejection once', async kind => {
+    const { args } = readyArgs(); args.phaseKey = 'build.drawing';
+    args.normalizedDrawingPrelude = { kind: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 };
+    args.getLatestRawState = () => ({ currentPhase: 'build', currentSubPhase: 'drawing', turnNumber: 1,
+      gameData: { turnNumber: 1 }, requester: { drawingPrelude: { status: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 } } });
+    args.submitIntent.mockImplementation(async () => failure(kind));
+    expect(await runReadyToggleFlow(args)).toMatchObject({ kind: 'rejected' });
+    expect(args.refreshGameStateOnce).toHaveBeenCalledOnce();
+  });
+  it.each(['network', 'timeout', 'json', '503', '429'] as const)('does not duplicate existing caller recovery for %s', async kind => {
+    const { args } = readyArgs(); args.phaseKey = 'build.drawing';
+    args.normalizedDrawingPrelude = { kind: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 };
+    args.getLatestRawState = () => ({ currentPhase: 'build', currentSubPhase: 'drawing', turnNumber: 1,
+      gameData: { turnNumber: 1 }, requester: { drawingPrelude: { status: 'complete', turnNumber: 1, passIndex: 1, passCount: 1 } } });
+    args.submitIntent.mockImplementation(async () => failure(kind)); await runReadyToggleFlow(args);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+    expect(args.submitIntent).toHaveBeenCalledTimes(kind === 'network' || kind === 'timeout' ? 2 : 1);
+  });
+});

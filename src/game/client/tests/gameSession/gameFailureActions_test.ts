@@ -82,6 +82,66 @@ function runtime() {
   return scope;
 }
 
+function foregroundRefresh() {
+  let seq = 0;
+  const completed: number[] = [];
+  const active = new Set<number>();
+  const nudge = vi.fn(() => { expect(completed.length).toBeGreaterThan(0); });
+  const scope = {
+    effectiveGameId: 'source', LIVE_GAME_STATE_REQUEST_TIMEOUT_MS: 8000,
+    requestRecoveryPollRef: { current: nudge }, resumeSyncLockedRef: { current: false },
+    beginGameStateRequest: () => {
+      active.add(++seq);
+      return { requestSeq: seq, unlockEligible: false, resumeLockActivationRequestSeq: null };
+    },
+    finishGameStateRequest: vi.fn((requestSeq: number) => { completed.push(requestSeq); active.delete(requestSeq); }),
+    authenticatedGet: vi.fn(async () => json({ gameId: 'source' })),
+    shouldRetryGameStateRequestImmediately: vi.fn(() => false),
+    maybeUnlockResumeSyncFromGameStateSuccess: vi.fn(), applyAuthoritativeRawState: vi.fn(() => true),
+  };
+  const refresh = callback('refreshGameStateOnce', scope) as () => Promise<void>;
+  return { ...scope, refresh, nudge, active, completed };
+}
+
+describe('foreground refresh recovery nudge', () => {
+  it.each(['http', 'network', 'timeout', 'json'] as const)('nudges once after terminal %s failure', async kind => {
+    const ctx = foregroundRefresh();
+    if (kind === 'http') ctx.authenticatedGet.mockImplementation(async () => json({}, 503));
+    if (kind === 'network') ctx.authenticatedGet.mockRejectedValue(new TypeError('offline'));
+    if (kind === 'timeout') ctx.authenticatedGet.mockRejectedValue(new DOMException('timeout', 'AbortError'));
+    if (kind === 'json') ctx.authenticatedGet.mockResolvedValue(new Response('not JSON'));
+    await ctx.refresh();
+    expect(ctx.authenticatedGet).toHaveBeenCalledOnce();
+    expect(ctx.nudge).toHaveBeenCalledExactlyOnceWith('source');
+    expect(ctx.active.size).toBe(0);
+  });
+  it.each([false, true])('does not nudge successful or ignored stale responses (accepted=%s)', async accepted => {
+    const ctx = foregroundRefresh(); ctx.applyAuthoritativeRawState.mockReturnValue(accepted);
+    await ctx.refresh();
+    expect(ctx.nudge).not.toHaveBeenCalled(); expect(ctx.active.size).toBe(0);
+  });
+  it.each([false, true])('waits for the single immediate retry (retry succeeds=%s)', async succeeds => {
+    const ctx = foregroundRefresh(); ctx.shouldRetryGameStateRequestImmediately.mockReturnValue(true);
+    ctx.authenticatedGet.mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}, succeeds ? 200 : 503));
+    await ctx.refresh();
+    expect(ctx.authenticatedGet).toHaveBeenCalledTimes(2);
+    expect(ctx.nudge).toHaveBeenCalledTimes(succeeds ? 0 : 1);
+    expect(ctx.completed).toEqual([2, 1]); expect(ctx.active.size).toBe(0);
+  });
+  it('does not nudge after transport failure followed by a successful stale retry', async () => {
+    const ctx = foregroundRefresh(); ctx.shouldRetryGameStateRequestImmediately.mockReturnValue(true);
+    ctx.authenticatedGet.mockRejectedValueOnce(new TypeError('offline'));
+    ctx.applyAuthoritativeRawState.mockReturnValue(false);
+    await ctx.refresh(); expect(ctx.authenticatedGet).toHaveBeenCalledTimes(2);
+    expect(ctx.nudge).not.toHaveBeenCalled();
+  });
+  it.each([403, 404])('preserves no immediate retry for HTTP %s', async status => {
+    const ctx = foregroundRefresh(); ctx.shouldRetryGameStateRequestImmediately.mockReturnValue(true);
+    ctx.authenticatedGet.mockResolvedValue(json({}, status)); await ctx.refresh();
+    expect(ctx.authenticatedGet).toHaveBeenCalledOnce(); expect(ctx.nudge).toHaveBeenCalledOnce();
+  });
+});
+
 describe('current-game request expiry fencing', () => {
   it.each(['/game-state/source', '/game-state-head/source', '/chat-state/source', '/intent', '/new-game-from/source'])(
   'latches expiry from %s once and sends no recovery or subsequent request', async (endpoint) => {

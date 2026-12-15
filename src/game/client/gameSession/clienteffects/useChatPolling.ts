@@ -8,6 +8,23 @@ const CHAT_BASELINE_POLL_MS = 5000;
 const CHAT_BURST_POLL_MS = 800;
 const CHAT_BURST_WINDOW_MS = 15000;
 const UNTIMED_IDLE_CHAT_POLL_MS = 12000;
+const COMPUTER_CHAT_POLL_MS = 15000;
+
+export function selectChatPollDelayMs(args: {
+  isBurstActive: boolean;
+  isUntimedAuthoritative: boolean;
+  untimedPollingMode: UntimedPollingMode;
+  reducedComputerPolling?: boolean;
+}): number {
+  const { isBurstActive, isUntimedAuthoritative, untimedPollingMode,
+    reducedComputerPolling = false } = args;
+  const baseline = reducedComputerPolling ? COMPUTER_CHAT_POLL_MS : CHAT_BASELINE_POLL_MS;
+  const nextDelayMs = isBurstActive ? CHAT_BURST_POLL_MS : baseline;
+  if (isUntimedAuthoritative && untimedPollingMode === 'idle') {
+    return Math.max(nextDelayMs, reducedComputerPolling ? COMPUTER_CHAT_POLL_MS : UNTIMED_IDLE_CHAT_POLL_MS);
+  }
+  return nextDelayMs;
+}
 
 function getLatestChatEntrySignature(entries: GameSessionChatEntry[]): string {
   if (entries.length <= 0) {
@@ -60,6 +77,7 @@ export function useChatPolling(args: {
   scheduleNextChatPollRef: MutableRefObject<((delayMs?: number) => void) | null>;
   isUntimedAuthoritative: boolean;
   untimedPollingMode: UntimedPollingMode;
+  reducedComputerPolling?: boolean;
 }) {
   const {
     effectiveGameId,
@@ -75,6 +93,7 @@ export function useChatPolling(args: {
     scheduleNextChatPollRef,
     isUntimedAuthoritative,
     untimedPollingMode,
+    reducedComputerPolling = false,
   } = args;
 
   function extendChatBurstWindow(): void {
@@ -85,15 +104,12 @@ export function useChatPolling(args: {
   }
 
   function getNextChatPollDelayMs(): number {
-    const nextDelayMs = chatBurstUntilRef.current > Date.now()
-      ? CHAT_BURST_POLL_MS
-      : CHAT_BASELINE_POLL_MS;
-
-    if (isUntimedAuthoritative && untimedPollingMode === 'idle') {
-      return Math.max(nextDelayMs, UNTIMED_IDLE_CHAT_POLL_MS);
-    }
-
-    return nextDelayMs;
+    return selectChatPollDelayMs({
+      isBurstActive: chatBurstUntilRef.current > Date.now(),
+      isUntimedAuthoritative,
+      untimedPollingMode,
+      reducedComputerPolling,
+    });
   }
 
   async function fetchChatOnce(options?: {
@@ -211,6 +227,7 @@ export function useChatPolling(args: {
     hasJoinedCurrentGame,
     isUntimedAuthoritative,
     untimedPollingMode,
+    reducedComputerPolling,
   ]);
 
   return {

@@ -45,14 +45,30 @@ These seams are split on purpose in the current codebase:
 Current repo posture:
 - full `/game-state` reads remain the authoritative refresh path
 - `/game-state-head` is used as a lighter snapshot for change detection and clock data
-- when the head snapshot changes, finishes, or ages past the safety window, the runtime falls back to a full `/game-state` fetch
+- when the head snapshot changes or finishes, the runtime falls back to a full `/game-state` fetch; active polling also has a 15-second unchanged-head safety refresh, except for untimed computer players
 - important client actions can trigger immediate refreshes instead of waiting for the next polling interval
 
 The polling code currently distinguishes between more active polling and slower untimed-idle polling. This is implemented in the runtime today, but it is still a pragmatic transport posture rather than a finalized scaling design.
 
+For the human player of a computer game (`bot` controller present and confirmed role `player`):
+
+| Background read | Untimed computer player | Timed computer player | Multiplayer, spectators and unknown role |
+|---|---|---|---|
+| Head, active / idle | 15 s / 15 s | 2 s / 2 s | Existing 2 s active; untimed idle 12 s |
+| Unchanged-head safety full read | Disabled | Existing active 15 s safety window | Unchanged |
+| Chat baseline, active / idle | 15 s / 15 s | 15 s / 15 s | Existing 5 s baseline; untimed idle 12 s |
+
+Head timers retain 0–250 ms jitter. Hidden untimed suspension, initial loading, immediate foreground/resume behavior, changed/finished/malformed-head full reads, failure backoff, `Retry-After` and post-game head stopping are unchanged. The real authoritative untimed flag is passed directly to both hooks, without a startup override.
+
+Bots run inside the player's accepted intent, and successful own actions refresh immediately. To preserve recovery when a foreground full read fails, the untimed computer player's pending healthy 15-second head timer can be brought forward once to 2 seconds plus jitter (at most 2.25 seconds). This does not overlap a background poll, postpone an already-near timer, restart stopped/hidden polling, or bypass backoff/`Retry-After`. A successful poll returns to 15 seconds; failed polls keep existing backoff. This is a dispatch bound, not a guarantee of completed board recovery within 2.25 seconds.
+
+Eligible computer players also reconcile failed or rejected species and READY/choice operations with one foreground read where the flow would otherwise return without refreshing. This includes lost/unreadable replies, `ok: false` and HTTP 4xx other than 429. Existing 429 behavior, pre-request guards, caller-owned uncertain BUILD recovery and mutation retry rules are preserved. Spectators and multiplayer retain their existing polling and recovery behavior. Passive spectator/presence/chat changes can take approximately 15 seconds to be discovered, plus request time.
+
 ## Chat and history reads
 
 Chat is not bundled into the main game-state polling loop. The current runtime polls chat separately, including a short burst window after new chat activity.
+
+Computer players use the 15-second baseline above in both timed and untimed games. The immediate post-send fetch and 800 ms polling during a 15-second burst window remain available after an own send or a newly discovered tail. The untimed idle throttle takes precedence over bursts: 15 seconds for eligible computer players, and the existing 12 seconds for other viewers. Hidden untimed chat remains suspended; spectator and multiplayer cadence is unchanged. Post-send rescheduling uses the same computer-aware delay selector as recurring chat polling.
 
 Battle-log history is also kept separate from the main live-state path. The client fetches persisted history through `/game-history/:gameId` when it needs that archive data rather than treating it as part of every polling response.
 
