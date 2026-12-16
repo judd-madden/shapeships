@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Hono } from "npm:hono";
+import { latchClockAllowance } from '../../engine/clock/clockAllowance.ts';
 import {
   parsePersistedGameStateHead,
   type PersistedGameStateHeadV1,
@@ -407,4 +408,29 @@ Deno.test("a compact possible timeout falls back to authoritative CAS finalizati
     fixture.persistence.states.get(fixture.key).resultReason,
     "timeout",
   );
+});
+
+Deno.test('head allowance round-trip keeps schema 1 and only the current timing subset', () => {
+  const state: any = createState({ clock: true }); state.gameData.phaseReadiness = [];
+  state.gameData.clock.presentationModeByPlayerId = { p1: 'fast' };
+  const released = latchClockAllowance(state, 1_000), head = requireProjectedHead(released);
+  assert.equal(head.schemaVersion, 1);
+  assert.deepEqual(head.clockInputs!.allowance, { turnNumber: state.turnNumber, releasedAtMs: 1_000,
+    chargeStartsAtMsByPlayerId: { p1: 3_400, p2: 6_000 } });
+  assert.deepEqual(parsePersistedGameStateHead(head), head);
+  const before = projectStoredGameStateHeadResponse(head, 3_000);
+  assert.equal(before.possibleTimeout, false);
+  assert.deepEqual(before.response.clock!.remainingMsByPlayerId, released.gameData.clock.remainingMsByPlayerId);
+  assert.deepEqual(before.response.clock!.chargeStartsAtMsByPlayerId, head.clockInputs!.allowance!.chargeStartsAtMsByPlayerId);
+  const stale = structuredClone(released); stale.gameData.clock.allowance.turnNumber = 99;
+  assert.equal(requireProjectedHead(stale).clockInputs!.allowance, undefined);
+});
+
+Deno.test('old heads still parse and malformed optional allowance uses canonical fallback', () => {
+  const old = requireProjectedHead(createState({ clock: true }));
+  assert.deepEqual(parsePersistedGameStateHead(old), old);
+  for (const allowance of [null, {}, { turnNumber: 2, releasedAtMs: 1_000, chargeStartsAtMsByPlayerId: { p1: NaN } },
+    { turnNumber: 2.5, releasedAtMs: 1_000, chargeStartsAtMsByPlayerId: {} }]) {
+    assert.equal(parsePersistedGameStateHead({ ...old, clockInputs: { ...old.clockInputs, allowance } }), null);
+  }
 });

@@ -18,6 +18,7 @@ import type { GameSessionRenewer } from '../accounts/gameRequestIdentity.ts';
 import type { GameSession } from '../accounts/accountService.ts';
 import { applyIntent, type IntentRequest } from '../engine/intent/IntentReducer.ts';
 import { accrueClocks } from '../engine/clock/clock.ts';
+import { parsePresentationMode, stripClockAllowanceMetadata } from '../engine/clock/clockAllowance.ts';
 import { runBotsUntilSettled } from '../engine/bot/botRunner.ts';
 import {
   appendBattleLogTurnSummaryIdempotently,
@@ -190,7 +191,7 @@ function sanitizeStateForResponse(
     }
     : ancientSafeState;
   const { battleLogScratch: _omitBattleLogScratch, ...responseState } = commitmentSafeState;
-  return stripMissionChallengeAssignment(responseState);
+  return stripClockAllowanceMetadata(stripMissionChallengeAssignment(responseState));
 }
 
 function sanitizeEventsForResponse(
@@ -455,6 +456,7 @@ async function handleIntentRequest(args: {
     };
     const gameKey = `game_${intentRequest.gameId}`;
     const nowMs = Date.now();
+    const presentationMode = parsePresentationMode(body.presentationMode);
     const wantsFullView = body.responseView === 'full-v1' &&
       !(intentRequest.intentType === 'ACTION' && intentRequest.payload?.actionType === 'message');
     const acceptedResponse = (state: any, events: readonly any[] = []) => {
@@ -547,6 +549,16 @@ async function handleIntentRequest(args: {
 
       const previousStatus = latestState?.status;
       latestState = accrueClocks(latestState, nowMs);
+      const priorClock = latestState?.gameData?.clock;
+      const hadDeclarations = priorClock && Object.hasOwn(priorClock, 'presentationModeByPlayerId');
+      const priorDeclarations = priorClock?.presentationModeByPlayerId;
+      const canDeclare = presentationMode !== undefined && priorClock && latestState.status !== 'finished' &&
+        latestState.players?.some((player: any) => player.id === sessionPlayerId && player.role === 'player');
+      if (canDeclare) {
+        latestState = { ...latestState, gameData: { ...latestState.gameData, clock: {
+          ...priorClock, presentationModeByPlayerId: { ...priorDeclarations, [sessionPlayerId]: presentationMode },
+        } } };
+      }
       const applied = await applyIntent(
         latestState,
         sessionPlayerId,
@@ -555,6 +567,14 @@ async function handleIntentRequest(args: {
       );
 
       if (!applied.ok) {
+        // A duplicate may persist compatibility repair. Restore only this request's
+        // tentative metadata before either rejection responses or repair writes.
+        if (canDeclare && applied.state?.gameData?.clock) {
+          const restoredClock = { ...applied.state.gameData.clock };
+          if (hadDeclarations) restoredClock.presentationModeByPlayerId = priorDeclarations;
+          else delete restoredClock.presentationModeByPlayerId;
+          applied.state = { ...applied.state, gameData: { ...applied.state.gameData, clock: restoredClock } };
+        }
         if (applied.rejected?.code !== 'DUPLICATE_COMMIT') {
           return c.json(responseBody({
             ok: false,

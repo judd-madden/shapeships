@@ -5,6 +5,7 @@ import { getGameStatus, getPhaseHold, getPhaseKey, getTurnNumber } from '../../g
 import { isValidPhaseKey } from '../../../../engine/phase/PhaseTable';
 import { buildPhaseHoldSignature } from '../../gameSession/clienteffects/useEndOfTurnPresentation';
 import { SessionRequestError } from '../../gameSession/accountSessionWiring';
+import { getPlayerPreference, setPreference } from '../../preferences/playerPreferences';
 import { claimMissionAcknowledgement, createMissionAutoAckState, normalizeRequesterMissionChallenge } from '../../gameSession/mission/missionChallenge';
 
 const source = readFileSync(new URL('../../useGameSession.ts', import.meta.url), 'utf8');
@@ -52,7 +53,7 @@ function runtime() {
     intentResponseContextRef: { current: new WeakMap() },
     setRawState: vi.fn(), enqueueWinStreakObservation: vi.fn(),
     setResumeSyncLockedState: vi.fn(), authenticatedPost: vi.fn(async () => new Response('{}')), SessionRequestError,
-    getGameStatus, getPhaseKey, getTurnNumber, isValidPhaseKey,
+    getGameStatus, getPhaseKey, getTurnNumber, isValidPhaseKey, getPlayerPreference,
   };
   for (const name of ['isCurrentLoadScope', 'getAuthoritativeStateRevision', 'extractAcceptedFullStateFingerprint',
     'isFullIntentView', 'isPlausibleGameStatePayload', 'captureFullStateRequestContext', 'beginGameStateRequest',
@@ -270,4 +271,25 @@ describe('runtime success consumers', () => {
     handler({ ok: true, state: state(2) });
     expect(scope.enqueueWinStreakObservation).toHaveBeenCalledExactlyOnceWith(expect.anything(), false);
   });
+});
+
+it('submitIntent reads the preference at every send, including retained callbacks', async () => {
+  const original = getPlayerPreference('fastModeEnabled');
+  try {
+    const { scope } = runtime(), send = scope.submitIntent;
+    for (const enabled of [false, true, false]) {
+      setPreference('fastModeEnabled', enabled);
+      await send({ gameId: 'g', intentType: 'CONTINUE_PHASE_HOLD', presentationMode: 'spoofed' });
+      expect(scope.authenticatedPost.mock.lastCall[1]).toMatchObject({
+        responseView: 'full-v1', presentationMode: enabled ? 'fast' : 'normal',
+      });
+    }
+  } finally { setPreference('fastModeEnabled', original); }
+});
+
+it.each([false, true])('full intent validation accepts optional clock boundaries (%s)', boundaries => {
+  const { scope, action } = runtime(); const view = state(2, 100);
+  if (boundaries) view.clock.chargeStartsAtMsByPlayerId = { p1: 5_000 };
+  expect(scope.isFullIntentView(reply(view))).toBe(true);
+  expect(action(view)).toBe(true); expect(scope.setRawState).toHaveBeenCalledOnce();
 });

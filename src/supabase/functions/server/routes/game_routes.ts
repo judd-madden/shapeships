@@ -17,6 +17,7 @@ import { onEnterPhase } from '../engine/phase/onEnterPhase.ts';
 import { syncPhaseFields } from '../engine/phase/syncPhaseFields.ts';
 import { initializeClocks, ensurePlayerClock, accrueClocks, clocksAreLive } from '../engine/clock/clock.ts';
 import type { TimeControlConfig } from '../engine/clock/clock.ts';
+import { projectClockChargeStarts, stripClockAllowanceMetadata } from '../engine/clock/clockAllowance.ts';
 import { getBuildCommitKey } from '../engine/intent/IntentTypes.ts';
 import {
   hasRevealed,
@@ -1011,7 +1012,7 @@ function reconcileBuildDrawingIfComplete(state: any, nowMs: number) {
 
   // Attempt phase advance (same approach as IntentReducer: core advance + onEnter)
   const fromKey = phaseKey;
-  const adv = advancePhaseCore(state);
+  const adv = advancePhaseCore(state, nowMs);
 
   if (!adv.ok) {
     console.error('[reconcileBuildDrawingIfComplete] Phase advance blocked:', adv.error);
@@ -1226,6 +1227,7 @@ export function buildGameStateView({ state, requestingPlayerId, participant, now
     timeControl: clockData.timeControl,
     clocksAreLive: clocksAreLive(gameData),
     serverNowMs: nowMs,
+    ...projectClockChargeStarts(gameData),
   } : null;
 
   // Compute projected build-phase line bonuses for all players
@@ -1339,12 +1341,12 @@ export function buildGameStateView({ state, requestingPlayerId, participant, now
     gameData,
     requestingPlayerId,
   );
-  const clientSafeGameData = stripMissionChallengeAssignment(
+  const clientSafeGameData = stripClockAllowanceMetadata(stripMissionChallengeAssignment(
     sanitizeAncientStateForClient(
       gameData,
       requestingPlayerId,
     ),
-  );
+  ));
   const publicShips = projectPublicShipsForClient(
     gameData,
     requestingPlayerId,
@@ -2605,7 +2607,7 @@ export function registerGameRoutes(
         debugLog("Player joined game:", gameId, playerName);
         return c.json({
           message: "Joined game successfully",
-          gameData: sanitizeAncientStateForClient(gameData, playerId),
+          gameData: stripClockAllowanceMetadata(sanitizeAncientStateForClient(gameData, playerId)),
         });
       }
 
@@ -2961,7 +2963,7 @@ export function registerGameRoutes(
         debugLog("Player switched role:", gameId, player.name, oldRole, "->", newRole);
         return c.json({
           message: "Role switched successfully",
-          gameData: sanitizeAncientStateForClient(gameData, playerId),
+          gameData: stripClockAllowanceMetadata(sanitizeAncientStateForClient(gameData, playerId)),
         });
       }
 
@@ -3066,6 +3068,7 @@ export function registerGameRoutes(
               remainingMsByPlayerId: clockData.remainingMsByPlayerId ?? {},
               clocksAreLive: clocksAreLive(maintainedState),
               serverNowMs: nowMs,
+              ...projectClockChargeStarts(maintainedState),
             }
           : null,
       };

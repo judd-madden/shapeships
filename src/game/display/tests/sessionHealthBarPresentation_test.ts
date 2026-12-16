@@ -52,7 +52,7 @@ it.each(['matching', 'another-game', 'another-turn', 'terminal'] as const)('forw
   const retention = { gameId: null, negativeFloor: 0 };
   syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, capture);
   const sequence = controller.getSnapshot().sequence!;
-  expect(sequence.durationScale).toBe(mode === 'matching' ? 0.65 : 1);
+  expect(sequence.durationScale).toBe(mode === 'matching' || mode === 'terminal' ? 0.65 : 1);
   syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, { ...capture, profile: NORMAL });
   expect(controller.getSnapshot().sequence).toBe(sequence); controller.dispose();
 });

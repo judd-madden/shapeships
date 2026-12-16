@@ -63,7 +63,7 @@ export function prepareHealthBarSequence(
   input: Readonly<ResolvedHealthSnapshot>, inputScales: HealthBarScales, previous?: HealthBarScales | null,
   retainedNegativeFloor = 0, requestedDurationScale = 1,
 ): Readonly<HealthBarSequence> {
-  const durationScale = input.outcome.isTerminal ? 1 : requestedDurationScale;
+  const durationScale = requestedDurationScale;
   const timing = getHealthBarAnimationConfig(durationScale);
   const snapshot = Object.freeze({
     ...input, identity: Object.freeze({ ...input.identity }), outcome: Object.freeze({ ...input.outcome }),

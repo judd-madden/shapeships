@@ -174,7 +174,7 @@ Five booleans in `playerPreferences.ts`.
 | D9 | Shorter card in Fast, with shorter entry and exit motion (not just a shorter hold). | A |
 | D10 | Toggle in the in-game menus only (desktop menu panel, mobile menu takeover), in Health Flash's place: Music, Sound, Fast Mode. | A |
 | D11 | Health bars in Fast run at **0.65×** duration (0.5× possible after tuning). | A |
-| D12 | Game end: Fast shortens the card only; terminal health bars, outcome letters and ship effects stay Normal. | A |
+| D12 | Game end: Fast shortens the card and the health bars; outcome letters and ship effects keep their timing (Judd, 16 Dec). | A (amended 16 Dec) |
 | D13 | Multiplayer polling changes only if light touch. | A |
 | D14 | One timing profile (Normal / Fast) feeds every timer in the chain; **Normal equals today's values exactly** (tested). | P |
 | D15 | The profile is captured at each turn release; a toggle mid-presentation applies from the next turn. A die already rolling finishes at its captured duration. | P |
@@ -256,7 +256,7 @@ It saves ≈ 0.10 / 0.20 / 0.24 s per turn for US East / US West / Europe (more 
 | Dice face step | 180 | ≈ roll ÷ 6 |
 | Health resolution card | 4,000 | ends at the dice settle ≈ 1,400 (A) |
 | Card motion | in 0–1,200; out mirrored ×0.8, ending 3,940 | in ≈ 0–350; outcome lines readable ≥ 700; out ≈ 250 ending at the settle (P) |
-| Health bars (scale / movement min–max / handover / number tween) | 350 / 700–1,400 / 200 / 300 | ×0.65 = 228 / 455–910 / 130 / 195 (A); terminal turn stays Normal (D12) |
+| Health bars (scale / movement min–max / handover / number tween) | 350 / 700–1,400 / 200 / 300 | ×0.65 = 228 / 455–910 / 130 / 195 (A), including the terminal turn (D12 amended 16 Dec) |
 | Fleet flash hold / fade | 2,000 / 400 | unchanged (D4); none under reduced motion in either mode |
 | Dice sound cue | at roll start | ≈ 280 ms before the roll, so the rattle starts with the die and trails ~0.15 s past the settle (P) |
 | Turn 1 pre-roll | 2,600 | 900 |
@@ -301,13 +301,13 @@ Existing accounts start Off. Guests are unaffected except for the toggle swap.
 
 ## 7. Workstream D — Clock allowance (25.4, simple)
 
-- **Principle:** at each turn release, each player's own presentation time isn't charged. Normal gets the Normal length (≈ 4.0 s) and Fast the Fast length (≈ 1.4 s), plus **one fixed network margin for everyone** (D25; value set after 25.1 measurement, e.g. ~1 s). Neither mode gains thinking time. Distant or waiting players may lose a fraction of a second to network delay; that is accepted at this stage of competition.
+- **Principle:** at each turn release, each player's own presentation time isn't charged. Normal gets the Normal length (≈ 4.0 s) and Fast the Fast length (≈ 1.4 s), plus **one fixed network margin for everyone** (D25; 1,000 ms, O7 resolved 16 Dec). Neither mode gains thinking time. Distant or waiting players may lose time to network delay beyond the margin; that is accepted at this stage of competition.
 - **Server-latched:** at the new-turn release the server records each player's charge start = turn release time + presentation(mode) + margin, in the same game write. It is frozen for that turn: reconnects and repeated requests don't renew it. No timeout can happen inside the allowance. The once-only increment and the terminal result rules are unchanged.
 - **Mode declaration:** the client sends its mode with its ordinary intents (e.g. `presentationMode` on the intent envelope); the server keeps each human player's latest declaration.
   - Missing declaration means Normal.
   - Spectators don't declare a player's mode; bots get no allowance.
   - The presentation part is capped at the Normal length, so a modified client claiming Normal while showing Fast gains at most what an honest Normal player gets. Accepted.
-  - How a toggle after the player's last request is treated (next turn vs next declaration) is settled in the 25.4 brief against D15.
+  - D15 remains local: the server latches the latest accepted declaration. A multiplayer toggle after the last request can produce one Normal allowance after switching to Fast, or start charging 2,600 ms earlier after switching to Normal. Accepted; no declaration-only request.
 - **Display and heads:** full views, action replies and compact heads project each player's charge start. The client clock holds still until it, then counts down. Head timeout prediction uses the same accrual.
 - **Untimed games:** unaffected.
 
@@ -421,14 +421,14 @@ The addendum `Phase 25 Addendum - Turn Speed Investigation.md` holds the request
 - **25.4:**
   - in a timed game the clock holds still during presentation in either mode, then counts;
   - no timeout during the allowance.
-- **Game end:** the finished menu appears after the final presentation (D12).
+- **Game end:** the finished menu appears after the final presentation, sooner in Fast (D12 amended 16 Dec).
 
 ## 13. Open items
 
 - **O1 — Minimum reveal time** in both profiles, decided in 25.2 after measurement.
 - **O5 — Fast card choreography** (tuned in 25.5).
 - **O6 — 25.1b go / no-go** after the live 25.1a measurement (D24).
-- **O7 — Network margin value** for the clock allowance (25.4, after measurement).
+- **O7 — Resolved (16 Dec):** clock allowance network margin is **1,000 ms**, one server constant for every human player and both modes; tunable in 25.5.
 - **Resolved 13 Dec:** O2 session cache deferred (D23); O3 no automatic fallback (D20); O4 ship 25.1a independently (D21).
 
 ## Appendix — Measurement and tools
@@ -909,3 +909,89 @@ The first broad server run exposed an existing limiter test's unmarked password 
 The inspected SQL required six changed routines rather than seven, and a new false default rather than retaining a nonexistent default. The README's stale set-06 status is corrected to owner-reported applied on 27 November 2026. Entry and limiter test assertions were updated for the selected password marker. Fake repository, App and the menu chain remain untouched because their existing seams already support the rename.
 
 Guest play adds no steps, requests, waits or account failure mode. Existing guest Fast Mode values stay at the same key; legacy flash cleanup cannot interrupt store creation. Coordinated owner deployment and the accepted carry-over/storage caveats above remain required.
+
+## 25.4 implementation record — 16 December 2026
+
+**Pass type:** approved Mixed Pass. The server grants a frozen presentation allowance at each timed turn release; the client projects its charge boundary. Fast terminal health bars now honor the captured 0.65 scale. Server rule authority, increment rules, phase order and presentation capture ownership remain unchanged.
+
+### Files and line endings
+
+S/ = `src/supabase/functions/server/`; C/ = `src/game/client/`; D/ = `src/game/display/`. LF/CRLF entries describe the before → after style; mixed entries give CRLF / bare-LF counts. New files use LF. Changed lines retain their local terminators; no file-wide normalization was applied.
+
+| File | Change | Endings before → after |
+| --- | --- | --- |
+| S/engine/clock/clockAllowance.ts (new) | Constants, types, immutable latch, current boundaries and response metadata stripping. | new → LF |
+| S/engine/clock/clock.ts | Optional clock metadata; per-player overlap/deadlines with unchanged legacy arithmetic and terminal output. | LF → LF |
+| S/engine/phase/advancePhase.ts | Latch at setup exit and turn bump after clearing readiness. | LF → LF |
+| S/engine/intent/IntentReducer.ts | Thread existing nowMs into the legacy species-select helper. | LF → LF |
+| S/routes/intent_routes.ts | Tentative declaration before reduction; restoration on rejection/duplicate; strip internal metadata. | LF → LF |
+| S/routes/game_routes.ts | Full/fallback-head boundaries, legacy response stripping and nowMs threading. | CRLF → CRLF (3,151 → 3,154) |
+| S/routes/game_state_head.ts | Optional timing-only latch in schema 1; strict compatible parsing and shared accrual. | LF → LF |
+| C/useGameSession.ts | Send-time preference read at the single active intent POST seam. | 7,551 / 1,478 → 7,553 / 1,478 |
+| C/gameSession/clienteffects/useClockPresentation.ts | Local application anchor and boundary-aware extrapolation. | LF → LF |
+| C/gameSession/selectors.ts | Optional boundary extraction using existing clock precedence. | LF → LF |
+| C/gameSession/types.ts | Optional public clock boundary map. | 522 / 691 → 523 / 691 |
+| D/healthBars/healthBarSequence.ts | Terminal sequences honor requested duration scale. | LF → LF |
+| S/tests/engine/clock/clockAllowance_test.ts (new) | Values/cap, bots, spectators, setup/bump timing, immutable/frozen latches and response metadata. | new → LF |
+| S/tests/engine/clock/clockAccrual_test.ts (new) | Overlap, readiness, zero/near-zero expiry, deadline ordering/draws, increment and legacy goldens. | new → LF |
+| S/tests/routes/clock_allowance_routes_test.ts (new) | Declarations, repair/CAS isolation, READY/CONTINUE and intro releases, projection parity and timeout persistence. | new → LF |
+| S/tests/routes/game_state_head_test.ts | Schema-1 allowance round-trip, old heads, stale latch and malformed optional-field rejection. | LF → LF |
+| C/tests/gameSession/clockPresentation_test.ts (new) | Real clock hook with skew, grace, tick, ready/finished/paused, reapplication and game-change cases. | new → LF |
+| C/tests/gameSession/clockData_test.ts | Boundary precedence and legacy omission. | LF → LF |
+| C/tests/gameSession/intentFullView_test.ts | Current preference at each send and additive snapshot validation. | LF → LF |
+| C/tests/gameSession/endOfTurnPresentation_test.ts | Real timed polling with old/new head snapshots and unchanged request cadence. | LF → LF |
+| C/tests/gameSession/fastModePresentation_test.ts | Real synchronous intent/poll terminal claim through profile capture and controller acceptance. | LF → LF |
+| C/tests/gameSession/turnPresentationTiming_test.ts | Test-only server import pins allowance values to both client READY profiles. | LF → LF |
+| D/tests/healthBarSequence_test.ts | Fast terminal durations and unchanged Normal geometry/timing. | CRLF → CRLF (251 → 259) |
+| D/tests/healthBarAnimationController_test.ts | Fast terminal 195 ms number tail and frozen accepted timing. | CRLF → CRLF (412 → 412) |
+| D/tests/sessionHealthBarPresentation_test.ts | Third existing terminal-Normal expectation updated; identity fallback retained. | LF → LF |
+| D/tests/sessionHealthBarLifecycle_test.ts | Both terminal profiles, one completion receipt and unchanged 400 ms outcome letters. | CRLF → CRLF (707 → 711) |
+| documentation/plans/Phase 25 Fast Mode.md | D12/O7/owner-check amendments and this record. | LF → LF |
+
+### Clock contract, declaration and latch
+
+`engine/clock/clockAllowance.ts` owns `CLOCK_PRESENTATION_MS_BY_MODE` (Normal 4,000 ms; Fast 1,400 ms) and `CLOCK_NETWORK_MARGIN_MS` (1,000 ms). Presentation is capped at Normal. Human charge starts are release + 5,000 / 2,400 ms; bot charge starts are the release instant. Bots use the existing `controllersByPlayerId[id].kind === 'bot'` criterion. Spectators receive no allowance entry.
+
+`clock.presentationModeByPlayerId` stores the latest accepted exact `normal`/`fast` declaration. `clock.allowance` contains `{ turnNumber, releasedAtMs, modeByPlayerId, chargeStartsAtMsByPlayerId }`; mode maps cover humans, while boundaries cover both player seats. Missing declarations default to Normal at release. Invalid/absent declarations leave stored values unchanged; untimed, finished and spectator requests cannot record them.
+
+The only active game-client `/intent` POST is `submitIntent`. It reads `getPlayerPreference('fastModeEnabled')` at every send and adds the envelope field beside `responseView`, including retained callbacks/retries and spectator sends. BUILD, READY, choices/charges, CONTINUE, species, Mission acknowledgement, chat and menu intents use this seam. The unused `utils/sessionManager.ts` intent helper has no call sites and is unchanged. Metadata does not enter the gameplay request type, payload or commit hash.
+
+The route records the declaration on an immutable working state after initial accrual and before `applyIntent`. Compatibility-repair eligibility is computed first. Every rejected/duplicate result restores the original declaration field, including its absence, before existing response/repair handling. Only an already-accepted request's existing game CAS can persist a declaration; no additional write, revision, database work or declaration failure is introduced. CAS conflicts reload and replay against fresh state.
+
+Both `advancePhaseCore` release points latch the request's nowMs after readiness clears. Turn-bump increment order is unchanged. Setup waits for matchup/Mission release. Latches copy their mode/boundary maps, remain frozen through later declarations, reads and reconnects, and are replaced only on the next turn. Other-turn latches are ignored; legacy released turns get no retroactive grace. The two omitted-nowMs callers now forward their existing parameter; their containing helpers remain uncalled, so neither path was activated.
+
+### Accrual, projections and client display
+
+For a current allowance, each running player's chargeable overlap begins at `max(lastUpdateAtMs, chargeStart)` and its deadline is that instant plus remaining time. Accrual ends at the earliest deadline at/before nowMs, or at the ordinary accrual endpoint. Every running player accrues only its own overlap to that instant. Deadline equality identifies timeout losers/draws, preventing even a zero balance from expiring before its charge start. Ready, finished, paused and once-only increment behavior remain unchanged.
+
+No-current-allowance arithmetic remains intact, including backwards-time clamping. Twenty-seven SHA-256 goldens, captured from serialized outputs of the untouched pre-pass clock implementation, verify nine legacy scenarios with absent metadata, declaration-only metadata and stale allowances. Inputs remain immutable.
+
+Full GETs and accepted full replies share `buildGameStateView`; root/public clock snapshots add optional `chargeStartsAtMsByPlayerId`. Both head response builders add the same field. Persisted head `clockInputs.allowance` carries only turn, release instant and boundaries; schemaVersion remains 1. Old heads still parse; malformed present timing fields take the existing canonical fallback. Compact heads reconstruct the timing state and call the same accrual function. `possibleTimeout` still drives authoritative CAS finalization, not a new timeout rule.
+
+Mode/declaration maps and the internal latch are stripped from legacy nested clock responses too, including thin intent, join and switch-role responses. Only boundaries are projected. Full/reply/stored-head/fallback-head parity is tested before, across and after grace, plus the exact near-zero timeout boundary and once-only persistence.
+
+The existing clock hook captures `{ snapshot, appliedAtMs }` when accepted full raw state is applied. It estimates `serverNowMs + max(0, localNow - appliedAtMs)`, then subtracts only time after `max(serverNowMs, chargeStart)`. Static client clock skew cancels. Ready, finished and not-live clocks stay flat. Spectators see both player boundaries; heads remain isolated from display anchoring. No timer beyond the existing one-second interval was added. Missing boundaries count down from application time.
+
+### Terminal bars, compatibility and accepted trade-offs
+
+Terminal health-bar sequences now use the requested scale: Fast 0.65, Normal 1. Their existing shared number tail consequently uses 195 / 300 ms. Outcome-letter fade remains 400 ms; ship effects, card and flash timings are unchanged. Production callback/hook/controller tests cover accepted intent and poll/full-state inputs, the synchronous terminal claim, matching capture on first acceptance, later toggle immutability and the matching completion gate. Existing results-menu and ship-effect gates remain unchanged.
+
+D15 remains local. Computer release requests carry the human's current declaration. In multiplayer, toggling after the last request can leave one release using the previous declaration: Normal → Fast gets Normal grace once; Fast → Normal can begin charging 2,600 ms earlier once. No metadata-only request or server-selected presentation profile was added. A modified Fast client claiming Normal remains capped at Normal grace. Turn 1 retains the accepted approximately 400 ms Normal windfall.
+
+The fixed margin is approximate. Delivery lag beyond 1,000 ms can consume time, especially while waiting for an unchanged polling cadence; no arbitrary-stall guarantee is claimed. Stale clients tolerate added snapshot fields without validation failures or additional full-sync triggers, but cosmetically count during grace until reload. Old servers ignore the declaration and new clients tolerate absent boundaries. Either owner deployment order remains supported, with no SQL.
+
+Guest and untimed play gain no requests, steps, waits, account dependency or failure mode. Untimed server states gain no clock metadata. The conditional clock note was not added to `ServerClientTurnPhaseContract.md` because it does not document clock snapshots. Networking validators, timing profiles, the health-bar session hook and mixed-ending `intents.ts` needed no production edits. Polling tests reused the existing hook harness in `endOfTurnPresentation_test.ts` rather than duplicating it in `computerPolling_test.ts`; no scope or behavior deviation.
+
+### Validation
+
+| Check | Final result |
+| --- | --- |
+| `deno check --frozen --deny-import src/supabase/functions/server/index.tsx` | PASS; existing ignored-compiler-option notice only. |
+| Offline server suite, `--cached-only --frozen --no-prompt --allow-env --allow-read`; live integration excluded and its flag unset | **1,049 passed + 16 steps, 0 failed**; baseline 1,012 + 16, 37 added tests. No network/run permission. |
+| `npm run typecheck` | PASS. |
+| `npm run test:client -- --maxWorkers=2`, `EQU_BROWSER_REPLAY=0` | **2,156 passed / 7 skipped**, 94 files passed / one skipped; baseline 2,136 / 7, 20 added tests. |
+| `npm run lint` | PASS, **0 errors / 28 existing warnings**. |
+| `npm run build` | PASS, 2,079 modules; existing mixed-import and large-chunk warnings only. Production build only. |
+| `git diff --check`, file scope and byte/EOL review | PASS; 27 changed/new files, original ending styles retained, mixed-file bare-LF counts unchanged. No config, SQL, environment or deployment changes. |
+
+**Not run — the planning assistant tests on the local stack; Judd checks live.** Remaining owner checks are timed Normal/Fast 5+3 computer games, two-browser multiplayer, near-zero expiry, full/head parity, stale 1216 clients, toggling while waiting, and Fast terminal bars/results. No dev server, browser runner, live project request, commit or ZIP was used.

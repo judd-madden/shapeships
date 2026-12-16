@@ -1213,7 +1213,7 @@ async function handleSpeciesSelect(
         : 'UNKNOWN');
     
     // Advance phase using core (system-driven) advancement
-    const advanceResult = advancePhaseCore(state);
+    const advanceResult = advancePhaseCore(state, nowMs);
     
     if (advanceResult.ok) {
       state = advanceResult.state;

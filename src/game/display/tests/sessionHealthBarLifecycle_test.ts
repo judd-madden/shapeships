@@ -5,6 +5,7 @@ import { captureResolvedHealthSnapshot, prepareResolvedHealthCapture, isTerminal
 import { useEndOfTurnPresentation } from '../../client/gameSession/clienteffects/useEndOfTurnPresentation';
 import GameScreen from '../GameScreen';
 import { HEALTH_BAR_ANIMATION_CONFIG } from '../healthBars/healthBarAnimationConfig';
+import { FAST, NORMAL } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import {
   useDesktopHealthBarAxisLength, useDesktopHealthBarLegend, useHealthBarLegend,
   useMobileHealthBarAxisLength, useSessionHealthBarPresentation,
@@ -126,24 +127,27 @@ function terminalHealthInput() {
 }
 
 describe('session-owned terminal outcome reveal', () => {
-  it('waits for bars and numbers, then fades together without delaying the receipt or replaying on layout/source changes', () => {
+  it.each([NORMAL, FAST])('$mode waits for bars and numbers, then retains the 400ms letter fade and one receipt', profile => {
     const input = terminalHealthInput();
     let orientation: 'desktop' | 'mobile' = 'desktop';
     const complete = vi.fn();
     const read = () => render(() => useSessionHealthBarPresentation({ presentation: input.resolvedHealth,
-      session: input.resolvedHealthSession, canAccept: true, orientation, onComplete: complete }))!;
+      session: input.resolvedHealthSession, canAccept: true, orientation, onComplete: complete,
+      turnPresentation: { key: 'terminal', gameId: 'g', turnNumber: 3, resolvedTurnNumber: 3,
+        isTerminal: true, releasedAtMs: 0, profile } }))!;
     read(); let view = read();
     const sequence = view.sequence!;
+    expect(sequence.durationScale).toBe(profile.healthBarDurationScale);
     expect(view.outcome).toBeNull();
     advance(sequence.durationMs - 1); expect(read().outcome).toBeNull();
     advance(1); view = read();
     expect(view.delta?.visible).toBe(true); expect(view.presentationComplete).toBe(false);
     expect(view.outcome).toBeNull(); expect(complete).not.toHaveBeenCalled();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale / 2);
     expect(read().outcome).toBeNull();
     input.resolvedHealth = input.resolvedHealthSession!.settled;
     orientation = 'mobile'; expect(read().outcome).toBeNull();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2); read(); view = read();
+    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale / 2); read(); view = read();
     expect(view.outcome).toMatchObject({ left: { letters: 'NL' }, right: { letters: 'NV' }, opacity: 0 });
     expect(complete).toHaveBeenCalledOnce();
     advance(200); view = read(); expect(view.outcome?.opacity).toBeCloseTo(0.5);

@@ -1,4 +1,5 @@
 import { accrueClocks, clocksAreLive } from "../engine/clock/clock.ts";
+import { getCurrentClockAllowance, projectClockChargeStarts, type ClockAllowanceTiming } from '../engine/clock/clockAllowance.ts';
 import { syncPhaseFields } from "../engine/phase/syncPhaseFields.ts";
 import {
   buildPhaseKey,
@@ -21,6 +22,7 @@ export type PersistedGameStateHeadClockInputs = {
   phaseReadiness: Array<{ playerId: string; isReady: boolean }>;
   phaseHold: { phaseKey: string; holdReason: string } | null;
   missionIntroPending: boolean;
+  allowance?: ClockAllowanceTiming;
 };
 
 export type PersistedGameStateHeadV1 = {
@@ -44,6 +46,7 @@ export type GameStateHeadResponse = {
     remainingMsByPlayerId: Record<string, number>;
     clocksAreLive: boolean;
     serverNowMs: number;
+    chargeStartsAtMsByPlayerId?: Record<string, number>;
   } | null;
 };
 
@@ -57,6 +60,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+function projectAllowanceTiming(value: unknown): ClockAllowanceTiming | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || !isFiniteNumber(value.turnNumber) ||
+    !Number.isInteger(value.turnNumber) || value.turnNumber < 0 ||
+    !isFiniteNumber(value.releasedAtMs) || !isRecord(value.chargeStartsAtMsByPlayerId)) {
+    throw new Error('Clock allowance timing is invalid');
+  }
+  const chargeStartsAtMsByPlayerId: Record<string, number> = {};
+  for (const [playerId, boundary] of Object.entries(value.chargeStartsAtMsByPlayerId)) {
+    if (!isFiniteNumber(boundary)) throw new Error('Clock charge start must be finite');
+    chargeStartsAtMsByPlayerId[playerId] = boundary;
+  }
+  return { turnNumber: value.turnNumber, releasedAtMs: value.releasedAtMs, chargeStartsAtMsByPlayerId };
 }
 
 function copyOptionalSpeciesField(
@@ -227,6 +245,7 @@ export function projectGameStateHead(
           "Canonical game clock turnNumber must be non-negative",
         );
       }
+      const allowance = projectAllowanceTiming(getCurrentClockAllowance(state));
       clockInputs = {
         remainingMsByPlayerId: projectRemainingMsByPlayerId(
           rawClock.remainingMsByPlayerId,
@@ -238,6 +257,7 @@ export function projectGameStateHead(
         phaseReadiness: projectPhaseReadiness(gameData.phaseReadiness),
         phaseHold: projectPhaseHold(turnData.phaseHold),
         missionIntroPending: missionAssignment?.introPending === true,
+        ...(allowance ? { allowance } : {}),
       };
     }
 
@@ -311,6 +331,7 @@ export function parsePersistedGameStateHead(
       return null;
     }
     try {
+      const allowance = projectAllowanceTiming(value.clockInputs.allowance);
       clockInputs = {
         remainingMsByPlayerId: projectRemainingMsByPlayerId(
           value.clockInputs.remainingMsByPlayerId,
@@ -325,6 +346,7 @@ export function parsePersistedGameStateHead(
           holdReason: rawPhaseHold.holdReason as string,
         },
         missionIntroPending: value.clockInputs.missionIntroPending,
+        ...(allowance ? { allowance } : {}),
       };
     } catch {
       return null;
@@ -380,6 +402,7 @@ export function projectStoredGameStateHeadResponse(
       clock: {
         remainingMsByPlayerId: head.clockInputs.remainingMsByPlayerId,
         lastUpdateAtMs: head.clockInputs.lastUpdateAtMs,
+        ...(head.clockInputs.allowance ? { allowance: head.clockInputs.allowance } : {}),
       },
     },
   };
@@ -399,6 +422,7 @@ export function projectStoredGameStateHeadResponse(
         remainingMsByPlayerId: clock.remainingMsByPlayerId ?? {},
         clocksAreLive: clocksAreLive(accruedState),
         serverNowMs: nowMs,
+        ...projectClockChargeStarts(accruedState),
       },
     },
     possibleTimeout,

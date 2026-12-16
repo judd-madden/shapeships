@@ -403,3 +403,29 @@ Deno.test('a genuinely newer completed resolution replaces N even before its cap
     type: 'sync', continuityKey: 'viewer-1', candidate: next,
   }).snapshot === next);
 });
+
+it.each([false, true])('timed heads with optional boundaries=%s retain unchanged-head request cadence', async boundaries => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const head = { gameId: 'g', stateRevision: 1, status: 'active', turnNumber: 3, phaseKey: 'battle.first_strike',
+    clock: { remainingMsByPlayerId: { p1: 60_000, p2: 60_000 }, clocksAreLive: true, serverNowMs: 100,
+      ...(boundaries ? { chargeStartsAtMsByPlayerId: { p1: 5_000, p2: 2_400 } } : {}) } };
+  const fetch = vi.fn<Parameters<typeof usePollingEffect>[0]['authenticatedGet']>()
+    .mockImplementation(async () => new Response(JSON.stringify(head)));
+  const accept = vi.fn();
+  const args: Parameters<typeof usePollingEffect>[0] = {
+    effectiveGameId: 'g', hasJoinedCurrentGame: true, authenticatedGet: fetch,
+    beginGameStateRequest: () => ({ requestSeq: 1, unlockEligible: false, resumeLockActivationRequestSeq: null }),
+    finishGameStateRequest: vi.fn(), maybeUnlockResumeSyncFromGameStateSuccess: vi.fn(), applyAuthoritativeRawState: accept,
+    shouldRetryGameStateRequestImmediately: () => false, isResumeSyncLocked: () => false,
+    maybeUnlockResumeSyncFromValidatedUnchangedHead: vi.fn(), hasAcceptedFullGameState: () => true,
+    getLastAcceptedFullFingerprint: () => head, getLastAcceptedFullSyncAtMs: () => 0, isGameStateRequestInFlight: () => false,
+    setLoading: vi.fn(), setError: vi.fn(), isFinished: false, isUntimedAuthoritative: false,
+    untimedPollingMode: 'active', foregroundResumeToken: 0,
+  };
+  effectsHarness.render(() => usePollingEffect(args));
+  await vi.advanceTimersByTimeAsync(0); expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1_999); expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1); expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls.every(([path]) => path === '/game-state-head/g')).toBe(true);
+  expect(accept).not.toHaveBeenCalled();
+});

@@ -27,11 +27,19 @@ describe('health-bar sequence preparation and elapsed sampling', () => {
     }
     expect(fast.final).toEqual(normal.final); expect(fast.durationMs).toBeCloseTo(normal.durationMs * 0.65);
   });
-  it('terminal sequences always use Normal durations even when Fast is requested', () => {
+  it('terminal sequences honor Fast while retaining Normal geometry', () => {
     const source = sequence('ordinary'); const snapshot = { ...source.snapshot, outcome: { ...source.snapshot.outcome, isTerminal: true } };
     const fast = prepareHealthBarSequence(snapshot, source.scales, null, 0, 0.65);
     const normal = prepareHealthBarSequence(snapshot, source.scales);
-    expect(fast.durationScale).toBe(1); expect(fast.stages).toEqual(normal.stages); expect(fast.durationMs).toBe(normal.durationMs);
+    expect(fast.durationScale).toBe(0.65); expect(fast.final).toEqual(normal.final);
+    expect(fast.durationMs).toBeCloseTo(normal.durationMs * 0.65);
+    expect(fast.stages.map(stage => stage.name)).toEqual(normal.stages.map(stage => stage.name));
+    for (let i = 0; i < normal.stages.length; i++) {
+      expect(fast.stages[i].durationMs).toBeCloseTo(normal.stages[i].durationMs * 0.65);
+      expect(fast.stages[i].from).toEqual(normal.stages[i].from); expect(fast.stages[i].to).toEqual(normal.stages[i].to);
+    }
+    const explicitNormal = prepareHealthBarSequence(snapshot, source.scales, null, 0, 1);
+    expect(explicitNormal).toEqual(normal);
   });
   it('carries the retained floor through missing or shallower outgoing scales without affecting standalone scenarios', () => {
     const source = sequence('ordinary');

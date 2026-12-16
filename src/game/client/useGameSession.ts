@@ -22,6 +22,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { attemptMobileGameFullscreen } from '../../utils/mobileFullscreen';
+import { getPlayerPreference } from './preferences/playerPreferences';
 import {
   authenticatedGet as sessionGet, authenticatedPost as sessionPost, ensureSession as sessionEnsure,
   getSessionGeneration, getSessionToken, SessionRequestError,
@@ -1959,7 +1960,8 @@ export function useGameSession(
   async function submitIntent(body: any, timeoutMs?: number): Promise<Response> {
     const context = captureFullStateRequestContext();
     if (!context.isCurrent() || body.gameId !== context.gameId) throw new SessionRequestError('Session changed.', 'SESSION_CHANGED');
-    const response = await authenticatedPost('/intent', { ...body, responseView: 'full-v1' }, timeoutMs);
+    const response = await authenticatedPost('/intent', { ...body, responseView: 'full-v1',
+      presentationMode: getPlayerPreference('fastModeEnabled') ? 'fast' : 'normal' }, timeoutMs);
     if (!context.isCurrent()) throw new SessionRequestError('Session changed.', 'SESSION_CHANGED');
     intentResponseContextRef.current.set(response, context);
     return response;

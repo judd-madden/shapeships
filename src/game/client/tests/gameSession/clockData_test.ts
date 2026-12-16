@@ -155,3 +155,16 @@ Deno.test('ordinary projected live clocks remain live', () => {
     serverNowMs: 400,
   });
 });
+
+Deno.test('charge boundaries follow the selected clock without changing legacy omission', () => {
+  const legacy = { gameData: { clock: { remainingMsByPlayerId: { p1: 60_000 }, lastUpdateAtMs: 100,
+    clocksAreLive: true, chargeStartsAtMsByPlayerId: { p1: 1_000 } } } };
+  const root = { remainingMsByPlayerId: { p1: 50_000 }, clocksAreLive: true, serverNowMs: 200,
+    chargeStartsAtMsByPlayerId: { p1: 2_000 } };
+  const publicClock = { ...root, chargeStartsAtMsByPlayerId: { p1: 3_000 } };
+  assertDeepEqual(getClockData(legacy).chargeStartsAtMsByPlayerId, { p1: 1_000 });
+  assertDeepEqual(getClockData({ ...legacy, clock: root }).chargeStartsAtMsByPlayerId, { p1: 2_000 });
+  assertDeepEqual(getClockData({ ...legacy, clock: root, publicState: { clock: publicClock } }).chargeStartsAtMsByPlayerId, { p1: 3_000 });
+  const { chargeStartsAtMsByPlayerId: _omit, ...withoutBoundary } = root;
+  assertEqual(Object.hasOwn(getClockData({ ...legacy, clock: withoutBoundary }), 'chargeStartsAtMsByPlayerId'), false);
+});

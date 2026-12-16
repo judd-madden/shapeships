@@ -1,5 +1,6 @@
 import { PHASE_SEQUENCE, type PhaseKey, type MajorPhase, type SubPhase } from '../../engine_shared/phase/PhaseTable.ts';
 import { applyIncrementForTurn } from '../clock/clock.ts';
+import { latchClockAllowance } from '../clock/clockAllowance.ts';
 import { createBattleLogFinalizeTurnEvent } from '../state/battleLogHistory.ts';
 import { debugLog } from '../../utils/serverLogger.ts';
 import { anyPlayerIsCubeEligible } from './cubeDiceManipulation.ts';
@@ -246,7 +247,7 @@ export function advancePhaseCore(state: GameState, nowMs?: number): AdvanceResul
       },
     };
     
-    const cleared = clearReadiness(setupExit);
+    const cleared = latchClockAllowance(clearReadiness(setupExit), nowMs ?? Date.now());
     
     debugLog(`[advancePhaseCore] Setup exit: ${from} → build.dice_roll (turn set to ${turnNumber})`);
     
@@ -385,7 +386,7 @@ export function advancePhaseCore(state: GameState, nowMs?: number): AdvanceResul
     // Apply clock increment ONCE per player per turn
     bumped = applyIncrementForTurn(bumped, turnNumber);
 
-    const cleared = clearReadiness(bumped);
+    const cleared = latchClockAllowance(clearReadiness(bumped), nowMs ?? Date.now());
     
     debugLog(`[advancePhaseCore] Turn bump: ${from} → build.dice_roll (turn ${prevTurn} → ${turnNumber})`);
     

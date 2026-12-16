@@ -1,3 +1,8 @@
+import { getPhaseHold, getTurnNumber } from '../../gameSession/selectors';
+import { prepareResolvedHealthCapture, captureResolvedHealthSnapshot, buildSettledHealthPresentation,
+  isTerminalHealthBarPresentationPending } from '../../gameSession/resolvedHealth';
+import { createHealthBarAnimationController } from '../../../display/healthBars/healthBarAnimationController';
+import { syncSessionHealthBarController } from '../../../display/healthBars/useSessionHealthBarPresentation';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { FAST, NORMAL } from '../../gameSession/clienteffects/turnPhasePresentationTiming';
@@ -171,7 +176,7 @@ it('replacement and unmount cancel obsolete card safety callbacks', () => {
   harness.reset(); expect(vi.getTimerCount()).toBe(0);
 });
 
-it('terminal Fast shortens only the card, preserving terminal indicator timing', () => {
+it('terminal Fast retains its captured profile and card deadline, preserving terminal indicator timing', () => {
   const input = endInput(true);
   const read = () => harness.render(() => {
     const end = useEndOfTurnPresentation(input);
@@ -300,3 +305,57 @@ it('preserves the inspected Normal indicator timestamps including its two animat
     [3600, 'dice_roll', 0, 'idle', 0], [4000, 'dice_roll', 0, 'idle', 0], [4052, 'drawing', 1, 'idle', 300],
   ]);
 });
+
+// Exercise the production synchronous claim before its queued capture state renders.
+it.each([false, true].flatMap(fast => (['intent', 'poll'] as const).map(source => ({ fast, source }))))(
+  'terminal $source capture forwards the frozen Fast=$fast scale on first acceptance', ({ fast, source }) => {
+    const identity = { gameId: 'g', viewerId: 'p1', viewerRole: 'player' as const, leftPlayerId: 'p1', rightPlayerId: 'p2' };
+    const state = { gameId: 'g', turnNumber: 2, phaseKey: 'battle.end_of_turn_resolution', status: 'finished',
+      result: 'win', resultReason: 'decisive', winnerPlayerId: 'p1',
+      players: [{ id: 'p1', role: 'player', health: 20, maxHealth: 30 }, { id: 'p2', role: 'player', health: -5, maxHealth: 30 }],
+      gameData: { lastTurnHealthResolution: { resolvedTurnNumber: 2,
+        finalHealthByPlayerId: { p1: 20, p2: -5 }, maxHealthByPlayerId: { p1: 30, p2: 30 } },
+        lastTurnDamageByPlayerId: { p1: 5, p2: 30 }, lastTurnHealByPlayerId: { p1: 0, p2: 0 },
+        lastTurnNetByPlayerId: { p1: -5, p2: -30 } } };
+    const scope: Record<string, any> = { resolvedHealthIdentity: identity, resolvedHealthContinuityKey: 'c',
+      resolvedHealthContinuityKeyRef: { current: 'c' }, rawState: { gameId: 'g', turnNumber: 2 },
+      isBootstrapping: false, untimedPollingMode: 'active', resumeSyncLocked: false,
+      setObservedResolvedHealthTurn: vi.fn(), getTurnNumber, getPhaseHold, prepareResolvedHealthCapture, captureResolvedHealthSnapshot,
+      terminalHealthBarCandidateRef: { current: null }, pendingResolvedHealthCapture: null,
+      setResolvedHealthRecoveryVersion: vi.fn(), setPendingResolvedHealthCapture: vi.fn() };
+    const production = ts.createSourceFile('session.ts', readFileSync(new URL('../../useGameSession.ts', import.meta.url), 'utf8'),
+      ts.ScriptTarget.Latest, true);
+    let selected: ts.FunctionDeclaration | undefined;
+    const visit = (node: ts.Node) => { if (ts.isFunctionDeclaration(node) && node.name?.text === 'captureHealthResolution') selected = node;
+      ts.forEachChild(node, visit); };
+    visit(production);
+    const compiled = ts.transpileModule('const selected = (' + selected!.getText(production) + ');',
+      { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+    const capture = new Function(...Object.keys(scope), compiled + '\nreturn selected;')(...Object.values(scope));
+    capture(state, 2, source);
+    const claimed = scope.terminalHealthBarCandidateRef.current;
+    expect(claimed?.outcome.isTerminal).toBe(true);
+    expect(claimed?.source).toBe(source); expect(scope.setPendingResolvedHealthCapture).toHaveBeenCalledOnce();
+    expect(isTerminalHealthBarPresentationPending({ enabled: true, continuityKey: 'c', snapshot: claimed, completion: null })).toBe(true);
+    const args = endInput(fast); args.turnNumber = 2;
+    const read = () => harness.render(() => useEndOfTurnPresentation(args)); read();
+    args.isFinished = true; args.resolvedHealthCandidate = claimed;
+    args.resolvedHealthContinuityKey = 'c'; args.resolvedHealthPendingTurnNumber = 2;
+    const end = read(), profile = end.resolutionPresentation ?? end.turnPresentation;
+    expect(profile?.profile).toBe(fast ? FAST : NORMAL);
+    let now = 0, serial = 0; const frames = new Map<number, () => void>();
+    const advance = (ms: number) => { now += ms; const work = [...frames.values()]; frames.clear(); work.forEach(run => run()); };
+    const controller = createHealthBarAnimationController({ animateSettledNumbers: true,
+      scheduler: { now: () => now, request: cb => { frames.set(++serial, cb); return serial; }, cancel: id => { frames.delete(id); } } });
+    const session = { identity, continuityKey: 'c', observedResolvedTurnNumber: 2,
+      settled: buildSettledHealthPresentation(state, identity) };
+    syncSessionHealthBarController(controller, { mode: 'live', snapshot: claimed }, session, true, undefined, profile);
+    const sequence = controller.getSnapshot().sequence!;
+    expect(sequence.durationScale).toBe(fast ? 0.65 : 1);
+    args.fastModeEnabled = !fast;
+    expect(read().resolutionPresentation).toBe(end.resolutionPresentation);
+    advance(sequence.durationMs); advance(300 * sequence.durationScale);
+    expect(isTerminalHealthBarPresentationPending({ enabled: true, continuityKey: 'c', snapshot: claimed,
+      completion: controller.getSnapshot().presentationCompletion })).toBe(false);
+    controller.dispose();
+  });

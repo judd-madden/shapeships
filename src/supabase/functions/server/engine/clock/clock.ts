@@ -10,6 +10,7 @@
  */
 
 import { MISSION_INTRO_GATE_ENABLED } from "../mission/MissionChallenge.ts";
+import { getCurrentClockAllowance, type ClockAllowance, type PresentationMode } from './clockAllowance.ts';
 
 // ============================================================================
 // CLOCK STATE INTERFACE
@@ -25,6 +26,8 @@ export interface ClockState {
   remainingMsByPlayerId: Record<string, number>;
   lastUpdateAtMs: number;
   incrementAppliedTurnByPlayerId: Record<string, number>;
+  presentationModeByPlayerId?: Record<string, PresentationMode>;
+  allowance?: ClockAllowance;
 }
 
 const LEGACY_DEFAULT_TIME_CONTROL: TimeControlConfig = {
@@ -259,7 +262,18 @@ export function accrueClocks(state: any, nowMs: number): any {
       ? earliestTimeoutBoundaryMs
       : elapsedMs;
 
-  const terminalAtMs = lastUpdateAtMs + applyElapsedMs;
+  const allowance = getCurrentClockAllowance(state);
+  const chargeStart = (playerId: string) => Math.max(lastUpdateAtMs,
+    allowance?.chargeStartsAtMsByPlayerId[playerId] ?? Number.NEGATIVE_INFINITY);
+  const deadline = (playerId: string) => chargeStart(playerId) + clock.remainingMsByPlayerId[playerId];
+  const earliestDeadline = allowance
+    ? Math.min(...runningPlayers.map((player: any) => deadline(player.id)))
+    : Number.POSITIVE_INFINITY;
+  const allowanceExpired = earliestDeadline <= nowMs;
+  // Keep legacy arithmetic (including backwards-time clamping) byte-compatible.
+  const terminalAtMs = allowance
+    ? allowanceExpired ? earliestDeadline : lastUpdateAtMs + elapsedMs
+    : lastUpdateAtMs + applyElapsedMs;
   const updatedRemainingMs: Record<string, number> = {
     ...clock.remainingMsByPlayerId,
   };
@@ -267,10 +281,12 @@ export function accrueClocks(state: any, nowMs: number): any {
   for (const player of runningPlayers) {
     const playerId = player.id;
     const currentTime = updatedRemainingMs[playerId];
-    updatedRemainingMs[playerId] = Math.max(0, currentTime - applyElapsedMs);
+    const chargedMs = allowance ? Math.max(0, terminalAtMs - chargeStart(playerId)) : applyElapsedMs;
+    updatedRemainingMs[playerId] = Math.max(0, currentTime - chargedMs);
   }
 
   const timedOut = runningPlayers.filter((player: any) => {
+    if (allowance) return allowanceExpired && deadline(player.id) === earliestDeadline;
     const ms = updatedRemainingMs[player.id];
     return typeof ms === 'number' && ms <= 0;
   });

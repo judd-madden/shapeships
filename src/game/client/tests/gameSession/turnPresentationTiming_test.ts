@@ -46,3 +46,10 @@ it('gives Fast outcomes an 800ms readable window and a 250ms exit ending at sett
   expect(background.exitDelayMs + background.exitDurationMs).toBe(1400);
   expect(card.exitEndMs - outcome.exitDelayMs).toBe(250);
 });
+
+it('pins server presentation allowance to both client READY profiles', async () => {
+  const { CLOCK_PRESENTATION_MS_BY_MODE } = await import('../../../../supabase/functions/server/engine/clock/clockAllowance');
+  expect(CLOCK_PRESENTATION_MS_BY_MODE).toEqual({ normal: 4000, fast: 1400 });
+  expect(CLOCK_PRESENTATION_MS_BY_MODE.normal).toBe(Math.max(NORMAL.healthCard.totalMs, NORMAL.diceSettledDelayMs));
+  expect(CLOCK_PRESENTATION_MS_BY_MODE.fast).toBe(Math.max(FAST.healthCard.totalMs, FAST.diceSettledDelayMs));
+});

@@ -88,6 +88,7 @@ export interface GameStateRequestMeta {
 }
 
 export interface GameStateClockSnapshot {
+  chargeStartsAtMsByPlayerId?: Record<string, number>;
   remainingMsByPlayerId: Record<string, number>;
   clocksAreLive: boolean;
   serverNowMs: number;

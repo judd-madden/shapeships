@@ -896,6 +896,7 @@ export function getConfiguredClockIncrementSeconds(state: any): number | null {
  * Extract clock data from server state
  */
 export function getClockData(state: any): {
+  chargeStartsAtMsByPlayerId?: Record<string, number>;
   remainingMsByPlayerId: Record<string, number>;
   clocksAreLive: boolean;
   serverNowMs: number;
@@ -954,5 +955,6 @@ export function getClockData(state: any): {
     remainingMsByPlayerId,
     clocksAreLive,
     serverNowMs,
+    ...(clock.chargeStartsAtMsByPlayerId ? { chargeStartsAtMsByPlayerId: clock.chargeStartsAtMsByPlayerId } : {}),
   };
 }

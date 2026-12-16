@@ -11,6 +11,7 @@ interface ClockPresentationArgs {
 interface ClockAnchor {
   gameId: string;
   snapshot: GameStateClockSnapshot;
+  appliedAtMs: number;
 }
 
 function getRawStateGameId(rawState: unknown): string | null {
@@ -47,6 +48,7 @@ export function useClockPresentation({
     setClockAnchor({
       gameId: effectiveGameId,
       snapshot: getClockData(rawState),
+      appliedAtMs: nextPresentationNowMs,
     });
     setPresentationNowMs(nextPresentationNowMs);
   }, [effectiveGameId, rawState]);
@@ -80,10 +82,15 @@ export function useClockPresentation({
         return formatClockMs(remainingMs);
       }
 
-      const elapsedMs = Math.max(0, presentationNowMs - activeSnapshot.serverNowMs);
+      const localElapsedMs = Math.max(0, presentationNowMs - clockAnchor!.appliedAtMs);
+      const serverNowEstimate = activeSnapshot.serverNowMs + localElapsedMs;
+      const boundary = activeSnapshot.chargeStartsAtMsByPlayerId?.[playerId];
+      const chargeFrom = Math.max(activeSnapshot.serverNowMs,
+        typeof boundary === 'number' && Number.isFinite(boundary) ? boundary : Number.NEGATIVE_INFINITY);
+      const elapsedMs = Math.max(0, serverNowEstimate - chargeFrom);
       return formatClockMs(Math.max(0, remainingMs - elapsedMs));
     },
-    [activeSnapshot, isFinished, presentationNowMs],
+    [activeSnapshot, clockAnchor, isFinished, presentationNowMs],
   );
 
   return {
