@@ -57,6 +57,12 @@ const DESKTOP_HEALTH_LAYOUT = Object.freeze({
   deltaPill: 'inline-flex h-[calc(1em+4px)] min-w-[2.57143em] items-center justify-center rounded-[6px] px-[4px] py-[2px] font-bold text-[var(--shapeships-black)]',
 });
 
+/** Owner-tunable spacing for the desktop/tablet bottom stats group. */
+const DESKTOP_STATS_LAYOUT = Object.freeze({
+  rowGap: 'gap-[1px] min-[1400px]:gap-[2px] min-[1920px]:gap-[4px]',
+  bottomMargin: 'mb-[4px] min-[1400px]:mb-[6px] min-[1920px]:mb-[8px] min-[2560px]:mb-[10px]',
+});
+
 interface BoardStageProps {
   desktopHealthPresentation: SessionHealthBarPresentation | null;
   desktopDicePresentation: DesktopDicePresentationProps;
@@ -148,7 +154,7 @@ function BoardStageFrame({
         inert={isChoosingSpecies || undefined}
         data-name="Health and Stats"
       >
-        {/* The measured bar region yields first; metric spacers then compress. */}
+        {/* The measured bar region yields first; health/dice spacers then compress. */}
         <div ref={centralStatsRef} className="absolute inset-0 flex flex-col items-center overflow-visible" data-name="Central Stats Content">
           {healthBars && centreLine ? (
             <div aria-hidden="true" data-name="Desktop Centre Line"
@@ -177,7 +183,6 @@ function BoardStageFrame({
             </div>
             <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
             {statsContent}
-            <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
           </div>
         </div>
       </div>
@@ -697,8 +702,8 @@ export function BoardStage({
         </div>
       }
       statsContent={
-        <>
-          {/* Keep real rows and yielding spacers in the same flex column. */}
+        <div className={cx('flex w-full shrink-0 flex-col items-center', DESKTOP_STATS_LAYOUT.rowGap, DESKTOP_STATS_LAYOUT.bottomMargin)}>
+          {/* Rows reserve their label lines so JOINING and ON EVEN appear without a shift. */}
           {/* Row envelopes stay mounted; presentation gates still withhold their contents. */}
           {/* Saved Lines */}
           <div className="content-stretch flex gap-[10px] items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:1] min-h-[calc(var(--ss-metric-value-height)+1lh)]" data-name="Saved Lines Group">
@@ -742,7 +747,6 @@ export function BoardStage({
             </div>
             </>) : null}
           </div>
-          <div aria-hidden="true" className="min-h-0 basis-[4px] shrink min-[1400px]:basis-[6px] min-[1920px]:basis-[12px]" />
 
           {/* Bonus */}
           <div className="content-stretch flex gap-[10px] items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:2] min-h-[calc(var(--ss-metric-value-height)+2lh)]" data-name="Bonus Group">
@@ -842,7 +846,6 @@ export function BoardStage({
             </div>
             </>) : null}
           </div>
-          <div aria-hidden="true" className="min-h-0 basis-[4px] shrink min-[1400px]:basis-[6px] min-[1920px]:basis-[12px]" />
 
             <div className="hidden min-h-[18px] shrink-0 items-center justify-center gap-[10px] text-[var(--shapeships-pastel-purple)] min-[1400px]:flex" data-name="Fleet Value Group">
               {vm.showTurnStartEconomyPresentation && vm.presentedFleetValue ? (<>
@@ -851,7 +854,7 @@ export function BoardStage({
               <span className="w-[86px] whitespace-nowrap text-left text-[18px] font-bold leading-none min-[1600px]:w-[100px]">{vm.presentedFleetValue.opponent}</span>
               </>) : null}
             </div>
-        </>
+        </div>
       }
     >
       <div className="col-start-1 row-start-2 flex min-h-0 min-w-0">
