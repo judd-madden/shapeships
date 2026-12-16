@@ -29,10 +29,7 @@ import {
   type BoardCombatBreakdownVm,
 } from './boardStage/boardStatPresentation';
 import { usePresentedFleetRevealPulse } from './boardStage/usePresentedFleetRevealPulse';
-import {
-  MatchupIntroPlayerOverlay,
-  MatchupIntroVersus,
-} from '../matchup/MatchupIntroPresentation';
+import { MatchupIntroPlayerOverlay } from '../matchup/MatchupIntroPresentation';
 import type { MatchupIntroViewModel } from '../../client/gameSession/matchupIntro';
 import {
   buildHealthBreakdownPresentation,
@@ -56,7 +53,8 @@ import {
 const DESKTOP_HEALTH_LAYOUT = Object.freeze({
   currentOffset: '[--ss-current-combat-offset:54.5px] xl:[--ss-current-combat-offset:57.5px] min-[87.5rem]:[--ss-current-combat-offset:60.25px] 2xl:[--ss-current-combat-offset:65.25px] min-[120rem]:[--ss-current-combat-offset:84px]',
   summaryGap: '[--ss-health-summary-gap:7.5px] min-[1400px]:[--ss-health-summary-gap:10px] min-[1920px]:[--ss-health-summary-gap:16px]',
-  deltaPill: 'inline-flex h-[1em] min-w-[2.57143em] items-center justify-center rounded-[6px] px-[4px] font-bold text-[var(--shapeships-black)]',
+  deltaRow: 'h-[calc(1em+4px)] my-[4px] text-[15px] min-[1400px]:text-[23px] min-[1920px]:text-[27px]',
+  deltaPill: 'inline-flex h-[calc(1em+4px)] min-w-[2.57143em] items-center justify-center rounded-[6px] px-[4px] py-[2px] font-bold text-[var(--shapeships-black)]',
 });
 
 interface BoardStageProps {
@@ -182,13 +180,6 @@ function BoardStageFrame({
             <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
           </div>
         </div>
-        {matchupIntro ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 top-[var(--ss-desktop-header-height)] z-20 flex items-center justify-center overflow-hidden select-none">
-            <div className="-translate-y-[29px]">
-              <MatchupIntroVersus matchupIntro={matchupIntro} variant="desktop" />
-            </div>
-          </div>
-        ) : null}
       </div>
       {children}
     </div>
@@ -438,7 +429,10 @@ function HealthTrigger({
       </span>
       <span
         aria-hidden={!delta.visible}
-        className="row-start-2 col-span-3 col-start-1 flex w-full h-[1em] items-center justify-center overflow-visible whitespace-nowrap text-center text-[16px] leading-none min-[1400px]:text-[24px] min-[1920px]:text-[28px]"
+        className={cx(
+          'row-start-2 col-span-3 col-start-1 flex w-full items-center justify-center overflow-visible whitespace-nowrap text-center leading-none',
+          DESKTOP_HEALTH_LAYOUT.deltaRow,
+        )}
         style={{
           opacity: delta.visible ? 1 : 0,
           pointerEvents: delta.visible ? 'auto' : 'none',

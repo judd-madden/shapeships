@@ -1210,8 +1210,7 @@ html:not(.app-ready) #root {
 /* --------------------------------------------------------------------------
    Main Bezier Timing
    -------------------------------------------------------------------------- */
-.ss-matchup-player,
-.ss-matchup-vs {
+.ss-matchup-player {
     --ss-matchup-entry-easing: cubic-bezier(.24,.74,.28,1);
     --ss-matchup-return-easing: cubic-bezier(0.05, 1, 0.1, 1);
 
@@ -1270,14 +1269,12 @@ html:not(.app-ready) #root {
 
 
 .ss-matchup-player--desktop .ss-matchup-name-shadow,
-.ss-matchup-player--desktop .ss-matchup-species-shadow,
-.ss-matchup-vs--desktop .ss-matchup-vs-shadow {
+.ss-matchup-player--desktop .ss-matchup-species-shadow {
     transform: translate(5px, 5px);
 }
 
 
-.ss-matchup-player--mobile .ss-matchup-name-shadow,
-.ss-matchup-vs--mobile .ss-matchup-vs-shadow {
+.ss-matchup-player--mobile .ss-matchup-name-shadow {
     transform: translate(3px, 3px);
 }
 
@@ -1435,36 +1432,6 @@ html:not(.app-ready) #root {
 
 
 /* --------------------------------------------------------------------------
-   VS
-
-   Keep the existing centre mask treatment for VS.
-   -------------------------------------------------------------------------- */
-
-
-.ss-matchup-vs {
-    animation: ssMatchupVs var(--ss-matchup-duration) both;
-}
-
-
-@keyframes ssMatchupVs {
-    0%,
-    30% {
-        clip-path: inset(100% 0 0 0);
-    }
-
-    46%,
-    82% {
-        clip-path: inset(0 0 0 0);
-    }
-
-    94%,
-    100% {
-        clip-path: inset(0 0 100% 0);
-    }
-}
-
-
-/* --------------------------------------------------------------------------
    Reduced motion
    -------------------------------------------------------------------------- */
 
@@ -1476,11 +1443,6 @@ html:not(.app-ready) #root {
 
 .ss-matchup-player[data-reduced-motion='true'] .ss-matchup-player-stack {
     animation: none;
-}
-
-
-.ss-matchup-vs[data-reduced-motion='true'] {
-    animation-name: ssMatchupReducedVs;
 }
 
 
@@ -1505,24 +1467,5 @@ html:not(.app-ready) #root {
         top: 50%;
         opacity: 0;
         transform: translate(-50%, -50%);
-    }
-}
-
-
-@keyframes ssMatchupReducedVs {
-    0% {
-        opacity: 0;
-        clip-path: none;
-    }
-
-    8%,
-    85% {
-        opacity: 1;
-        clip-path: none;
-    }
-
-    100% {
-        opacity: 0;
-        clip-path: none;
     }
 }

@@ -11,10 +11,7 @@ import type {
 import type { ShipDefId } from '../../types/ShipTypes.engine';
 import type { MatchupIntroViewModel } from '../../client/gameSession/matchupIntro';
 import { FleetArea, toSpeciesKey } from '../layout/boardStage/FleetArea';
-import {
-  MatchupIntroPlayerOverlay,
-  MatchupIntroVersus,
-} from '../matchup/MatchupIntroPresentation';
+import { MatchupIntroPlayerOverlay } from '../matchup/MatchupIntroPresentation';
 import { usePresentedFleetRevealPulse } from '../layout/boardStage/usePresentedFleetRevealPulse';
 import { TurnPhaseStatusStrip } from '../shared/TurnPhaseStatusStrip';
 import { MobileStatusRail } from './MobileStatusRail';
@@ -176,11 +173,6 @@ export function MobileBoardView({
           popoverExpanded={popoverExpanded}
           onPopoverToggle={onPopoverToggle}
         />
-        {matchupIntro ? (
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden select-none">
-            <MatchupIntroVersus matchupIntro={matchupIntro} variant="mobile" />
-          </div>
-        ) : null}
       </div>
       <div
         aria-label="Player fleet area"

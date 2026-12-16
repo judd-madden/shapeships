@@ -138,32 +138,3 @@ export function MatchupIntroPlayerOverlay({
     </>
   );
 }
-
-export function MatchupIntroVersus({
-  matchupIntro,
-  variant,
-}: {
-  matchupIntro: MatchupIntroViewModel;
-  variant: MatchupVariant;
-}) {
-  const prefersReducedMotion = usePrefersReducedMotion();
-  const className = variant === 'desktop' ? 'text-[100px]' : 'text-[50px]';
-
-  return (
-    <div
-      key={`${matchupIntro.presentationKey}:vs:${variant}`}
-      aria-hidden="true"
-      className={`ss-matchup-vs ss-matchup-vs--${variant} relative font-black italic leading-none ${className}`}
-      data-reduced-motion={prefersReducedMotion ? 'true' : 'false'}
-      style={animationStyle()}
-    >
-      <span
-        aria-hidden="true"
-        className="ss-matchup-shadow ss-matchup-vs-shadow absolute inset-0 text-[var(--shapeships-grey-50)] opacity-70"
-      >
-        vs
-      </span>
-      <span className="relative text-white">vs</span>
-    </div>
-  );
-}

@@ -15,6 +15,9 @@ import type { HealthBarOutcomeLabel, HealthBarOutcomePresentation } from './heal
 const HEALTH_BAR_OUTCOME_DESKTOP_ZERO_OFFSET_PX = 8;
 const HEALTH_BAR_OUTCOME_MOBILE_ZERO_OFFSET_PX = 8;
 
+/** Align the desktop zero line with the visual centre of the legend's 0 glyph. */
+const DESKTOP_LEGEND_ZERO_LINE_OFFSET_PX = -1;
+
 interface HealthBarSharedProps {
   readonly scale: Readonly<PreparedHealthBarScale>;
   readonly orientation: HealthBarOrientation;
@@ -128,7 +131,7 @@ export function HealthBarLegend({ scale, orientation, axisLength, legendLabels, 
       {zeroPosition !== null && (
         <span aria-hidden="true" data-health-legend-zero="desktop"
           className="pointer-events-none absolute inset-x-[4px] h-px -translate-y-1/2"
-          style={{ top: zeroPosition, opacity: 0.7,
+          style={{ top: zeroPosition + DESKTOP_LEGEND_ZERO_LINE_OFFSET_PX, opacity: 0.7,
             background: 'linear-gradient(to right, transparent, var(--shapeships-grey-70) 50%, transparent)' }} />
       )}
       {labels.map((tick) => (

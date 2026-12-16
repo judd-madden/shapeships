@@ -4,7 +4,7 @@
  * NO LOGIC - composition matching Figma design exactly (Pass 1.25)
  */
 
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BoardStage } from './BoardStage';
 import type { SessionHealthBarPresentation } from '../healthBars/useSessionHealthBarPresentation';
 import type { DesktopDicePresentationProps } from './boardStage/DesktopDicePresentation';
@@ -80,6 +80,9 @@ export function MainStage({
   onFastModeEnabledChange,
   onReturnToMainMenu
 }: MainStageProps) {
+  const mainStageRef = useRef<HTMLDivElement | null>(null);
+  const actionPanelFrameRef = useRef<HTMLDivElement | null>(null);
+  const [speciesCentreLineHeight, setSpeciesCentreLineHeight] = useState(0);
   const [postgameSurface, setPostgameSurface] = useState<PostgameSurface>(null);
   const [isSiphonInspectionOpen, setIsSiphonInspectionOpen] = useState(false);
   const [isMissionReopenOpen, setIsMissionReopenOpen] = useState(false);
@@ -100,6 +103,7 @@ export function MainStage({
       ? 'declaration'
       : 'reference';
   const isBoardMode = boardVm.mode === 'board';
+  const isChoosingSpecies = boardVm.mode === 'choose_species';
   const terminalHealthBarPending = desktopHealthPresentation?.sequence?.snapshot.outcome.isTerminal === true &&
     desktopHealthPresentation.presentationComplete !== true;
   const shouldShowInitialMission = Boolean(
@@ -210,6 +214,28 @@ export function MainStage({
     setIsMissionReopenOpen(false);
   }, [actionPanelVm.menu.phaseKey, actionPanelVm.menu.turnNumber]);
 
+  useLayoutEffect(() => {
+    if (!isChoosingSpecies) return;
+    const mainStage = mainStageRef.current;
+    const panelFrame = actionPanelFrameRef.current;
+    if (!mainStage || !panelFrame) return;
+
+    const measureSpeciesCentreLine = () => {
+      setSpeciesCentreLineHeight(Math.max(0,
+        panelFrame.getBoundingClientRect().top - mainStage.getBoundingClientRect().top,
+      ));
+    };
+    measureSpeciesCentreLine();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measureSpeciesCentreLine) : null;
+    observer?.observe(mainStage);
+    observer?.observe(panelFrame);
+    window.addEventListener('resize', measureSpeciesCentreLine);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measureSpeciesCentreLine);
+    };
+  }, [isChoosingSpecies]);
+
   useEffect(() => {
     if (
       missionChallenge === null ||
@@ -292,9 +318,15 @@ export function MainStage({
 
   return (
     <div
+      ref={mainStageRef}
       className="content-stretch flex flex-col items-center relative flex-1 min-w-0 min-h-0 h-full pt-[20px] pb-[25px] min-[768px]:max-[1599px]:pb-[16px]"
       data-name="Main Stage"
     >
+      {isChoosingSpecies && speciesCentreLineHeight > 0 ? (
+        <div aria-hidden="true" data-name="Species Selection Centre Line"
+          className="pointer-events-none absolute left-1/2 top-0 z-0 w-px -translate-x-1/2 bg-[var(--shapeships-grey-70)] opacity-50"
+          style={{ height: speciesCentreLineHeight }} />
+      ) : null}
       {/* Main Stage Wrapper */}
       <div
         className={`content-stretch flex flex-col grow items-center justify-between mb-[-24px] min-h-0 min-w-0 relative w-full z-20 ${
@@ -425,6 +457,7 @@ export function MainStage({
 
         {/* Action Panel Content */}
         <div
+          ref={actionPanelFrameRef}
           className={`bg-black h-[232px] 2xl:h-[302px] border-2 border-[var(--shapeships-grey-70)] border-solid relative rounded-bl-[10px] rounded-br-[10px] rounded-tl-[10px] w-full ${
             actionPanelVm.healthResolutionOverlay ? 'z-[70]' : 'z-10'
           }`}
