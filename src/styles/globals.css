@@ -1046,30 +1046,8 @@ html:not(.app-ready) #root {
   animation: ssToRightEntry 0.4s ease-out both;
 }
 
-/* ============================================================================
-   Dice: continuous slow rotation (whole game)
-   ========================================================================== */
-
-@keyframes ssDiceSlowSpin {
-    from {
-        transform: rotate(0deg);
-    }
-
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-/* Put on the rotating inner wrapper */
-.ss-dice-slow-spin {
-    transform-origin: center;
-    animation: ssDiceSlowSpin 1800s linear infinite; /* 30 minutes = 1800 seconds */
-    will-change: transform;
-}
-
 @media (prefers-reduced-motion: reduce) {
-    .ss-targeting-glow-pulse,
-    .ss-dice-slow-spin {
+    .ss-targeting-glow-pulse {
         animation: none;
     }
 }

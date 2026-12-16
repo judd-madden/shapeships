@@ -52,7 +52,7 @@ function DesktopDiceHelper({ slot, side, rollDurationMs }: {
         rollDurationMs={rollDurationMs}
         animateKey={isChronoswarm || slot.sourceShipDefId === 'CUB' ? slot.animateKey : undefined}
         className="!size-[var(--ss-helper-die-size)]"
-        enableRotate={false}
+        rollSpin={false}
       />
     );
   };
@@ -228,7 +228,7 @@ export function DesktopDicePresentation({
     >
       {/* Helpers are out of flow: the main die and neighbouring rows never shift. */}
       <div ref={mainDieRef} className="relative size-[var(--ss-main-die-size)] shrink-0 overflow-visible">
-        <Dice value={diceValue} animateKey={diceAnimateKey} rollDurationMs={diceRollDurationMs} className="!size-[var(--ss-main-die-size)]" />
+        <Dice rollSpin value={diceValue} animateKey={diceAnimateKey} rollDurationMs={diceRollDurationMs} className="!size-[var(--ss-main-die-size)]" />
         <div className="pointer-events-none absolute right-[calc(100%+var(--ss-dice-helper-gap))] top-1/2 w-max -translate-y-1/2">
           <div className="flex flex-nowrap items-center gap-[var(--ss-dice-helper-gap)]">
             {diceManipulationSlots.left.map((slot) => (

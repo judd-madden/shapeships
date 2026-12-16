@@ -40,7 +40,7 @@ function DiceChoiceColumn({
       <Dice
         value={option.value}
         className={isMobile ? '!size-[70px]' : '!size-[100px]'}
-        enableRotate={false}
+        rollSpin={false}
       />
       <ActionButton
         label={label}

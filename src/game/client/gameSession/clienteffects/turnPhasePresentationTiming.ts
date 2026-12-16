@@ -63,9 +63,14 @@ const normalCard: HealthResolutionMotion = Object.freeze({
   playerOutcome: Object.freeze({ startMs: 900, durationMs: 300 }),
   movementPx: 3, enterEase: 'cubic-bezier(0.16, 1, 0.3, 1)', exitEase: 'cubic-bezier(0.7, 0, 0.84, 0)',
 });
-/** Preserve the six visible faces and the exact Normal cadence. */
+export const DICE_FACE_FLASH_COUNT = Object.freeze({ normal: 6, fast: 4 });
+
+export function getDiceFaceFlashCount(rollDurationMs: number): number {
+  return rollDurationMs <= 500 ? DICE_FACE_FLASH_COUNT.fast : DICE_FACE_FLASH_COUNT.normal;
+}
+
 export function getDiceFaceStepMs(rollDurationMs: number): number {
-  return rollDurationMs * 180 / DICE_VISUAL_ROLL_DURATION_MS;
+  return rollDurationMs / getDiceFaceFlashCount(rollDurationMs);
 }
 function profile(mode: TurnPresentationTimingProfile['mode']): TurnPresentationTimingProfile {
   const fast = mode === 'FAST';

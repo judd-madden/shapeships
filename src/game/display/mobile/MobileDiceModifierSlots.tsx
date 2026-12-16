@@ -97,7 +97,7 @@ function DiceStack({
           rollDurationMs={rollDurationMs}
           animateKey={isAnimatedModifier ? slot.animateKey : undefined}
           className="h-[22px] w-[22px]"
-          enableRotate={false}
+          rollSpin={false}
         />
       ))}
     </div>

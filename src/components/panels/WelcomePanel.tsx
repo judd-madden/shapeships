@@ -29,7 +29,7 @@ export function WelcomePanel() {
               value={face}
               animateOnMount={!prefersReducedMotion}
               animateKey="welcome-mount"
-              enableRotate={false}
+              rollSpin={false}
               className="size-[89px]! md:size-[173px]!"
             />
           </div>

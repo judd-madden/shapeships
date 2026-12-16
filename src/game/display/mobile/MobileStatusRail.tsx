@@ -440,7 +440,7 @@ export function MobileStatusRailFrame({
               animateKey={diceAnimateKey}
               rollDurationMs={diceRollDurationMs}
               className="w-[52px] h-[52px]"
-              enableRotate={false}
+              rollSpin={false}
             />
             {isFirstTurnBuildHelperMounted && (
               <div

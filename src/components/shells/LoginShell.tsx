@@ -13,6 +13,7 @@ import { PlayersIcon } from '../ui/primitives/icons/PlayersIcon';
 import { ClockIcon } from '../ui/primitives/icons/ClockIcon';
 import { LogoIcon } from '../ui/primitives/icons/LogoIcon';
 import { Dice } from '../ui/primitives/dice/Dice';
+import { usePrefersReducedMotion } from '../../game/display/shared/usePrefersReducedMotion';
 
 interface LoginShellProps {
   actions: EntryAccountActions;
@@ -28,6 +29,8 @@ interface LoginShellProps {
 
 export function LoginShell({ actions, notice, rememberedUnavailable, onNoticeConsumed, onNameSubmit,
   onEntered, onBusyChange, onAttempt, primaryCtaLabel = 'PLAY' }: LoginShellProps) {
+  const [face] = useState<1 | 2 | 3 | 4 | 5 | 6>(() => (Math.floor(Math.random() * 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6);
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [passwordChange, setPasswordChange] = useState<PasswordChangeContext | null>(null);
   const [entry, setEntry] = useState({ notice, captchaRequired: false });
   useEffect(() => () => actions.leaveSignIn(), [actions]);
@@ -56,7 +59,7 @@ export function LoginShell({ actions, notice, rememberedUnavailable, onNoticeCon
 
               {/* Feature 3: Space autobattler */}
               <div className="flex relative max-w-[260px] shrink-0 items-center gap-[6px] sm:gap-[12px]">
-                <Dice value={3} className="w-[32px] h-[30px] sm:w-[48px] sm:h-[45px] shrink-0" enableRotate={false}/>
+                <Dice value={face} animateOnMount={!prefersReducedMotion} animateKey="login-mount" className="w-[32px] h-[30px] sm:w-[48px] sm:h-[45px] shrink-0" rollSpin={false}/>
                 <h2 className="relative shrink-0 font-medium text-[16px] leading-[18px] not-italic sm:text-[21px] sm:leading-[24px]">
                   Free Space Autobattler
                 </h2>

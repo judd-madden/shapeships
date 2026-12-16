@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBoardStatHover } from '../../layout/boardStage/useBoardStatHover';
 import { calculateBoardStatHoverLayout } from '../../layout/boardStage/boardStatPresentation';
 import { DesktopDicePresentation, type DesktopDicePresentationProps } from '../../layout/boardStage/DesktopDicePresentation';
+import { MobileDiceModifierSlots } from '../../mobile/MobileDiceModifierSlots';
+import { Dice } from '../../../../components/ui/primitives';
 import { BoardStage } from '../../layout/BoardStage';
 import { MainStage } from '../../layout/MainStage';
 import { HealthBarPair } from '../../healthBars/HealthBar';
@@ -516,6 +518,34 @@ describe('explicit desktop guidance layout refs', () => {
   const guidance = (tree: ReactNode) => elements(tree).find((element) => element.props['aria-hidden'] !== undefined);
 
   beforeEach(() => { die.bounds = rect(400, 200, 64, 64); card.bounds = rect(0, 0, 290, 160); });
+
+  it.each([1000, 500])('forwards captured %s ms to desktop/mobile helpers, with only CHR and CUB rolling', (duration) => {
+    const slots = (['CHR', 'CUB', 'KNO', 'LEV'] as const).map((sourceShipDefId) => ({
+      sourceShipDefId, diceValues: [2 as const], animateKey: 'turn-2',
+    }));
+    const collectDice = (tree: ReactNode): ReactElement<any>[] => elements(tree).flatMap((element) => {
+      if (element.type === Dice) return [element];
+      if (typeof element.type === 'function' &&
+        ['DesktopDiceHelper', 'MobileDiceModifierGroup', 'DiceStack'].includes(element.type.name)) {
+        return collectDice((element.type as (props: any) => ReactNode)(element.props));
+      }
+      return [];
+    });
+    const desktop = collectDice(renderDice({ diceRollDurationMs: duration,
+      diceManipulationSlots: { left: slots.slice(0, 2), right: slots.slice(2) } }));
+    expect(desktop).toHaveLength(5);
+    expect(desktop[0].props.rollSpin).toBe(true);
+    expect(desktop[0].props.rollDurationMs).toBe(duration);
+    const mobile = [0, 2].flatMap((offset) => collectDice(MobileDiceModifierSlots({
+      slots: { top: slots[offset], bottom: slots[offset + 1] }, rollDurationMs: duration,
+    })));
+    for (const helpers of [desktop.slice(1), mobile]) {
+      expect(helpers).toHaveLength(4);
+      expect(helpers.map((helper) => helper.props.rollDurationMs)).toEqual([duration, duration, duration, duration]);
+      expect(helpers.map((helper) => helper.props.animateKey)).toEqual(['turn-2', 'turn-2', undefined, undefined]);
+      expect(helpers.every((helper) => helper.props.rollSpin === false)).toBe(true);
+    }
+  });
 
   it('remeasures guidance from bar/root resize, flips/clamps and cleans up', () => {
     renderDice();

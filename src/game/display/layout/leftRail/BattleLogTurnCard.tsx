@@ -153,7 +153,7 @@ export function BattleLogTurnCard({ turn }: BattleLogTurnCardProps) {
             <Dice
               value={turn.diceValue as 1 | 2 | 3 | 4 | 5 | 6}
               className="!size-[30px] 2xl:!size-[36px] shrink-0"
-              enableRotate={false}
+              rollSpin={false}
             />
           ) : (
             <div aria-hidden="true" className="size-[36px]" />
