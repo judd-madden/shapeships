@@ -110,6 +110,7 @@ export function HealthBarLegend({ scale, orientation, axisLength, legendLabels, 
   const compact = !desktop && compactMobile;
   const length = healthBarAxisLength(axisLength);
   const labels = legendLabels ?? calculateHealthBarLegend(scale, { orientation, axisLength: length });
+  const zeroPosition = desktop ? healthBarValuePosition(scale, 0, 'desktop', length) : null;
   return (
     <div
         aria-label="Shared health scale"
@@ -124,8 +125,14 @@ export function HealthBarLegend({ scale, orientation, axisLength, legendLabels, 
           fontSize: desktop ? 12 : 9,
         }}
       >
+      {zeroPosition !== null && (
+        <span aria-hidden="true" data-health-legend-zero="desktop"
+          className="pointer-events-none absolute inset-x-[4px] h-px -translate-y-1/2"
+          style={{ top: zeroPosition, opacity: 0.7,
+            background: 'linear-gradient(to right, transparent, var(--shapeships-grey-70) 50%, transparent)' }} />
+      )}
       {labels.map((tick) => (
-        <span key={tick.value} data-health-tick={tick.value} className={`absolute whitespace-nowrap${desktop ? ' bg-black' : ''}${compact ? '' : ' py-[2px]'}`}
+        <span key={tick.value} data-health-tick={tick.value} className={`absolute whitespace-nowrap${desktop ? ' bg-black px-[2px]' : ''}${compact ? '' : ' py-[2px]'}`}
           style={{ opacity: 'opacity' in tick && typeof tick.opacity === 'number' ? tick.opacity : 1, ...(desktop
             ? { top: healthBarValuePosition(scale, tick.value, orientation, length)!, left: '50%', transform: 'translate(-50%, -50%)' }
             : { left: healthBarValuePosition(scale, tick.value, orientation, length)!, top: '50%', transform: 'translate(-50%, -50%)' }) }}>

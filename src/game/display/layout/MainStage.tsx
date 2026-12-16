@@ -295,14 +295,6 @@ export function MainStage({
       className="content-stretch flex flex-col items-center relative flex-1 min-w-0 min-h-0 h-full pt-[20px] pb-[25px] min-[768px]:max-[1599px]:pb-[16px]"
       data-name="Main Stage"
     >
-      {/* Background vertical line */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--shapeships-grey-70)]"
-        />
-      </div>
-
       {/* Main Stage Wrapper */}
       <div
         className={`content-stretch flex flex-col grow items-center justify-between mb-[-24px] min-h-0 min-w-0 relative w-full z-20 ${

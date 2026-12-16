@@ -4,7 +4,7 @@
  * NO LOGIC - displays view-model data only (Pass 1.25)
  */
 
-import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type {
   BoardViewModel,
   GameSessionActions,
@@ -45,6 +45,7 @@ import {
   withoutWinStreakBreakdownRow,
 } from '../winStreak/winStreakPresentation';
 import { HealthBarPair } from '../healthBars/HealthBar';
+import { HEALTH_BAR_PADDING } from '../healthBars/healthBarPresentation';
 import { useHealthDeltaTransition } from '../healthBars/healthDeltaPulse';
 import { getResolvedHealthIdentityKey } from '../../client/gameSession/resolvedHealth';
 import {
@@ -105,6 +106,36 @@ function BoardStageFrame({
   matchupIntro,
   children,
 }: BoardStageFrameProps) {
+  const centralStatsRef = useRef<HTMLDivElement | null>(null);
+  const diceSlotRef = useRef<HTMLDivElement | null>(null);
+  const [centreLine, setCentreLine] = useState<{ top: number; height: number } | null>(null);
+
+  function measureCentreLine() {
+    const content = centralStatsRef.current;
+    const region = barRegionRef.current;
+    const diceSlot = diceSlotRef.current;
+    if (!content || !region || !diceSlot) return;
+    const contentRect = content.getBoundingClientRect();
+    const regionRect = region.getBoundingClientRect();
+    const diceRect = diceSlot.getBoundingClientRect();
+    // Exact maxima are mandatory ticks; transition maxima also map to the padded axis top.
+    const top = regionRect.top - contentRect.top + HEALTH_BAR_PADDING;
+    const bottom = diceRect.top - contentRect.top + diceRect.height / 2;
+    const next = regionRect.height > 0 && diceRect.height > 0 && bottom >= top
+      ? { top, height: bottom - top } : null;
+    setCentreLine((current) => current?.top === next?.top && current?.height === next?.height ? current : next);
+  }
+
+  useLayoutEffect(measureCentreLine);
+  useLayoutEffect(() => {
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measureCentreLine) : null;
+    for (const element of [centralStatsRef.current, barRegionRef.current, diceSlotRef.current]) {
+      if (element) observer?.observe(element);
+    }
+    window.addEventListener('resize', measureCentreLine);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measureCentreLine); };
+  }, [barRegionRef]);
+
   return (
     <div
       ref={boardRootRef}
@@ -120,25 +151,32 @@ function BoardStageFrame({
         data-name="Health and Stats"
       >
         {/* The measured bar region yields first; metric spacers then compress. */}
-        <div className="absolute inset-0 flex flex-col items-center overflow-visible" data-name="Central Stats Content">
+        <div ref={centralStatsRef} className="absolute inset-0 flex flex-col items-center overflow-visible" data-name="Central Stats Content">
+          {healthBars && centreLine ? (
+            <div aria-hidden="true" data-name="Desktop Centre Line"
+              className="pointer-events-none absolute left-1/2 z-0 w-px -translate-x-1/2 bg-[var(--shapeships-grey-70)] opacity-50"
+              style={centreLine} />
+          ) : null}
           <div
             ref={barRegionRef}
-            className="relative flex w-full min-h-[42px] basis-0 grow items-stretch justify-center min-[1400px]:min-h-[50px] min-[1920px]:min-h-[78px]"
+            className="relative z-10 flex w-full min-h-[42px] basis-0 grow items-stretch justify-center min-[1400px]:min-h-[50px] min-[1920px]:min-h-[78px]"
             data-name="Desktop Health Bar Region"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center">{healthBars}</div>
             {currentStatsContent}
           </div>
-          <div className="flex w-[var(--ss-board-center-width)] min-h-0 shrink flex-col items-center [--ss-metric-value-height:20px] min-[1400px]:[--ss-metric-value-height:24px] min-[1920px]:[--ss-metric-value-height:28px] min-[2220px]:[--ss-metric-value-height:32px]" data-name="Existing Board Stats">
+          <div className="relative z-10 flex w-[var(--ss-board-center-width)] min-h-0 shrink flex-col items-center [--ss-metric-value-height:20px] min-[1400px]:[--ss-metric-value-height:24px] min-[1920px]:[--ss-metric-value-height:28px] min-[2220px]:[--ss-metric-value-height:32px]" data-name="Existing Board Stats">
             <div aria-hidden="true" className="min-h-0 basis-[4px] shrink min-[1400px]:basis-[6px]" />
             {healthContent}
             <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
-            <DesktopDicePresentation
-              {...desktopDicePresentation}
-              boardRootRef={boardRootRef}
-              barRegionRef={barRegionRef}
-              guidanceSuppressed={isChoosingSpecies || Boolean(matchupIntro) || desktopDicePresentation.guidanceSuppressed}
-            />
+            <div ref={diceSlotRef} className="relative shrink-0">
+              <DesktopDicePresentation
+                {...desktopDicePresentation}
+                boardRootRef={boardRootRef}
+                barRegionRef={barRegionRef}
+                guidanceSuppressed={isChoosingSpecies || Boolean(matchupIntro) || desktopDicePresentation.guidanceSuppressed}
+              />
+            </div>
             <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
             {statsContent}
             <div aria-hidden="true" className="min-h-0 basis-[8px] shrink min-[1400px]:basis-[12px] min-[1920px]:basis-[16px] min-[2560px]:basis-[20px]" />
