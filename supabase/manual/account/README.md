@@ -8,8 +8,8 @@ Set 01 belongs to **22C.1, Server Pass**. These files are for Judd to paste into
 | --- | --- |
 | 01–04 | Existing account foundations, credentials, protection, preferences and owner operations; applied by Judd. |
 | 05 | 22D.1 account streaks: [forward](05-forward.sql), [single-SELECT verify](05-verify.sql), [empty-only rollback](05-rollback.sql). **Owner-reported:** Judd applied this live on 25 November 2026 after a private backup; verification PASS. It is used by the completed 22D.2 server/22D.3 client work. Planning-assistant PostgreSQL 17.6 evidence is recorded in the [Integration Review status](../../../src/documentation/plans/Phase%2022%20Addendum%20-%20Integration%20Review.md). Populated rollback refuses and requires backup restoration. |
-| 06 | 22F.1 account mission progress: [forward](06-forward.sql), [single-SELECT verify](06-verify.sql), [default-only rollback](06-rollback.sql). Owner-reported applied on 27 November 2026; use 06-verify until set 07 is applied. One preferences column, three service-only RPCs; populated rollback refuses and requires backup restoration. |
-| 07 | Phase 25.3 Fast Mode: [forward](07-forward.sql), [single-SELECT verify](07-verify.sql), [rollback](07-rollback.sql). Delivered unapplied; exact set 06 required. Coordinated SQL/function/client deployment; 07-verify supersedes 06-verify. |
+| 06 | 22F.1 account mission progress: [forward](06-forward.sql), [single-SELECT verify](06-verify.sql), [default-only rollback](06-rollback.sql). Owner-reported applied on 27 November 2026. 07-verify supersedes 06-verify since set 07; 06-verify fails by design after 07. One preferences column, three service-only RPCs; populated rollback refuses and requires backup restoration. |
+| 07 | Phase 25.3 Fast Mode: [forward](07-forward.sql), [single-SELECT verify](07-verify.sql), [rollback](07-rollback.sql). Owner-reported applied live on 16 December 2026 with the coordinated 25.3 function and client deploy; use 07-verify. Coordinated SQL/function/client deployment; 07-verify supersedes 06-verify. |
 
 ## Current owner routines (set 05)
 
@@ -389,6 +389,8 @@ SQL execution: **Not run — the planning assistant tests set 06 on PostgreSQL 1
 ## Set 07 — Phase 25.3 Fast Mode account rename
 
 **Mixed Pass; delivered unapplied.** Sets 01–06 are owner-reported applied. This is a coordinated account contract change, replacing the hidden Health Flash preference with Fast Mode. Never run these files through CLI migrations.
+
+Applied live 16 December 2026 (owner-reported).
 
 ### SQL contract and reversal
 

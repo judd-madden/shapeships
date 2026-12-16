@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { NORMAL } from '../../game/client/gameSession/clienteffects/turnPhasePresentationTiming';
 import type { ResolvedHealthSnapshot } from '../../game/client/gameSession/types';
 import { HealthBarPair } from '../../game/display/healthBars/HealthBar';
-import { HEALTH_BAR_ANIMATION_CONFIG, HEALTH_BAR_ANIMATION_DEV_CONFIG, healthBarEasing } from '../../game/display/healthBars/healthBarAnimationConfig';
+import { getHealthBarAnimationConfig, HEALTH_BAR_ANIMATION_DEV_CONFIG, healthBarEasing } from '../../game/display/healthBars/healthBarAnimationConfig';
 import { browserHealthBarScheduler, createHealthBarAnimationController, type HealthBarAnimationScheduler, type HealthBarPlaybackState } from '../../game/display/healthBars/healthBarAnimationController';
 import { prepareHealthBarScale, type HealthBarOrientation } from '../../game/display/healthBars/healthBarScale';
 import { interpolateHealthBarScale, prepareHealthBarLegendTransition, sampleHealthBarLegendTransition, type HealthBarScales } from '../../game/display/healthBars/healthBarScaleTransition';
@@ -11,6 +12,7 @@ import { HEALTH_BAR_EXAMPLES, HEALTH_BAR_EXAMPLE_AXIS_LENGTHS } from './healthBa
 
 export const HEALTH_BAR_SCALE_DEMO_ID = 'scale-change';
 const orientations = ['desktop', 'mobile'] as const;
+const normalTiming = getHealthBarAnimationConfig(NORMAL.healthBarDurationScale);
 const identity = { gameId: 'health-scale-demo', viewerId: 'a', viewerRole: 'player' as const, leftPlayerId: 'a', rightPlayerId: 'b' };
 const scaleDemoSnapshot: ResolvedHealthSnapshot = {
   identity, continuityKey: 'health-scale-demo', presentationKey: 'health-scale-demo', resolvedTurnNumber: 1,
@@ -23,7 +25,7 @@ function scaleDemoScales(expanded: boolean): HealthBarScales {
   const prepare = (orientation: HealthBarOrientation) => prepareHealthBarScale(expanded
     ? { mode: 'live', snapshot: scaleDemoSnapshot }
     : { mode: 'settled', identity, outcome: scaleDemoSnapshot.outcome,
-      left: { playerId: 'a', health: 25, maxHealth: 35 }, right: { playerId: 'b', health: 20, maxHealth: 50 } },
+      left: { playerId: 'a', health: 25, previousHealth: 25, maxHealth: 35 }, right: { playerId: 'b', health: 20, previousHealth: 20, maxHealth: 50 } },
   context, { orientation })!;
   return Object.freeze({ desktop: prepare('desktop'), mobile: prepare('mobile') });
 }
@@ -78,7 +80,7 @@ export function createAnimatedHealthBarGallery(scheduler: HealthBarAnimationSche
     handledCompletion = null;
     controller.reset(); // Explicit development replay; never caused by candidate release.
     controller.updateContext(example.presentation.snapshot);
-    controller.accept(example.presentation.snapshot, example.scales);
+    controller.accept(example.presentation.snapshot, example.scales, 0, NORMAL.healthBarDurationScale);
   };
   controller.subscribe(() => {
     const completion = controller.getSnapshot().completion;
@@ -91,8 +93,8 @@ export function createAnimatedHealthBarGallery(scheduler: HealthBarAnimationSche
     const to = expand ? expandedScales : narrowScales;
     const start = scheduler.now();
     const tick = () => {
-      const progress = motionEnabled && HEALTH_BAR_ANIMATION_CONFIG.scaleTransitionMs > 0
-        ? healthBarEasing(Math.min(1, (scheduler.now() - start) / HEALTH_BAR_ANIMATION_CONFIG.scaleTransitionMs)) : 1;
+      const progress = motionEnabled && normalTiming.scaleTransitionMs > 0
+        ? healthBarEasing(Math.min(1, (scheduler.now() - start) / normalTiming.scaleTransitionMs)) : 1;
       publish({ ...state, scaleDemo: { from, to, progress, scales: {
         desktop: interpolateHealthBarScale(from.desktop, to.desktop, progress),
         mobile: interpolateHealthBarScale(from.mobile, to.mobile, progress),

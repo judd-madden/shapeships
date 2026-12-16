@@ -95,7 +95,7 @@ function vm(): GameSessionViewModel {
       left: side('p1'), right: side('p2') } },
     resolvedHealthSession: { identity, continuityKey: 'ctx', observedResolvedTurnNumber: 3,
       settled: { mode: 'settled', identity, outcome,
-        left: { playerId: 'p1', health: 20, maxHealth: 35 }, right: { playerId: 'p2', health: 20, maxHealth: 35 } } },
+        left: { playerId: 'p1', health: 20, previousHealth: 20, maxHealth: 35 }, right: { playerId: 'p2', health: 20, previousHealth: 20, maxHealth: 35 } } },
   } as unknown as GameSessionViewModel;
 }
 
@@ -143,11 +143,11 @@ describe('session-owned terminal outcome reveal', () => {
     advance(1); view = read();
     expect(view.delta?.visible).toBe(true); expect(view.presentationComplete).toBe(false);
     expect(view.outcome).toBeNull(); expect(complete).not.toHaveBeenCalled();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale) / 2);
     expect(read().outcome).toBeNull();
     input.resolvedHealth = input.resolvedHealthSession!.settled;
     orientation = 'mobile'; expect(read().outcome).toBeNull();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale / 2); read(); view = read();
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * profile.healthBarDurationScale) / 2); read(); view = read();
     expect(view.outcome).toMatchObject({ left: { letters: 'NL' }, right: { letters: 'NV' }, opacity: 0 });
     expect(complete).toHaveBeenCalledOnce();
     advance(200); view = read(); expect(view.outcome?.opacity).toBeCloseTo(0.5);
@@ -190,7 +190,7 @@ describe('session-owned terminal outcome reveal', () => {
     input.resolvedHealthSession = { ...input.resolvedHealthSession!, settled };
     input.resolvedHealth = settled;
     expect(read().outcome).toBeNull();
-    advance(sequence.durationMs + HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs); read();
+    advance(sequence.durationMs + (HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale)); read();
     const view = read();
     expect(view.sequence).toBe(sequence);
     expect(view.outcome).toMatchObject({ left: { letters: 'V' }, right: { letters: 'L' }, opacity: 0 });
@@ -217,7 +217,7 @@ describe('session-owned terminal outcome reveal', () => {
     const read = () => render(() => useSessionHealthBarPresentation({ presentation: input.resolvedHealth,
       session: input.resolvedHealthSession, canAccept: true, onComplete: () => {} }))!;
     read(); const sequence = read().sequence!;
-    advance(sequence.durationMs + HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs); read(); read();
+    advance(sequence.durationMs + (HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale)); read(); read();
     advance(100); expect(read().outcome?.opacity).toBeCloseTo(0.25);
     const stale = [...frames.values()];
     const previous = input.resolvedHealthSession!;
@@ -245,7 +245,7 @@ describe('session-owned terminal outcome reveal', () => {
     const read = () => render(() => useSessionHealthBarPresentation({ presentation: input.resolvedHealth,
       session: input.resolvedHealthSession, canAccept: true, onComplete: () => {} }))!;
     read(); const sequence = read().sequence!;
-    advance(sequence.durationMs + HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs); read(); read();
+    advance(sequence.durationMs + (HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale)); read(); read();
     advance(100); expect(read().outcome?.opacity).toBeCloseTo(0.25);
     hooks.reattach(); await Promise.resolve();
     advance(100); expect(read().outcome?.opacity).toBeCloseTo(0.5);
@@ -267,7 +267,7 @@ describe('session-owned terminal outcome reveal', () => {
     expect(read().delta?.visible).toBe(true);
     expect(read().presentationComplete).toBe(false);
     input.resolvedHealth = input.resolvedHealthSession!.settled;
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     const moving = read();
     expect(moving.numbers.left).toBeGreaterThan(sequence.snapshot.left.finalHealth);
     expect(moving.numbers.left).toBeLessThan(sequence.snapshot.left.startHealth);
@@ -465,11 +465,11 @@ describe('session health presentation hooks and entry wiring', () => {
     // Conditional children may disappear, source may release and acceptance may close.
     source = input.resolvedHealthSession!.settled;
     canAccept = false;
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     expect(read()!.numbers.left).toBeCloseTo(25);
     hooks.reattach();
     expect(read()!.numbers.left).toBeCloseTo(25);
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     expect(read()!.numbers).toEqual({ left: 20, right: 20 });
     expect(read()!.presentationComplete).toBe(true);
     expect(completed).toHaveBeenCalledOnce();
@@ -579,7 +579,7 @@ describe('session health presentation hooks and entry wiring', () => {
     tree = screen();
     expect(desktop().props.desktopHealthPresentation.delta.visible).toBe(true);
     expect(runtime.options.healthBarCompletion).toBeNull();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     runtime.mobile = true; tree = screen();
     expect(mobile().props.healthBarPresentation.numbers.left).toBeCloseTo(25);
     expect(mobile().props.healthBarPresentation.sequence).toBe(sequence);
@@ -587,7 +587,7 @@ describe('session health presentation hooks and entry wiring', () => {
     runtime.mobile = false; tree = screen();
     expect(desktop().props.desktopHealthPresentation.numbers.left).toBeCloseTo(25);
     runtime.mobile = true; tree = screen();
-    advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     tree = screen(); tree = screen();
     expect(mobile().props.healthBarPresentation.numbers).toEqual({ left: 20, right: 20 });
     expect(mobile().props.healthBarPresentation.presentationComplete).toBe(true);
@@ -708,4 +708,25 @@ describe('session health presentation hooks and entry wiring', () => {
     expect(frames.size).toBe(1);
     hooks.unmount(); await Promise.resolve(); expect(frames.size).toBe(0);
   });
+});
+
+it('captures the settled marker before new resolution props arrive and shares it across layouts', () => {
+  const input = vm(), original = input.resolvedHealth!;
+  const originalSession = input.resolvedHealthSession!;
+  input.resolvedHealthSession = { ...originalSession, observedResolvedTurnNumber: null,
+    settled: { ...originalSession.settled!, left: { ...originalSession.settled!.left, health: 30, previousHealth: 25 },
+      right: { ...originalSession.settled!.right, health: 30, previousHealth: 25 } } };
+  input.resolvedHealth = input.resolvedHealthSession.settled;
+  let orientation: 'desktop' | 'mobile' = 'desktop';
+  const read = () => render(() => useSessionHealthBarPresentation({ presentation: input.resolvedHealth,
+    session: input.resolvedHealthSession, canAccept: true, orientation, onComplete: () => {} }))!;
+  expect(read().left.previous).toBe(25);
+  input.resolvedHealthSession = originalSession; input.resolvedHealth = original;
+  read(); const accepted = read();
+  expect(accepted.left.previous).toBe(25);
+  advance(97.5); expect(read().left.previous).toBeCloseTo(27.5);
+  orientation = 'mobile'; expect(read().left.previous).toBeCloseTo(27.5);
+  expect(read().sequence).toBe(accepted.sequence);
+  media.matches = true; media.addEventListener.mock.calls[0][1]();
+  expect(read().left.previous).toBe(30); expect(frames.size).toBe(0);
 });

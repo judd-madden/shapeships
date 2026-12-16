@@ -84,7 +84,7 @@ function profile(mode: TurnPresentationTimingProfile['mode']): TurnPresentationT
       playerName: Object.freeze({ startMs: 220, durationMs: 80 }),
       playerOutcome: Object.freeze({ startMs: 250, durationMs: 100 }),
     }) : normalCard,
-    healthBarDurationScale: fast ? 0.65 : 1, diceSoundLeadMs: fast ? 280 : 0,
+    healthBarDurationScale: fast ? 0.45 : 0.65, diceSoundLeadMs: fast ? 280 : 0,
     fleetFlash: Object.freeze({ holdMs: 2000, fadeMs: 400 }),
   });
 }

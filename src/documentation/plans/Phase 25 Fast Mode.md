@@ -4,7 +4,7 @@
 
 - **Owner:** Judd Madden
 - **Prepared:** 11 December 2026. Updated 13 December 2026 with the 25.0 investigation and the owner decisions that followed it.
-- **Status:** 25.0 is complete (report: `Phase 25 Addendum - Turn Speed Investigation.md`, approved 12 Dec). Owner decisions 13 Dec (§3, D19–D26). **25.1a (region pin) is next**, then 25.1c, then a live measurement that decides 25.1b.
+- **Status:** Complete — 16 December 2026. All passes live; see the Phase 25 closing record.
 - **Audience:** Codex working in the live Shapeships repository.
 - **Repository location:** `src/documentation/plans/Phase 25 Fast Mode.md`
 - **Pass types:**
@@ -166,14 +166,14 @@ Five booleans in `playerPreferences.ts`.
 | D1 | Phase order: 25.0 investigation → network and server → Fast Mode presentation → account rename → clock allowance → tuning (refined by D19–D22). | A |
 | D2 | Fast Mode is a viewer-side presentation preference, default Off. Gameplay, rules and outcomes are identical for everyone. The only server-visible effect is the declared mode used for the clock allowance (25.4). | A |
 | D3 | Same choreography, shorter: only artificial holds and presentation durations shrink; ship, star and interface animations keep their timing. | A |
-| D4 | **Health Flash** stays and is always on, **except under `prefers-reduced-motion`** (then no flash, in both modes). Its toggle is replaced by Fast Mode. **Its timing is not shortened in Fast for now** (Judd, 12 Dec; revisit in 25.2/25.5). | A |
+| D4 | **Health Flash** stays and is always on, **except under `prefers-reduced-motion`** (then no flash, in both modes). Its toggle is replaced by Fast Mode. **Its timing is not shortened in Fast for now** (Judd, 12 Dec; revisit in 25.2/25.5). Closed 16 Dec: unchanged in Fast. | A |
 | D5 | **Full rename** in the account: `fast_mode_enabled` / `fastModeEnabled`, every stored value reset to Off, no orphaned column. The old browser key `shapeships.boardFlashEnabled.v1` is deleted once by the client. | A |
 | D6 | Fast Mode is allowed everywhere, timed games included, with **a clock allowance per mode** so neither mode gains (§7). | A |
 | D7 | Fast target ≈ 1.4 s from Turn Resolution to READY. | A |
 | D8 | Dice sound file unchanged; in Fast the cue is scheduled so the rattle lines up with the shorter roll. | A |
 | D9 | Shorter card in Fast, with shorter entry and exit motion (not just a shorter hold). | A |
 | D10 | Toggle in the in-game menus only (desktop menu panel, mobile menu takeover), in Health Flash's place: Music, Sound, Fast Mode. | A |
-| D11 | Health bars in Fast run at **0.65×** duration (0.5× possible after tuning). | A |
+| D11 | Health bars: 0.65× Normal / 0.45× Fast (Judd, 16 Dec; 26.1 refinement). | A (amended 16 Dec) |
 | D12 | Game end: Fast shortens the card and the health bars; outcome letters and ship effects keep their timing (Judd, 16 Dec). | A (amended 16 Dec) |
 | D13 | Multiplayer polling changes only if light touch. | A |
 | D14 | One timing profile (Normal / Fast) feeds every timer in the chain; **Normal equals today's values exactly** (tested). | P |
@@ -368,15 +368,15 @@ Existing accounts start Off. Guests are unaffected except for the toggle swap.
 
 ## 10. Passes
 
-- **25.0 — Investigation (done 12 Dec).** Addendum TS1–TS13; regional model; baseline: server 989 + 16 steps, vitest 1,673 + 7 skipped, lint 0 / 28.
-- **25.1a — Region pin (Codex, Mixed, small).** §4.1. Ship independently (D21).
-- **25.1c — Computer-game polling (Codex, Client, small).** §4.2. Can follow 25.1a straight away.
-- **Measurement (Judd + Claude).** Live timings after 25.1a; decide 25.1b (D24).
-- **25.1b — Full action views (Codex, Mixed, medium; if approved).** §4.3.
-- **25.2 — Fast Mode presentation (Codex, Client).** §5.
-- **25.3 — Account rename (Codex, Mixed).** §6.
-- **25.4 — Clock allowance (Codex, Mixed).** §7.
-- **25.5 — Tuning and fixes.** After Claude's browser runs (desktop and mobile, both profiles) and Judd's device checks. Judd may adjust profile numbers by hand.
+- **25.0 — Investigation (done; approved 12 Dec).** Addendum TS1–TS13; regional model; baseline: server 989 + 16 steps, vitest 1,673 + 7 skipped, lint 0 / 28.
+- **25.1a — Region pin (Codex, Mixed, small).** Live 15 Dec. §4.1; shipped independently (D21).
+- **25.1c — Computer-game polling (Codex, Client, small).** Live 15 Dec. §4.2.
+- **Measurement (Judd + Claude).** Done 15 Dec: live timings after 25.1a; 25.1b approved and live (D24).
+- **25.1b — Full action views (Codex, Mixed, medium).** Approved and live 15 Dec. §4.3.
+- **25.2 — Fast Mode presentation (Codex, Client).** Live 15 Dec. §5.
+- **25.3 — Account rename (Codex, Mixed).** Live 16 Dec: SQL set 07 → function → client. §6.
+- **25.4 — Clock allowance (Codex, Mixed).** Live 16 Dec, including Fast final-turn bars. §7.
+- **25.5 — Tuning and fixes.** Closed 16 Dec without a code pass: final-turn bars in 25.4, bar speeds in 26.1, documentation in this close-out.
 
 ## 11. 25.0 outcome (summary)
 
@@ -425,9 +425,9 @@ The addendum `Phase 25 Addendum - Turn Speed Investigation.md` holds the request
 
 ## 13. Open items
 
-- **O1 — Minimum reveal time** in both profiles, decided in 25.2 after measurement.
-- **O5 — Fast card choreography** (tuned in 25.5).
-- **O6 — 25.1b go / no-go** after the live 25.1a measurement (D24).
+- **O1 — Resolved (15 Dec):** no minimum Reveal time in either profile.
+- **O5 — Closed (16 Dec):** Fast card choreography kept as shipped in 25.2.
+- **O6 — Resolved:** 25.1b approved after the live 25.1a measurement and live 15 Dec (D24).
 - **O7 — Resolved (16 Dec):** clock allowance network margin is **1,000 ms**, one server constant for every human player and both modes; tunable in 25.5.
 - **Resolved 13 Dec:** O2 session cache deferred (D23); O3 no automatic fallback (D20); O4 ship 25.1a independently (D21).
 
@@ -995,3 +995,62 @@ Guest and untimed play gain no requests, steps, waits, account dependency or fai
 | `git diff --check`, file scope and byte/EOL review | PASS; 27 changed/new files, original ending styles retained, mixed-file bare-LF counts unchanged. No config, SQL, environment or deployment changes. |
 
 **Not run — the planning assistant tests on the local stack; Judd checks live.** Remaining owner checks are timed Normal/Fast 5+3 computer games, two-browser multiplayer, near-zero expiry, full/head parity, stale 1216 clients, toggling while waiting, and Fast terminal bars/results. No dev server, browser runner, live project request, commit or ZIP was used.
+
+Pass 26.1 and R1–R4 refinements (16 December 2026, Client/UI): supersede D11 with Normal 0.65× / Fast 0.45× health bars and number tails; add an independent last-turn marker, regular side stats, responsive desktop spacing and delta pills. Refinements fix pill reservations and two-digit stability, introduce a shared 400ms delta pulse, and prefer resolution-time metadata for settled markers. Card/dice/READY/clock/ship-effect timing and the 400ms outcome fade remain unchanged; see the Phase 20 current contract and records.
+
+## Phase 25 closing record — 16 December 2026
+
+**Phase 25 is complete (Judd, 16 Dec 2026).** Every pass is implemented, reviewed and live. Pass 25.5 closes without a separate code pass: final-turn bars were folded into 25.4, bar speeds were settled in 26.1, and this documentation pass records the close-out.
+
+### Live status (owner-reported)
+
+| Pass | Status |
+| --- | --- |
+| 25.0 investigation | Approved 12 Dec. |
+| 25.1a region pin | Live 15 Dec. |
+| 25.1c computer polling | Live 15 Dec. |
+| 25.1b full action views | Live 15 Dec. |
+| 25.2 Fast Mode presentation | Live 15 Dec. |
+| 25.3 account rename | Live 16 Dec (SQL set 07 → function → client). |
+| 25.4 clock allowance + Fast final-turn bars | Live 16 Dec. |
+| 26.1 health bars and stats + R1–R4 | Client, live 16 Dec; records in [Phase 20 Game UI and Health Bars](<Phase 20 Game UI and Health Bars.md>). |
+
+### Results
+
+- **Turn speed:** a steady computer turn's network time from Melbourne fell from ≈ 3.5 s (12 Dec) to ≈ 1.0–1.3 s (15 Dec). A computer turn now takes two foreground requests instead of four. Pinning helps every region except US East (unchanged); 25.1b's fewer requests help everyone.
+- **Fast Mode:** READY ≈ 1.36–1.45 s after Turn Resolution, against ≈ 4.0 s in Normal (local measurement, 15 Dec). The setting is account-synced since 25.3.
+- **Clock allowance:** each human player is charged from release + presentation (Normal 4,000 / Fast 1,400 ms) + a 1,000 ms margin. Bots are charged from release.
+- **Health bars:** 0.65× in Normal and 0.45× in Fast (D11 as amended by 26.1). The final turn follows the same scale (D12 amended).
+
+### Decisions amended and closed
+
+- **D4:** closed 16 Dec without change; flash timing is not shortened in Fast.
+- **D11:** amended by 26.1 to Normal 0.65× / Fast 0.45× health bars and number tails.
+- **D12:** amended so the final turn uses the same captured health-bar scale; outcome letters and ship effects keep their timing.
+- **O1:** resolved 15 Dec; no minimum Reveal time in either profile.
+- **O5:** closed without change; Fast card choreography stays as shipped in 25.2.
+- **O6:** resolved; 25.1b went ahead after the 25.1a measurement and was live 15 Dec.
+- **O7:** resolved 16 Dec; the fixed network margin is 1,000 ms for every human player and both modes.
+
+The 25.2 and 25.4 “acceptance pending” notes in their older records were completed by the planning assistant's browser runs and Judd's live checks.
+
+### Validation baseline at close
+
+The planning assistant reran the **1216-5 snapshot** on 16 December 2026. These are the supplied closing results; this documentation-only pass does not rerun code checks.
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | Pass. |
+| `npm run test:client` | 2,201 passed + 7 skipped (95 files + 1 skipped). |
+| `npm run lint` | 0 errors / 28 warnings. |
+| `npm run build` | Pass (2,080 modules). |
+| `deno check` | Pass. |
+| Offline server suite | 1,049 passed + 16 steps, 0 failed; live integration test excluded. |
+
+### Carried forward (outside Phase 25)
+
+- **D23 deferrals:** session cache (O2); parallel database reads; faster multiplayer waiting polls; SQL combining game and history writes.
+- **Unbriefed candidates:** the pre-submit Carrier freshness GET may be redundant now that replies carry full views; the chat burst after a newly discovered tail could be limited to own sends; re-check function usage after sustained 25.1b traffic.
+- **Accepted trade-offs** (already in the 25.3/25.4 records): the margin is approximate; a multiplayer toggle made while waiting latches the previous mode once; stale tabs need a reload.
+
+**Next account SQL set: 08.**

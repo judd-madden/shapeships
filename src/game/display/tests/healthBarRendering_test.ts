@@ -17,8 +17,8 @@ import {
 const identity = { gameId: 'g', viewerId: 'a', viewerRole: 'player' as const, leftPlayerId: 'a', rightPlayerId: 'b' };
 function scale(min = -60, leftCap: number | null = 35, rightCap: number | null = 50, orientation: HealthBarOrientation = 'desktop') {
   const presentation: ResolvedHealthPresentation = { mode: 'settled', identity,
-    left: { playerId: 'a', health: min, maxHealth: leftCap },
-    right: { playerId: 'b', health: 25, maxHealth: rightCap },
+    left: { playerId: 'a', health: min, previousHealth: min, maxHealth: leftCap },
+    right: { playerId: 'b', health: 25, previousHealth: 25, maxHealth: rightCap },
     outcome: { isTerminal: false, winnerPlayerId: null, resultReason: null } };
   const result = prepareHealthBarScale(presentation, { identity, continuityKey: 'test' }, { orientation });
   if (!result) throw new Error('Expected scale');
@@ -272,4 +272,40 @@ describe('health-bar rendered structure', () => {
       expect(unknown).toContain('data-health-marker="zero"');
     });
   }
+});
+
+describe('last-turn marker geometry and rendering', () => {
+  it.each(['desktop', 'mobile'] as const)('%s places the marker beyond equal white health and keeps it inside both ends', orientation => {
+    const prepared = scale(-60, 35, 50, orientation), axisLength = 320;
+    const geometry = calculateHealthBarGeometry(prepared, 'left', { health: 25, previous: 25 }, orientation, axisLength);
+    const marker = geometry.previous!, position = healthBarValuePosition(prepared, 25, orientation, axisLength)!;
+    if (orientation === 'desktop') {
+      expect([marker.width, marker.height]).toEqual([24, 3]);
+      expect(marker.top + marker.height).toBeCloseTo(position);
+    } else {
+      expect([marker.width, marker.height]).toEqual([2, 10]); expect(marker.left).toBe(position);
+    }
+    for (const previous of [prepared.domainMin, 0, prepared.domainMax]) {
+      const box = calculateHealthBarGeometry(prepared, 'left', { health: 25, previous }, orientation, axisLength).previous!;
+      const start = orientation === 'desktop' ? box.top : box.left;
+      const size = orientation === 'desktop' ? box.height : box.width;
+      expect(start).toBeGreaterThanOrEqual(2); expect(start + size).toBeLessThanOrEqual(axisLength + 2);
+    }
+    const tiny = calculateHealthBarGeometry(prepared, 'left', { health: 25, previous: 25 }, orientation, 0).previous!;
+    expect(Object.values(tiny).every(Number.isFinite)).toBe(true);
+    expect(orientation === 'desktop' ? tiny.height : tiny.width).toBe(0);
+    expect(calculateHealthBarGeometry(prepared, 'left', { health: 25 }, orientation, axisLength).previous).toBeNull();
+  });
+
+  it('renders previous above colors, below outcomes and zero, and describes its value', () => {
+    const prepared = scale();
+    const outcome = prepareHealthBarOutcome(identity, { isTerminal: true, winnerPlayerId: 'a', resultReason: 'decisive' })!.left;
+    const tree = HealthBar({ scale: prepared, orientation: 'desktop', axisLength: 320, side: 'left', label: 'A',
+      state: { health: 25, previous: 30, red: { from: -10, to: 0 }, green: { from: -10, to: 25 } }, outcome });
+    const order = elements(tree).map(node => node.props['data-health-layer'] ?? node.props['data-health-marker'] ??
+      (node.props['data-health-outcome'] ? 'outcome' : undefined)).filter(Boolean);
+    expect(order.indexOf('previous')).toBeGreaterThan(order.indexOf('green'));
+    expect(order.indexOf('previous')).toBeLessThan(order.indexOf('outcome')); expect(order.at(-1)).toBe('zero');
+    expect(tree.props['aria-label']).toContain('last turn 30');
+  });
 });

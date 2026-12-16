@@ -17,11 +17,13 @@ it('keeps every Normal timing equal to the inspected baseline', () => {
       turnLabel: { startMs: 470, durationMs: 180 }, playerName: { startMs: 800, durationMs: 300 },
       playerOutcome: { startMs: 900, durationMs: 300 }, movementPx: 3,
       enterEase: 'cubic-bezier(0.16, 1, 0.3, 1)', exitEase: 'cubic-bezier(0.7, 0, 0.84, 0)' },
-    healthBarDurationScale: 1, diceSoundLeadMs: 0, fleetFlash: { holdMs: 2000, fadeMs: 400 } });
+    healthBarDurationScale: 0.65, diceSoundLeadMs: 0, fleetFlash: { holdMs: 2000, fadeMs: 400 } });
   expect(HEALTH_BAR_ANIMATION_CONFIG).toEqual({ minimumMovementMs: 700, maximumMovementMs: 1400,
-    handoverMs: 200, scaleTransitionMs: 350, finalSettleMs: 0, settledNumberTweenMs: 300,
+    handoverMs: 200, scaleTransitionMs: 350, previousMarkerMs: 300, finalSettleMs: 0, settledNumberTweenMs: 300,
     outcomeLetterFadeMs: 400, easing: [0.7, 0, 0.3, 1] });
   expect(getHealthBarAnimationConfig()).toEqual(HEALTH_BAR_ANIMATION_CONFIG);
+  expect(getHealthBarAnimationConfig(NORMAL.healthBarDurationScale)).toMatchObject({ minimumMovementMs: 455,
+    maximumMovementMs: 910, handoverMs: 130, scaleTransitionMs: 227.5, previousMarkerMs: 195, settledNumberTweenMs: 195, outcomeLetterFadeMs: 400 });
 });
 it('derives Fast deadlines and preserves the same number of visible dice faces', () => {
   expect(FAST.diceStartDelayMs).toBe(FAST.turnResolutionHoldMs + FAST.turnWrapMs.exit + FAST.turnWrapMs.enter);
@@ -33,8 +35,11 @@ it('derives Fast deadlines and preserves the same number of visible dice faces',
       .filter((ms) => ms < profile.diceRollMs);
     expect(faces).toHaveLength(6); expect(profile.diceFaceStepMs).toBe(getDiceFaceStepMs(profile.diceRollMs));
   }
-  expect(getHealthBarAnimationConfig(FAST.healthBarDurationScale)).toMatchObject({ minimumMovementMs: 455,
-    maximumMovementMs: 910, handoverMs: 130, scaleTransitionMs: 227.5, settledNumberTweenMs: 195, outcomeLetterFadeMs: 400 });
+  const timing = getHealthBarAnimationConfig(FAST.healthBarDurationScale);
+  for (const [key, expected] of Object.entries({ minimumMovementMs: 315, maximumMovementMs: 630,
+    handoverMs: 90, scaleTransitionMs: 157.5, previousMarkerMs: 135, settledNumberTweenMs: 135, outcomeLetterFadeMs: 400 })) {
+    expect(timing[key as keyof typeof timing]).toBeCloseTo(expected);
+  }
 });
 it('gives Fast outcomes an 800ms readable window and a 250ms exit ending at settle', () => {
   const card = FAST.healthCard;

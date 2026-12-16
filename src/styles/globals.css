@@ -363,10 +363,18 @@ html:not(.app-ready) #root {
   }
 }
 
-@keyframes ssHealthDeltaPopIn {
+@keyframes ssHealthDeltaPulse {
   0% {
     opacity: 0;
-    transform: scale(4);
+    transform: scale(1);
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(var(--ss-health-delta-pulse-scale));
   }
 
   100% {
@@ -375,10 +383,9 @@ html:not(.app-ready) #root {
   }
 }
 
-.ss-health-delta-pop-in {
-  display: inline-block;
-  transform-origin: top center;
-  animation: ssHealthDeltaPopIn 0.3s ease-in both;
+.ss-health-delta-pulse {
+  transform-origin: center;
+  animation: ssHealthDeltaPulse var(--ss-health-delta-pulse-duration) ease-in-out both;
 }
 
 /* ============================================================================
@@ -731,7 +738,7 @@ html:not(.app-ready) #root {
     --ss-board-turn-pulse-peak-opacity: 1;
   }
 
-  .ss-health-delta-pop-in {
+  .ss-health-delta-pulse {
     animation: none;
   }
 }

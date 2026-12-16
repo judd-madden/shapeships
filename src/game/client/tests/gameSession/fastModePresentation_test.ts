@@ -351,7 +351,7 @@ it.each([false, true].flatMap(fast => (['intent', 'poll'] as const).map(source =
       settled: buildSettledHealthPresentation(state, identity) };
     syncSessionHealthBarController(controller, { mode: 'live', snapshot: claimed }, session, true, undefined, profile);
     const sequence = controller.getSnapshot().sequence!;
-    expect(sequence.durationScale).toBe(fast ? 0.65 : 1);
+    expect(sequence.durationScale).toBe(fast ? 0.45 : 0.65);
     args.fastModeEnabled = !fast;
     expect(read().resolutionPresentation).toBe(end.resolutionPresentation);
     advance(sequence.durationMs); advance(300 * sequence.durationScale);

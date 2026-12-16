@@ -109,7 +109,7 @@ export function prepareHealthBarScale(
   const represented = presentation.mode === 'live'
     ? [presentation.snapshot.left, presentation.snapshot.right].flatMap((side) =>
         [side.startHealth, side.damageStageHealth, side.finalHealth])
-    : [presentation.left.health, presentation.right.health];
+    : [presentation.left, presentation.right].flatMap((side) => [side.health, side.previousHealth]);
   const caps = [source.left.maxHealth, source.right.maxHealth];
   const liveNumbers = presentation.mode === 'live'
     ? [presentation.snapshot.left, presentation.snapshot.right].flatMap((side) =>

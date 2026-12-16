@@ -245,10 +245,22 @@ export function captureResolvedHealthSnapshot(args: {
 
 export function buildSettledHealthPresentation(state: any, identity: ResolvedHealthIdentity | null): Extract<ResolvedHealthPresentation, { mode: 'settled' }> | null {
   if (!identity || !matchesIdentity(state, identity)) return null;
+  const net = getLastTurnNetByPlayerId(state);
+  const facts = getLastTurnResolvedHealthFacts(state);
+  const metadataTurn = (facts.healthResolution as Partial<ResolvedHealthResolutionMetadata> | null | undefined)?.resolvedTurnNumber;
+  const metadata = turn(metadataTurn)
+    ? resolutionMetadata(facts.healthResolution, [identity.leftPlayerId, identity.rightPlayerId], metadataTurn) : null;
   const side = (playerId: string) => {
     const player = findPlayerByIdentity(state, playerId);
-    return finite(player?.health) ? Object.freeze({ playerId, health: player.health,
-      maxHealth: positive(player.maxHealth) ? player.maxHealth : null }) : null;
+    if (!finite(player?.health)) return null;
+    const resolvedNet = ownNumber(facts.net, playerId);
+    const resolvedPrevious = metadata && resolvedNet !== undefined
+      ? metadata.finalHealthByPlayerId[playerId] - resolvedNet : undefined;
+    const previous = finite(resolvedPrevious) ? resolvedPrevious
+      : player.health - (ownNumber(net, playerId) ?? 0);
+    return Object.freeze({ playerId, health: player.health,
+      previousHealth: finite(previous) ? previous : player.health,
+      maxHealth: positive(player.maxHealth) ? player.maxHealth : null });
   };
   const left = side(identity.leftPlayerId);
   const right = side(identity.rightPlayerId);

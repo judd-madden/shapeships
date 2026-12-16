@@ -46,6 +46,7 @@ export function HealthBar({ scale, side, state, orientation, axisLength, label, 
     cap.value === null ? 'maximum unknown' : `maximum ${cap.value}`,
     state.red ? `red interval ${state.red.from} to ${state.red.to}` : null,
     state.green ? `green interval ${state.green.from} to ${state.green.to}` : null,
+    state.previous === undefined ? null : `last turn ${state.previous}`,
     outcome?.description,
   ].filter(Boolean).join('; ');
   const outcomeStyle: CSSProperties = desktop
@@ -86,6 +87,8 @@ export function HealthBar({ scale, side, state, orientation, axisLength, label, 
           </svg>
         </span>
       )}
+      {geometry.previous && <div aria-hidden="true" data-health-marker="previous"
+        className="absolute bg-[var(--shapeships-grey-50)]" style={{ ...geometry.previous }} />}
       {outcome && (
         <div aria-hidden="true" data-health-outcome={outcome.letters}
           className="pointer-events-none absolute inset-0 select-none" style={{ opacity: outcomeOpacity }}>

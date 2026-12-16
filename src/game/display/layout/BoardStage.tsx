@@ -4,7 +4,7 @@
  * NO LOGIC - displays view-model data only (Pass 1.25)
  */
 
-import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type {
   BoardViewModel,
   GameSessionActions,
@@ -45,9 +45,17 @@ import {
   withoutWinStreakBreakdownRow,
 } from '../winStreak/winStreakPresentation';
 import { HealthBarPair } from '../healthBars/HealthBar';
+import { computeHealthDeltaPulseScale, HEALTH_DELTA_PULSE_CONFIG } from '../healthBars/healthDeltaPulse';
 import {
   useDesktopHealthBarAxisLength, useDesktopHealthBarLegend, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
+
+/** Owner-tunable health layout values, grouped by responsive layout. */
+const DESKTOP_HEALTH_LAYOUT = Object.freeze({
+  currentOffset: '[--ss-current-combat-offset:54.5px] xl:[--ss-current-combat-offset:57.5px] min-[87.5rem]:[--ss-current-combat-offset:60.25px] 2xl:[--ss-current-combat-offset:65.25px] min-[120rem]:[--ss-current-combat-offset:84px]',
+  summaryGap: '[--ss-health-summary-gap:7.5px] min-[1400px]:[--ss-health-summary-gap:10px] min-[1920px]:[--ss-health-summary-gap:16px]',
+  deltaPill: 'inline-flex h-[1em] min-w-[2.57143em] items-center justify-center rounded-[6px] px-[4px] font-bold text-[var(--shapeships-black)]',
+});
 
 interface BoardStageProps {
   desktopHealthPresentation: SessionHealthBarPresentation | null;
@@ -254,7 +262,7 @@ function CombatValues({
 }) {
   return (
     <span ref={anchorRef} className={cx(
-      'inline-flex w-max shrink-0 flex-col gap-[2px] whitespace-nowrap font-bold leading-none',
+      'inline-flex w-max shrink-0 flex-col gap-[2px] whitespace-nowrap font-normal leading-none',
       previous
         ? 'text-[14px] opacity-[0.66] min-[1400px]:text-[16px] min-[1920px]:text-[20px]'
         : 'text-[20px] min-[1400px]:text-[24px] min-[1920px]:text-[28px] min-[2220px]:text-[32px]',
@@ -350,7 +358,7 @@ function HealthTrigger({
   const previousValues = (
     <span className={cx(
       'row-start-1 row-end-3 grid w-max grid-rows-subgrid self-stretch',
-      isRight ? 'col-start-1 justify-self-end pr-[12px]' : 'col-start-2 justify-self-start pl-[12px]',
+      isRight ? 'col-start-1 justify-self-end pr-[var(--ss-health-summary-gap)]' : 'col-start-3 justify-self-start pl-[var(--ss-health-summary-gap)]',
     )}>
       <span className="row-start-1 self-center">
         <CombatValues damage={previous?.damage.totalText ?? '0'} healing={previous?.healing.totalText ?? '0'} previous anchorRef={summaryAnchorRef} />
@@ -366,8 +374,9 @@ function HealthTrigger({
       aria-controls={hoverTrackable ? 'board-stat-breakdown' : undefined}
       aria-expanded={hoverTrackable ? isActive : undefined}
       className={cx(
-        'inline-grid w-full items-center gap-x-0 rounded-[4px] bg-transparent p-0 font-bold text-inherit cursor-default',
-        isRight ? 'grid-cols-[0px_var(--ss-health-number-width)]' : 'grid-cols-[var(--ss-health-number-width)_0px]',
+        'inline-grid w-full items-center justify-center gap-x-0 rounded-[4px] bg-transparent p-0 font-bold text-inherit cursor-default',
+        'grid-cols-[minmax(0,1fr)_max-content_minmax(0,1fr)]',
+        DESKTOP_HEALTH_LAYOUT.summaryGap,
         'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white',
         isRight ? 'text-right' : 'text-left',
       )}
@@ -379,28 +388,32 @@ function HealthTrigger({
     >
       {isRight ? previousValues : null}
       <span className={cx(
-        'row-start-1 w-[var(--ss-health-number-width)] min-w-[var(--ss-health-number-width)] overflow-visible whitespace-nowrap text-center text-[30px] leading-none text-white min-[1400px]:text-[40px] min-[1920px]:text-[64px]',
-        isRight ? 'col-start-2' : 'col-start-1',
+        'row-start-1 col-start-2 min-w-[2ch] overflow-visible whitespace-nowrap text-center tabular-nums text-[30px] leading-none text-white min-[1400px]:text-[40px] min-[1920px]:text-[64px]',
       )}>
         {health}
       </span>
       <span
-        className={cx('row-start-2 w-[var(--ss-health-number-width)] min-w-[var(--ss-health-number-width)] min-h-[1em] justify-self-center overflow-visible whitespace-nowrap text-center text-[16px] leading-none min-[1400px]:text-[24px] min-[1920px]:text-[28px]', isRight ? 'col-start-2' : 'col-start-1')}
+        aria-hidden={!showDelta}
+        className="row-start-2 col-span-3 col-start-1 flex w-full h-[1em] items-center justify-center overflow-visible whitespace-nowrap text-center text-[16px] leading-none min-[1400px]:text-[24px] min-[1920px]:text-[28px]"
         style={{
-          color: netDelta > 0
-            ? 'var(--shapeships-pastel-green)'
-            : netDelta < 0
-              ? 'var(--shapeships-pastel-red)'
-              : 'var(--shapeships-grey-50)',
           opacity: showDelta ? 1 : 0,
           pointerEvents: showDelta ? 'auto' : 'none',
         }}
       >
         <span
           key={deltaKey}
-          className={showDelta && animateDelta ? 'ss-health-delta-pop-in' : undefined}
+          className={cx('relative z-[1] flex items-center justify-center',
+            showDelta && animateDelta && 'ss-health-delta-pulse')}
+          style={{
+            '--ss-health-delta-pulse-scale': computeHealthDeltaPulseScale(netDelta),
+            '--ss-health-delta-pulse-duration': HEALTH_DELTA_PULSE_CONFIG.durationMs + 'ms',
+          } as CSSProperties}
         >
-          {showDelta ? deltaText : ''}
+          <span className={DESKTOP_HEALTH_LAYOUT.deltaPill} style={{ backgroundColor: netDelta > 0
+            ? 'var(--shapeships-pastel-green)' : netDelta < 0
+              ? 'var(--shapeships-pastel-red)' : 'var(--shapeships-grey-50)' }}>
+            {deltaText}
+          </span>
         </span>
       </span>
       {!isRight ? previousValues : null}
@@ -586,10 +599,10 @@ export function BoardStage({
       ) : null}
       currentStatsContent={
         <>
-          <div className="absolute bottom-0 right-[calc(50%+64px)] min-[1920px]:right-[calc(50%+80px)] pb-0 min-[1920px]:pb-[20px]" data-name="P1 Current Contributions">
+          <div className={cx(DESKTOP_HEALTH_LAYOUT.currentOffset, 'absolute bottom-0 right-[calc(50%+var(--ss-current-combat-offset))] pb-0 min-[1920px]:pb-[20px]')} data-name="P1 Current Contributions">
             <CurrentCombatTrigger card={myCurrentBreakdown} metrics={myCurrentMetrics} align="right" hoverKey="my-current" hover={statHover} />
           </div>
-          <div className="absolute bottom-0 left-[calc(50%+64px)] min-[1920px]:left-[calc(50%+80px)] pb-0 min-[1920px]:pb-[20px]" data-name="P2 Current Contributions">
+          <div className={cx(DESKTOP_HEALTH_LAYOUT.currentOffset, 'absolute bottom-0 left-[calc(50%+var(--ss-current-combat-offset))] pb-0 min-[1920px]:pb-[20px]')} data-name="P2 Current Contributions">
             <CurrentCombatTrigger card={opponentCurrentBreakdown} metrics={opponentCurrentMetrics} align="left" hoverKey="opponent-current" hover={statHover} />
           </div>
         </>

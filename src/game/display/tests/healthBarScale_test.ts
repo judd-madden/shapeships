@@ -39,8 +39,8 @@ function live(left = side('p1'), right = side('p2'), turn = 4, terminal = false)
   } };
 }
 function settled(health = 25, cap: number | null = null, rightHealth = 25, rightCap: number | null = null): ResolvedHealthPresentation {
-  return { mode: 'settled', identity, left: { playerId: 'p1', health, maxHealth: cap },
-    right: { playerId: 'p2', health: rightHealth, maxHealth: rightCap },
+  return { mode: 'settled', identity, left: { playerId: 'p1', health, previousHealth: health, maxHealth: cap },
+    right: { playerId: 'p2', health: rightHealth, previousHealth: rightHealth, maxHealth: rightCap },
     outcome: { isTerminal: false, winnerPlayerId: null, resultReason: null } };
 }
 function prepare(presentation = live(), orientation: HealthBarOrientation = 'desktop', minimumPositiveFraction?: number): Readonly<PreparedHealthBarScale> {
@@ -561,4 +561,16 @@ Deno.test('health scale: accepts production 20B.1 live and settled preparation o
   const current = buildSettledHealthPresentation(state, identity);
   assert(current);
   equal([prepare(current).domainMin, prepare(current).domainMax], [0, 45]);
+});
+
+Deno.test('settled scale represents previous health beyond lowered caps and negative health', () => {
+  for (const orientation of ['desktop', 'mobile'] as const) {
+    const presentation = settled(20, 35, 20, 35);
+    assert(presentation.mode === 'settled');
+    const source = { ...presentation, left: { ...presentation.left, previousHealth: 82 },
+      right: { ...presentation.right, previousHealth: -42 } };
+    const scale = prepare(source, orientation);
+    equal([scale.domainMin, scale.domainMax], [-45, 85]);
+    assert(mapHealthBarValue(scale, 82) !== null && mapHealthBarValue(scale, -42) !== null);
+  }
 });

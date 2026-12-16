@@ -4,6 +4,7 @@ export const HEALTH_BAR_ANIMATION_CONFIG = Object.freeze({
   maximumMovementMs: 1400,
   handoverMs: 200,
   scaleTransitionMs: 350,
+  previousMarkerMs: 300,
   finalSettleMs: 0,
   settledNumberTweenMs: 300,
   outcomeLetterFadeMs: 400,
@@ -19,6 +20,7 @@ export function getHealthBarAnimationConfig(durationScale = 1) {
     maximumMovementMs: HEALTH_BAR_ANIMATION_CONFIG.maximumMovementMs * durationScale,
     handoverMs: HEALTH_BAR_ANIMATION_CONFIG.handoverMs * durationScale,
     scaleTransitionMs: HEALTH_BAR_ANIMATION_CONFIG.scaleTransitionMs * durationScale,
+    previousMarkerMs: HEALTH_BAR_ANIMATION_CONFIG.previousMarkerMs * durationScale,
     settledNumberTweenMs: HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * durationScale,
   };
 }

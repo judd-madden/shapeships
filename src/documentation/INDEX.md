@@ -41,13 +41,14 @@ Historical phase roadmaps and planning records retained as implementation contex
 - [Phase 15 Missions and Challenges - Revised with Mission Findings](<plans/Phase 15 Missions and Challenges - Revised with Mission Findings.md>) - historical Phase 15 planning record
 - [Phase 15 Addendum - Mission Findings Discovery](<plans/Phase 15 Addendum - Mission Findings Discovery .md>) - historical Phase 15 discovery addendum
 - [Phase 15 Addendum - Multiplayer Matchup Intro](<plans/Phase 15 Addendum - Multiplayer Matchup Intro.md>) - historical Phase 15 multiplayer addendum
+- [Phase 20 Game UI and Health Bars](<plans/Phase 20 Game UI and Health Bars.md>) - health-bar contract and implementation records, including 26.1
 - [Phase 22 Menu and Account](<plans/Phase 22 Menu and Account.md>) - menu and account roadmap and implementation records
 - [Phase 22 Addendum - Account Design](<plans/Phase 22 Addendum - Account Design.md>) - account design and implementation records
 - [Phase 22 Addendum - Account Streak Design](<plans/Phase 22 Addendum - Account Streak Design.md>) - account streak design and implementation records
 - [Phase 22 Addendum - Integration Review](<plans/Phase 22 Addendum - Integration Review.md>) - account integration review and operational guidance
 - [Phase 23 Music](<plans/Phase 23 Music.md>) - background music roadmap and 23.1–23.3 implementation records
 - [Phase 24 Undo](<plans/Phase 24 Undo.md>) - Drawing Undo roadmap and implementation records
-- [Phase 25 Fast Mode](<plans/Phase 25 Fast Mode.md>) - Fast Mode and turn speed roadmap and records
+- [Phase 25 Fast Mode](<plans/Phase 25 Fast Mode.md>) - Fast Mode and turn speed roadmap and records (complete 16 Dec 2026)
 - [Phase 25 Addendum - Turn Speed Investigation](<plans/Phase 25 Addendum - Turn Speed Investigation.md>) - 25.0 network, server and clock investigation
 
 Use [the current repository status](../VERSION.md) for current implementation posture, the canonical definitions and authoritative server implementation for current gameplay, and the contracts for stable architecture and ownership rules.

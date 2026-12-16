@@ -1,3 +1,4 @@
+import { NORMAL } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -5,7 +6,7 @@ import { AnimatedHealthBarExamples, createAnimatedHealthBarGallery, HEALTH_BAR_S
 import { HEALTH_BAR_EXAMPLES } from '../../../components/dev/healthBarExampleFixtures';
 import type { ResolvedHealthSnapshot } from '../../client/gameSession/types';
 import { createHealthBarAnimationController, type HealthBarAnimationScheduler, type HealthBarCompletion } from '../healthBars/healthBarAnimationController';
-import { HEALTH_BAR_ANIMATION_CONFIG, HEALTH_BAR_ANIMATION_DEV_CONFIG } from '../healthBars/healthBarAnimationConfig';
+import { HEALTH_BAR_ANIMATION_CONFIG, HEALTH_BAR_ANIMATION_DEV_CONFIG, getHealthBarAnimationConfig } from '../healthBars/healthBarAnimationConfig';
 import { prepareHealthBarScale } from '../healthBars/healthBarScale';
 
 function clock() {
@@ -40,12 +41,12 @@ describe('shared live settled-number tail', () => {
   it.each([false, true])('captures the Fast number tween on ordinary and terminal turns (%s)', (terminal) => {
     const time = clock(); const controller = createHealthBarAnimationController({ scheduler: time.scheduler, animateSettledNumbers: true });
     const { snapshot, scales } = candidate(); snapshot.outcome = { ...snapshot.outcome, isTerminal: terminal };
-    controller.accept(snapshot, scales, 0, 0.65);
+    controller.accept(snapshot, scales, 0, 0.45);
     const accepted = controller.getSnapshot().sequence!;
-    expect(accepted.durationScale).toBe(0.65);
+    expect(accepted.durationScale).toBe(0.45);
     expect(controller.accept(snapshot, scales, 0, 1)).toBe(false); // Preference changes cannot replace an accepted sequence.
     expect(controller.getSnapshot().sequence).toBe(accepted);
-    time.advance(accepted.durationMs); time.advance(195 - 1);
+    time.advance(accepted.durationMs); time.advance(135 - 1);
     expect(controller.getSnapshot().presentationCompletion).toBeNull();
     time.advance(1); expect(controller.getSnapshot().presentationCompletion?.reason).toBe('finished');
     expect(controller.getSnapshot().numbers).toEqual({ left: snapshot.left.finalHealth, right: snapshot.right.finalHealth });
@@ -392,14 +393,14 @@ describe('single-owner animated development gallery', () => {
     const gallery = createAnimatedHealthBarGallery(time.scheduler);
     gallery.select(HEALTH_BAR_SCALE_DEMO_ID);
     expect(gallery.controller.getSnapshot().sequence).toBeNull();
-    time.advance(175);
+    time.advance(getHealthBarAnimationConfig(NORMAL.healthBarDurationScale).scaleTransitionMs / 2);
     const expansion = gallery.getSnapshot().scaleDemo!;
     expect(expansion.progress).toBeCloseTo(0.5);
     expect(expansion.scales.desktop.zeroPosition).toBe(expansion.scales.mobile.zeroPosition);
-    time.advance(175);
+    time.advance(getHealthBarAnimationConfig(NORMAL.healthBarDurationScale).scaleTransitionMs / 2);
     expect(gallery.getSnapshot().scaleDemo!.scales.desktop.domainMin).toBe(-300);
     time.advance(HEALTH_BAR_ANIMATION_DEV_CONFIG.completedHoldMs);
-    time.advance(350);
+    time.advance(getHealthBarAnimationConfig(NORMAL.healthBarDurationScale).scaleTransitionMs);
     expect(gallery.getSnapshot().scaleDemo!.scales.desktop.domainMin).toBe(0);
     gallery.select('ordinary');
     expect(gallery.getSnapshot().scaleDemo).toBeNull();
@@ -408,5 +409,66 @@ describe('single-owner animated development gallery', () => {
     stale();
     expect(time.pending.size).toBe(0);
     expect(gallery.getSnapshot().playing).toBe(false);
+  });
+});
+
+describe('last-turn marker controller ownership', () => {
+  it.each([0.65, 0.45])('finishes an empty bar timeline immediately while its marker continues at %s', scale => {
+    const time = clock(), receipts: HealthBarCompletion[] = [];
+    const controller = createHealthBarAnimationController({ scheduler: time.scheduler, animateSettledNumbers: true, onComplete: r => receipts.push(r) });
+    const input = candidate();
+    const stationary = (s: typeof input.snapshot.left) => ({ ...s, startHealth: 20, damageStageHealth: 20,
+      finalHealth: 20, actualNetDelta: 0, damageTaken: 0, grossHealingReceived: 0 });
+    const snapshot = { ...input.snapshot, left: stationary(input.snapshot.left), right: stationary(input.snapshot.right) };
+    const prepare = (orientation: 'desktop' | 'mobile') => prepareHealthBarScale({ mode: 'live', snapshot }, snapshot, { orientation })!;
+    const scales = { desktop: prepare('desktop'), mobile: prepare('mobile') };
+    controller.updateContext(snapshot);
+    controller.rememberSettledMarkers({ left: 30, right: 25 }, scales);
+    controller.accept(snapshot, scales, 0, scale);
+    const first = controller.getSnapshot();
+    expect(first.sequence!.durationMs).toBe(0);
+    expect(first.deltasVisible).toBe(true); expect(first.presentationCompletion).not.toBeNull();
+    expect(first.frame!.left.previous).toBe(30); expect(time.pending.size).toBe(1);
+    time.advance(150 * scale);
+    expect(controller.getSnapshot().frame!.left.previous).toBeCloseTo(25);
+    expect(controller.getSnapshot().presentationCompletion).toBe(first.presentationCompletion);
+    time.advance(150 * scale);
+    expect(controller.getSnapshot().frame!.left.previous).toBe(20);
+    expect(receipts).toHaveLength(1); expect(time.pending.size).toBe(0);
+    controller.dispose();
+  });
+
+  it('supersedes from the last published marker and mapping, rejecting obsolete callbacks', () => {
+    const time = clock(), controller = createHealthBarAnimationController({ scheduler: time.scheduler });
+    const first = candidate(), next = candidate('ordinary', 2);
+    controller.updateContext(first.snapshot);
+    controller.rememberSettledMarkers({ left: 30, right: 10 }, first.scales);
+    controller.accept(first.snapshot, first.scales, 0, 0.65);
+    time.advance(75);
+    const shown = controller.getSnapshot().frame!;
+    const stale = [...time.pending.values()][0];
+    controller.accept(next.snapshot, next.scales, 0, 0.65);
+    const accepted = controller.getSnapshot();
+    expect(accepted.frame!.left.previous).toBe(shown.left.previous);
+    expect(accepted.sequence!.previousScales.desktop.domainMax).toBe(shown.scales.desktop.domainMax);
+    stale(); expect(controller.getSnapshot()).toBe(accepted);
+    controller.setMotionEnabled(false);
+    expect(controller.getSnapshot().frame!.left.previous).toBe(next.snapshot.left.startHealth);
+    expect(controller.getSnapshot().frame!.previousMarkerComplete).toBe(true);
+    expect(time.pending.size).toBe(0); controller.dispose();
+  });
+
+  it.each(['stop', 'reset', 'invalidate', 'dispose', 'recovery', 'reduced-motion'] as const)('cancels marker work on %s', action => {
+    const time = clock(), controller = createHealthBarAnimationController({ scheduler: time.scheduler });
+    const input = candidate(); controller.updateContext(input.snapshot);
+    controller.rememberSettledMarkers({ left: 30, right: 10 }, input.scales);
+    controller.accept(input.snapshot, input.scales, 0, 0.65);
+    const stale = [...time.pending.values()][0];
+    if (action === 'recovery') controller.updateContext({ ...input.snapshot, continuityKey: 'recovered' });
+    else if (action === 'reduced-motion') controller.setMotionEnabled(false);
+    else controller[action]();
+    const current = controller.getSnapshot(); stale();
+    expect(controller.getSnapshot()).toBe(current); expect(time.pending.size).toBe(0);
+    controller.dispose();
   });
 });

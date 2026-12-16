@@ -1,6 +1,6 @@
 # Shapeships — Current Repo Status
 
-**Snapshot date:** September 1, 2026; accounts and audio sections updated 27 November 2026
+**Snapshot date:** September 1, 2026; accounts and audio sections updated 27 November 2026; turn speed, Fast Mode, clock allowance and health-bar items updated 16 December 2026
 
 **Status:** Active alpha codebase
 
@@ -60,14 +60,17 @@ The bot system shares phase-aware orchestration, build planning, power planning,
 - Integrated core rules, species references, and turn-timing guidance
 - Spectator counts, chat, draw controls, resignation, victory summaries, and rematches
 - Battle logs, on-demand persisted history, downloadable match records, and endgame statistics
-- Music, sound, and board-flash preferences, account-synced when signed in, plus animation, visual feedback, and targeted reduced-motion handling
+- Music, sound and Fast Mode preferences, account-synced when signed in, plus animation, visual feedback, and targeted reduced-motion handling
+- **Fast Mode** (in-game menu, default Off, account-synced): end-of-turn presentation ≈ 1.4 s instead of ≈ 4 s. Ship, star and interface animations are unchanged. The Health Flash is always on except under reduced motion.
+- **Timed games:** each player's clock waits for their own end-of-turn presentation plus a 1 s margin.
+- **Health bars:** a grey last-turn marker, and coloured health-change pills.
 
 ## Accounts and identity
 
 - Play as a guest with a display name, or claim a name with a password and no email. Name ownership is case-insensitive, and names are checked against seeded banned/reserved-name rules.
 - Claiming a name and escalated sign-in use Cloudflare Turnstile.
 - Remembered sign-in stores only an account token, never a password, in browser localStorage alongside the separate tab-scoped game session; unavailable storage falls back to memory.
-- Five preferences sync to the account: sound, health flash, chat minimised, battle-log preference, and music.
+- Five preferences sync to the account: sound, Fast Mode, chat minimised, battle-log preference and music.
 - Account Play Computer win streaks are stored server-side, with eligible guest-streak carry-over on claim or sign-in.
 - Owner-assisted password reset supplies a temporary password and requires a password change before sign-in completes.
 - Accounts ship dormant: `ACCOUNTS_MODE` defaults to `off`, and the owner enables `on` at deployment. Emergency `names-only` mode keeps claimed names protected while sign-in is paused.
@@ -108,6 +111,9 @@ Separately, multiplayer games show a brief post-species matchup introduction bef
 - Server-minted, session-backed identity with guest display names and optional claimed accounts
 - Server-owned rules, legality, phases, clocks, effects, persistence, combat, and canonical state
 - Polling-based authoritative state and chat reads, with targeted refreshes and on-demand history retrieval
+- Hosted function requests are pinned to `us-east-1`, the nearest pinnable region to the Ohio database (`VITE_GAME_FUNCTION_REGION` overrides it; `none` disables)
+- Accepted actions return the viewer's full game view, so a steady computer turn takes two requests
+- Untimed computer games poll heads and chat every 15 s
 - Requester-, opponent-, and spectator-specific projections that protect hidden choices
 - Drawing uses atomic `BUILD_SUBMIT`; internal commitment/reveal records, hashing, hidden-information projection, reconciliation, and idempotent resolution remain active
 - Canonical server ship definitions with a mirrored client copy for rendering and previews
@@ -117,17 +123,19 @@ Recent maintenance strengthened revision-safe timeout and seat-management persis
 
 ## Automated Validation
 
-At the September 1, 2026 snapshot, the centralized server suite contains 53 TypeScript `_test.ts` files. `deno task check` completed successfully with the existing warnings for ignored `allowImportingTsExtensions` and `allowJs` compiler options.
+At the 16 December 2026 closing baseline (1216-5 snapshot, rerun by the planning assistant), `npm run typecheck` passed; `npm run test:client` reported 2,201 passed + 7 skipped (95 files + 1 skipped); `npm run lint` reported 0 errors / 28 warnings; and `npm run build` passed with 2,080 modules.
 
-The full suite run with the filesystem read permission required by current source-inspection tests reported 545 passed tests, 0 failed tests, and 1 ignored test across 16 steps, restoring the centralized server suite to an all-passing baseline.
+`deno check` passed. The offline server suite reported 1,049 passed + 16 steps, 0 failed; it excludes the live integration test.
 
 The approved validation commands are:
 
 ```bash
 npm run typecheck
+npm run test:client
+npm run lint
 npm run build
 deno check src/supabase/functions/server/index.tsx
-deno test --allow-env --allow-read src/supabase/functions/server/tests
+deno test --allow-env --allow-read --ignore=src/supabase/functions/server/tests/routes/intent_persistence_live_integration_test.ts src/supabase/functions/server/tests
 ```
 
 No broad automated browser-test baseline is included in this validation posture.

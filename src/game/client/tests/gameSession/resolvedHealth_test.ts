@@ -432,3 +432,95 @@ Deno.test('duplicate intent/poll payloads cannot replace an accepted immutable i
   const held = transitionResolvedHealth(createResolvedHealthState(), { type: 'sync', continuityKey, candidate: first });
   assert(transitionResolvedHealth(held, { type: 'sync', continuityKey, candidate: poll }) === held);
 });
+
+Deno.test('settled previous health uses applied net in raw and public projections, including spectators', () => {
+  for (const publicProjection of [false, true]) {
+    const input = state(30, 0, 100);
+    if (publicProjection) {
+      input.publicState = { players: input.players, lastTurnStats: { netByPlayerId: input.gameData.lastTurnNetByPlayerId } };
+      delete input.gameData.lastTurnNetByPlayerId;
+    }
+    for (const viewer of [identity, { ...identity, viewerId: 's1', viewerRole: 'spectator' as const }]) {
+      const settled = buildSettledHealthPresentation(input, viewer)!;
+      equal([settled.left.health, settled.left.previousHealth, settled.right.previousHealth], [35, 30, 30]);
+      assert(Object.isFrozen(settled.left));
+    }
+  }
+});
+
+Deno.test('settled previous health falls back for missing or invalid net and starts at 25', () => {
+  for (const net of [undefined, null, NaN, Infinity, '3']) {
+    const input = state();
+    input.players[0].health = 25;
+    input.gameData.lastTurnNetByPlayerId = { p1: net };
+    equal(buildSettledHealthPresentation(input, identity)?.left.previousHealth, 25);
+  }
+  const initial = state();
+  initial.players[0].health = 25;
+  delete initial.gameData.lastTurnNetByPlayerId;
+  equal(buildSettledHealthPresentation(initial, identity)?.left.previousHealth, 25);
+  initial.gameData.lastTurnNetByPlayerId = Object.create({ p1: -10 });
+  equal(buildSettledHealthPresentation(initial, identity)?.left.previousHealth, 25);
+  initial.players[0].health = Number.MAX_VALUE;
+  initial.gameData.lastTurnNetByPlayerId = { p1: -Number.MAX_VALUE };
+  equal(buildSettledHealthPresentation(initial, identity)?.left.previousHealth, Number.MAX_VALUE);
+});
+
+Deno.test('settled marker legacy fallback uses displayed health minus net without resolution metadata', () => {
+  const input = state();
+  input.players[0].health = 35;
+  input.gameData.lastTurnNetByPlayerId.p1 = -10;
+  equal(buildSettledHealthPresentation(input, identity)?.left.previousHealth, 45);
+});
+
+Deno.test('settled marker retains resolution-time start health across RED-style changes and cap clamps', () => {
+  for (const projected of [false, true]) {
+    const input = resolved(state());
+    const metadata = input.gameData.lastTurnHealthResolution;
+    if (projected) {
+      input.publicState = { players: input.players, lastTurnStats: {
+        healthResolution: metadata, netByPlayerId: input.gameData.lastTurnNetByPlayerId } };
+      input.gameData.lastTurnHealthResolution = null;
+      input.gameData.lastTurnNetByPlayerId = { p1: 999, p2: 999 };
+    }
+    for (const health of [35, 15]) {
+      input.players[0].health = health;
+      input.players[0].maxHealth = health;
+      for (const viewer of [identity, { ...identity, viewerId: 's1', viewerRole: 'spectator' as const }]) {
+        const settled = buildSettledHealthPresentation(input, viewer)!;
+        equal([settled.left.health, settled.left.previousHealth, settled.right.previousHealth], [health, 30, 30]);
+        equal(metadata.finalHealthByPlayerId.p1, 20);
+      }
+    }
+  }
+});
+
+Deno.test('settled marker falls back to displayed health minus net for absent or invalid metadata', () => {
+  const malformed: Array<(input: any) => void> = [
+    input => { delete input.gameData.lastTurnHealthResolution; },
+    input => { input.gameData.lastTurnHealthResolution = null; },
+    input => { input.gameData.lastTurnHealthResolution.resolvedTurnNumber = -1; },
+    input => { input.gameData.lastTurnHealthResolution.resolvedTurnNumber = 1.5; },
+    input => { delete input.gameData.lastTurnHealthResolution.finalHealthByPlayerId.p2; },
+    input => { input.gameData.lastTurnHealthResolution.finalHealthByPlayerId.p1 = NaN; },
+    input => { input.gameData.lastTurnHealthResolution.finalHealthByPlayerId.extra = 20; },
+    input => { input.gameData.lastTurnHealthResolution.maxHealthByPlayerId.p1 = 0; },
+  ];
+  for (const mutate of malformed) {
+    const input = resolved(state()); input.players[0].health = 35; mutate(input);
+    equal(buildSettledHealthPresentation(input, identity)?.left.previousHealth, 45);
+  }
+});
+
+Deno.test('settled marker falls back to health without usable net and rejects derived overflow', () => {
+  for (const net of [undefined, NaN, Infinity]) {
+    const input = resolved(state()); input.players[0].health = 35;
+    input.gameData.lastTurnNetByPlayerId.p1 = net;
+    equal(buildSettledHealthPresentation(input, identity)?.left.previousHealth, 35);
+  }
+  const input = resolved(state());
+  input.players[0].health = 35;
+  input.gameData.lastTurnHealthResolution.finalHealthByPlayerId.p1 = Number.MAX_VALUE;
+  input.gameData.lastTurnNetByPlayerId.p1 = -Number.MAX_VALUE;
+  equal(buildSettledHealthPresentation(input, identity)?.left.previousHealth, Number.MAX_VALUE);
+});

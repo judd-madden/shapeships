@@ -89,6 +89,8 @@ That read-time maintenance currently includes:
 - phase-field synchronization
 - clock accrual for up-to-date clock views
 
+Since 25.4, timed views, accepted replies and both head builders also carry each player's charge boundary (`chargeStartsAtMsByPlayerId`); no requests were added.
+
 The current implementation is careful not to use GET reads as a place to advance phases. Read maintenance updates presentation-safe derived state, but phase advancement remains elsewhere in the authoritative server flow.
 
 ## Why this posture exists

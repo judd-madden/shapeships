@@ -556,8 +556,8 @@ it('settles an unchanged observer measurement followed by one anchor movement du
   const session: ResolvedHealthSessionPresentation = {
     identity, continuityKey: 'ctx', observedResolvedTurnNumber: 8,
     settled: { mode: 'settled', identity, outcome,
-      left: { playerId: 'p1', health: 27, maxHealth: 45 },
-      right: { playerId: 'p2', health: 17, maxHealth: 35 } },
+      left: { playerId: 'p1', health: 27, previousHealth: 27, maxHealth: 45 },
+      right: { playerId: 'p2', health: 17, previousHealth: 17, maxHealth: 35 } },
   };
   let top = 100;
   const anchor = { isConnected: true,
@@ -636,8 +636,8 @@ function healthInput(turn: number, terminal = false) {
   const snapshot: ResolvedHealthSnapshot = { identity, outcome, continuityKey: 'ctx', presentationKey: `g::health::${turn}`,
     resolvedTurnNumber: turn, source: 'poll', eligibility: 'live', left: side('p1'), right: side('p2') };
   const session: ResolvedHealthSessionPresentation = { identity, continuityKey: 'ctx', observedResolvedTurnNumber: turn,
-    settled: { mode: 'settled', identity, outcome, left: { playerId: 'p1', health: snapshot.left.finalHealth, maxHealth: 35 },
-      right: { playerId: 'p2', health: snapshot.right.finalHealth, maxHealth: 35 } } };
+    settled: { mode: 'settled', identity, outcome, left: { playerId: 'p1', health: snapshot.left.finalHealth, previousHealth: snapshot.left.startHealth, maxHealth: 35 },
+      right: { playerId: 'p2', health: snapshot.right.finalHealth, previousHealth: snapshot.right.startHealth, maxHealth: 35 } } };
   return { presentation: { mode: 'live', snapshot } as ResolvedHealthPresentation | null, session };
 }
 

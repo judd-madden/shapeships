@@ -1,4 +1,4 @@
-import type { TurnPresentationCapture } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
+import { NORMAL, type TurnPresentationCapture } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type {
   ResolvedHealthCompletionIdentity, ResolvedHealthPresentation, ResolvedHealthSessionPresentation,
@@ -108,7 +108,8 @@ export function selectSessionHealthBarPresentation(
   const settled = session.settled;
   const scale = settled && prepareHealthBarScale(settled, session, { orientation, retainedNegativeFloor });
   return settled && scale ? {
-    scale, left: settledHealthBarState(settled.left.health), right: settledHealthBarState(settled.right.health),
+    scale, left: settledHealthBarState(settled.left.health, settled.left.previousHealth),
+    right: settledHealthBarState(settled.right.health, settled.right.previousHealth),
     sequence: null, scaleProgress: 1, delta,
     numbers: { left: settled.left.health, right: settled.right.health }, presentationComplete: true, outcome: null,
   } : null;
@@ -134,6 +135,16 @@ export function syncSessionHealthBarController(
   }
   const retainedNegativeFloor = retention?.negativeFloor ?? 0;
   controller.updateContext(session ?? null);
+  const rememberSettled = (onlyIfMissing = false) => {
+    const settled = session?.settled;
+    const settledScales = settled && prepareSessionHealthBarScales(settled, session, retainedNegativeFloor);
+    if (settled && settledScales) controller.rememberSettledMarkers({
+      left: settled.left.previousHealth, right: settled.right.previousHealth,
+    }, settledScales, onlyIfMissing);
+  };
+  // Initial live acceptance may share a commit with the first available settled facts.
+  // Existing displayed sources always win over the newly arriving DTO.
+  rememberSettled(true);
   const candidate = canAccept && presentation?.mode === 'live' && session &&
     matchesSession(presentation.snapshot, session) &&
     presentation.snapshot.resolvedTurnNumber >= (session.observedResolvedTurnNumber ?? 0)
@@ -143,7 +154,7 @@ export function syncSessionHealthBarController(
     ? prepareSessionHealthBarScales({ mode: 'live', snapshot: candidate }, session, retainedNegativeFloor) : null;
   const durationScale = candidate && turnPresentation?.gameId === candidate.identity.gameId &&
     turnPresentation.resolvedTurnNumber === candidate.resolvedTurnNumber
-    ? turnPresentation.profile.healthBarDurationScale : 1;
+    ? turnPresentation.profile.healthBarDurationScale : NORMAL.healthBarDurationScale;
   if (candidate && scales && controller.accept(candidate, scales, retainedNegativeFloor, durationScale) && retention) {
     retention.negativeFloor = Math.min(retention.negativeFloor, scales.desktop.domainMin, scales.mobile.domainMin);
   }
@@ -162,6 +173,9 @@ export function syncSessionHealthBarController(
       'desktop', retention.negativeFloor);
     if (selected && !selected.sequence) retention.negativeFloor = Math.min(retention.negativeFloor, selected.scale.domainMin);
   }
+  const selected = selectSessionHealthBarPresentation(controller.getSnapshot(), presentation, session,
+    'desktop', retention?.negativeFloor ?? 0);
+  if (selected && !selected.sequence) rememberSettled();
 }
 
 export function useSessionHealthBarPresentation(input: {

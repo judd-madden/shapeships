@@ -172,6 +172,21 @@ describe('desktop health and economy presentation', () => {
     expect(markup).not.toContain('Health -10');
   });
 
+  it('keys pulses only for captured visible deltas and retains the key across renders', () => {
+    const base = { numbers: { left: 20, right: 24 }, left: { health: 20 }, right: { health: 24 },
+      scale: { leftCap: { value: 35 }, rightCap: { value: 35 } }, sequence: null };
+    const trigger = (delta: NonNullable<Props['desktopHealthPresentation']>['delta']) => {
+      const tree = read({}, { ...base, delta } as unknown as Props['desktopHealthPresentation']);
+      return elements(tree.props.healthContent).find(node => node.props.hoverKey === 'my-health')!.props;
+    };
+    expect(trigger({ left: -4, right: 9, visible: false, key: 'resolution' }).animateDelta).toBe(false);
+    const visible = { left: -4, right: 9, visible: true, key: 'resolution' };
+    const shown = trigger(visible);
+    expect(shown.animateDelta).toBe(true); expect(shown.deltaKey).toBe('my:resolution:resolution');
+    expect(trigger(visible).deltaKey).toBe(shown.deltaKey);
+    expect(trigger(null).animateDelta).toBe(false);
+  });
+
   it('shows joining and even-turn metrics only when applicable', () => {
     const plain = read();
     const joining = read({ mySpeciesId: 'centaur', myBonusLinesOnEven: 2,

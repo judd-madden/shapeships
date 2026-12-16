@@ -13,7 +13,7 @@
 
 > This is the main planning baseline, not permission to implement every pass in one operation. Judd will supply designs and review individual pass plans and implementations. At Judd's discretion, an approved individual pass plan may change the scope, sequence, measurements or behaviour proposed here. Further responsive requirements are expected. Preserve all existing behaviour unless a change is explicitly part of the approved pass.
 
-## Current health-bar contract — 20B.7
+## Current health-bar contract — 26.1 (R1–R4)
 
 This is the current desktop/mobile specification, consolidated from live code and owner-adjusted values. Sections 11–13 supply supporting scale/stage/lifecycle details; historical records below and initial design references do not override this contract. Automated coverage does not establish visual fidelity or pacing; final owner acceptance is pending.
 
@@ -25,10 +25,13 @@ This is the current desktop/mobile specification, consolidated from live code an
 | Shared legend | Lane widths 36px below 1280px, 42px from 1280px, 52px from 1536px, 76px from 1920px. 12px regular grey-50 text, line-height 1, black label backgrounds and 2px vertical label padding. | 10px lane; 9px medium grey-50 text, line-height 1, no label background or compact vertical label padding. Endpoint overflow does not drive column width. |
 | Pair and ordering | Logical left/viewer and right/opponent, or canonical P1/P2 for spectators. Pair does not drive flexible region height. | **46px total:** 14px upper track + 3px gap + 10px legend + 3px gap + 14px lower track + 1px top/bottom padding. Upper is logical right/opponent/P2; lower is left/viewer/P1. The unavailable-presentation wrapper still reserves 46px. |
 | Track background | Full-opacity gradient: grey-90 at 0%, #101010 from 80% through 100%. | Flat grey-90. |
-| Health / net delta | Bold, line-height 1: 30/16px below 1400px, 40/24px from 1400px, 64/28px from 1920px. Existing endpoint-width and hidden-delta reservations remain. | Bold tabular health 26px/26px; delta 15px/16px with a reserved delta line. Playback reserves the larger captured endpoint width. |
+| Health numbers | Bold, line-height 1: 30px below 1400px, 40px from 1400px, 64px from 1920px. Existing fixed number-column centers remain; the number cell reserves at least two tabular digits, keeping 9-to-10 transitions stationary. | Bold tabular health 26px/26px. Playback reserves the larger captured endpoint width. |
+| Previous-health marker | Grey-50, 24px × 3px, immediately above the mapped value. | Grey-50, 2px × 10px, immediately right of the mapped value. |
+| Net delta pills | Bold black 16/24/28px text in a fixed 1em row with centered flex boxes; pastel red/green or grey-50 background; 6px radius; minimum width 2.57143em (about 41.1/61.7/72px), 4px horizontal padding, intrinsic expansion. | Bold black 14px in a fixed 16px box; same background tones; 3px radius; 26px minimum width, 2px horizontal padding, intrinsic expansion; health-button minimum stays 38px. |
+| Side-stat numbers | Current and previous damage/healing are regular weight. Previous values retain 0.66 opacity. Saved/Bonus/Fleet stay bold. | All four stat columns and small rows are regular weight. |
 | Outcome letters | Bold 12px, centred across the interior and **8px above mapped zero**. | Bold 9px, centred across the interior and **8px right of mapped zero**. |
 
-White positive fill is capped by each known authoritative maximum; red and green remain independent intervals. A white 3px zero marker spans the full interior above colors and letters; only its rectangle shifts inward at an edge. Known caps below the shared top get external grey-50 ticks. A grey-50 double-slash cue appears near zero only for compressed negatives. Mobile auxiliary markers face outward from the pair. Light outcome glyphs over the track and dark copies clipped to the exact white fill preserve contrast; descriptions expose full meanings without live frame announcements.
+White positive fill is capped by each known authoritative maximum; red and green remain independent intervals. A white 3px zero marker spans the full interior above colors and letters; only its rectangle shifts inward at an edge. The previous marker sits above colored fills and below outcome letters and zero; its rectangle shifts inward at an edge. Pills always retain their text and identical layout boxes; opacity and aria-hidden hide pending pills without changing row height or bar length. A visible captured delta triggers one shared 400ms centered ease-in-out pulse: peak = clamp(1 + 0.08 * sqrt(abs(delta)), 1.10, 1.50), opacity 0 at start and 1 at 15%, peak scale at 50%, scale 1 at completion. Stable resolution keys prevent re-render replay; settled/reload displays do not request a pulse. Relative z-index raises pills above neighbors, and reduced motion disables the pulse. Known caps below the shared top get external grey-50 ticks. A grey-50 double-slash cue appears near zero only for compressed negatives. Mobile auxiliary markers face outward from the pair. Light outcome glyphs over the track and dark copies clipped to the exact white fill preserve contrast; descriptions expose full meanings without live frame announcements.
 
 Geometry/legend rendering and outcome offsets live in `display/healthBars/HealthBar.tsx` and `healthBarPresentation.ts`; the separately tunable `HEALTH_BAR_OUTCOME_DESKTOP_ZERO_OFFSET_PX` and `HEALTH_BAR_OUTCOME_MOBILE_ZERO_OFFSET_PX` are both 8. Layout spacing remains owned by the existing desktop/mobile consumers. Graphics Test APIs, noncompact legend lanes and independent scenarios remain intentional.
 
@@ -37,13 +40,14 @@ Geometry/legend rendering and outcome offsets live in `display/healthBars/Health
 - Prepare one immutable paired capture from validated authoritative resolution-time finals/caps and aggregate contributions. Both bars, contribution rectangles, zero/cap markers and legend use one shared mapping, vertical on desktop and horizontal on mobile. Round domain extents outward in fives; positive extent includes baseline 35, represented positive health and available caps. Preserve exact values and unknown caps. Unused healing does not enlarge the domain.
 - Both orientations protect at least 35% positive space; compress negatives linearly only when the natural positive share would fall below that fraction. The mounted session retains the deepest rounded negative floor from complete accepted captures or valid selected settled fallbacks. Incoming, outgoing/start and settled preparation receive it. Positive maxima may contract with authoritative facts; animated frames, rejected candidates and hidden DTOs cannot deepen retention.
 - Legend limits are **9 mobile / 10 desktop**, including visible transition labels. Both use a 24px center-spacing estimate, readable regional increments, zero, exact positive top and useful negative context. Cached transition selections stage optional outgoing/incoming fades when their union exceeds budget; resizing changes density without restarting playback or changing prepared geometry.
+- The last-turn marker prefers resolution-time final health minus finite applied last-turn net when the existing metadata validator accepts the resolution turn and player maps. Its fallbacks are displayed health minus net, then displayed health (25 initially). Live targets remain captured start health. RED-style changes and cap clamps cannot move the settled marker while valid metadata is available. An independent eased marker move starts at acceptance from the last displayed marker value and overlaps the first existing stage. It holds at captured start health afterward. Settled and outgoing fallback domains include the marker; scale-transition samples use the interpolated mapping.
 - Sequence: scale preparation/transition → damage and clearance → conditional empty-green handover → healing and clearance → zero-anchored surplus extension/return → settled bars and **paired actual-net delta reveal** → final-to-final numbers → eligible terminal letters. Skip absent movement. Negative red persists behind healing through target arrival; covered red trims at that boundary without a separate timed removal stage, while final-negative red remains continuously through clearance and settling.
-- Main numbers hold previous authoritative finals through all bar motion, including surplus return, then tween directly to captured next finals for 300ms. Round only displayed text; unchanged numbers skip motion. Bar completion reveals deltas; overall completion waits for the number tail. Reconcile later settled health/caps directly after completion; preserve cap-only deltas, but permanently suppress captured deltas after unrelated newer health so returning to old finals cannot revive them.
+- Main numbers hold previous authoritative finals through all bar motion, including surplus return, then tween directly to captured next finals for 195ms Normal / 135ms Fast (300ms base × profile scale). Round only displayed text; unchanged numbers skip motion. Bar completion reveals deltas; overall completion waits for the number tail. Reconcile later settled health/caps directly after completion; preserve cap-only deltas, but permanently suppress captured deltas after unrelated newer health so returning to old finals cannot revive them.
 - Canonical outcomes map `decisive`/`resignation`/`timeout` to `V/L`, `narrow` to `NV/NL`, and `mutual_destruction`/`agreement`/`timeout_draw` to `D/D`. Require valid player/result metadata; omitted scalar result envelopes remain compatible, explicit contradictions do not. Never infer letters from health. Eligible letters follow bars/numbers with a paired linear **400ms fade**, which is visual-only and never extends completion receipts or navigation gates.
 
 ### Timing, continuity and effect ownership
 
-- `HEALTH_BAR_ANIMATION_CONFIG` in `display/healthBars/healthBarAnimationConfig.ts` owns movement clamp **700–1400ms** from maximum mapped endpoint travel, conditional handover **200ms**, scale transition **350ms**, extra final settle **0ms**, number tween **300ms**, and outcome fade **400ms**. Movement/number easing is `cubic-bezier(0.7, 0, 0.3, 1)` solved for elapsed time. Development-only completed replay hold is 1200ms. No timing is retuned by 20B.7.
+- `HEALTH_BAR_ANIMATION_CONFIG` in `display/healthBars/healthBarAnimationConfig.ts` owns movement clamp **700–1400ms** from maximum mapped endpoint travel, conditional handover **200ms**, scale transition **350ms**, previous-marker movement **300ms**, extra final settle **0ms**, number tween **300ms**, and outcome fade **400ms**. Movement/number easing is `cubic-bezier(0.7, 0, 0.3, 1)` solved for elapsed time. Development-only completed replay hold is 1200ms. Pass 26.1 applies a captured duration scale of **0.65 Normal / 0.45 Fast** to movement, handover, scale transition, marker movement and number tween. The 400ms outcome fade and 1200ms gallery replay hold remain unscaled. The gallery uses Normal. An unmatched capture falls back to Normal. Marker-only motion on an otherwise empty sequence completes independently in 195/135ms while deltas and presentation completion occur immediately; it never delays numbers or results.
 - `GameScreen` owns one session presentation controller above desktop/mobile branches. Client runtime captures from a live intent or adjacent poll before the existing next-turn dice-publication release seam. Source release, duplicate delivery, resizing and layout switches do not cancel or replay accepted work. Playback can continue through dice, Drawing, Ready, popovers and takeovers without changing gameplay timing, clocks or input restrictions.
 - Identity/continuity changes, unsupported newer resolutions and disposal invalidate stale frames/letters/receipts; eligible newer captures supersede without a queue. Development effect reattachment preserves the mounted controller. Terminal health handoff requires a matching identity/turn/key/continuity receipt after numbers; lettering opacity is independent. Canonical finished truth/manual navigation remain available; postgame Missions remain manual-only. Non-health finishes do not synthesize contributions.
 - Initial load, sparse/older inputs, refresh, skipped turns and background recovery settle from available authoritative facts without historical replay. Same-game recovery clears playback/receipts but retains the mounted negative floor; different games reset it. **A full reload/fresh mount rebuilds the floor from available current facts**, with no persistent storage or missed-resolution reconstruction.
@@ -1425,3 +1429,134 @@ Completion report:
 ```
 
 The goal is careful progress through reviewed increments. The plan must support Judd's evolving designs while keeping the game working at every stage.
+
+## 26.1 implementation record — 16 December 2026
+
+**Pass type:** approved Client/UI Pass. Implements previous-health markers, Normal/Fast bar speeds, regular side stats, desktop spacing and delta pills. Presentation-only changes; no commit, ZIP or deployment.
+
+### Behavior and ownership
+
+- Settled projection adds readonly previousHealth = displayed health minus finite last-turn net by player identity, with health as the missing/invalid/overflow fallback. Initial health yields 25; public views and spectators use the existing selectors. No canonical health is inferred or mutated.
+- Live acceptance reads the controller's last published previous marker, or the last selected settled source, before cancelling older work. The immutable target is each captured startHealth. The independent 300ms-base track uses healthBarEasing, overlaps the first existing stage, skips equal endpoints and holds its target through every later stage. No new stage delays damage or board pops.
+- Marker-only turns retain zero bar duration and immediate delta/presentation receipts while the existing RAF owner finishes marker movement in 195ms Normal / 105ms Fast. Completion receipts remain stable and fire once. Reduced motion, stop, recovery, supersession, invalidation and disposal retain cancellation behavior.
+- Settled and outgoing fallback domains include the marker. Transition samples share the interpolated mapping, including interrupted transitions; finite extreme origins are covered. The line is 24x3 desktop / 2x10 mobile, sits just beyond the mapped value and shifts inward at track ends. Colored fills are below it, outcomes and the final zero marker above it. Bar descriptions include last turn N.
+- Captured profiles now use 0.65 Normal / 0.35 Fast. The unmatched game/turn fallback and both gallery clocks use Normal. Base timings remain the x1 reference: movement 700-1400ms, handover 200ms, scale 350ms, marker and number tween 300ms. Outcome fade remains 400ms. Card, dice, READY, clock, flash, ship effects and terminal gate logic are unchanged.
+- Desktop current/last-turn combat values and all mobile stat columns/small rows are regular weight. Health, pill text and desktop Saved/Bonus/Fleet remain bold. Digit-anchored summaries retain the existing summary hover refs and their full-height padded hit region; current-combat handlers are unchanged.
+- Desktop pills use 16/24/28px text and matching heights, 6px radius, 2.57143em minimum width and 4px horizontal padding. Mobile uses 14px/16px, 3px radius, 26px minimum width and 2px padding. Both expand intrinsically for longer signed deltas. Black bold text sits on the existing pastel/neutral tone. Whole-pill opacity hides pending pills without collapsing rows; desktop pop-in keys and mobile aria handling remain intact. No globals.css edit.
+- Cosmetic values are grouped in DESKTOP_HEALTH_LAYOUT and MOBILE_HEALTH_DELTA_PILL; marker thickness is grouped in HEALTH_BAR_PREVIOUS_THICKNESS. Current-stat breakpoints consistently use rem: mixed px/rem ordering initially overrode the 1400px offset in generated Tailwind CSS and was corrected without changing tooling.
+
+| Desktop viewport | Health text | Current-stat edge from center | Outer-track gap | Summary gap from digits |
+| --- | --- | --- | --- | --- |
+| <1280 | 30px | 54.5px | 8.5px | 7.5px |
+| 1280-1399 | 30px | 57.5px | 8.5px | 7.5px |
+| 1400-1535 | 40px | 60.25px | 11.25px | 10px |
+| 1536-1919 | 40px | 65.25px | 11.25px | 10px |
+| >=1920 | 64px | 84px | 18px | 16px |
+
+### Tests and validation
+
+- Baseline at 6628e406 (25.4): 2,156 passed / 7 skipped; 94 files passed / one skipped. Lint: 0 errors / 28 warnings.
+- Added 27 logic/geometry/lifecycle cases: settled raw/public/spectator derivation and fallback; explicit non-resolution semantics; scale bounds; scaled marker movement, equal endpoints, marker-only sampling, extreme values and mapping; supersession, stable receipts, cancellation and reduced motion; layer order and accessible text; settled/recovery acceptance and layout continuity; interrupted scale mapping. No cosmetic class/spacing/pill tests were added.
+- Updated profile, terminal, number-tail and gallery assertions plus settled fixtures. The existing scale/legend matrix exceeded its 5-second test timeout even in isolation; split its unchanged combinations/assertions into 14 cases (13 additional reported tests), without increasing a timeout or changing tooling.
+- npm run test:client -- --silent --reporter=dot --maxWorkers=2: PASS, **2,196 passed / 7 skipped**, 94 files passed / one skipped. Count increase: 27 new cases plus 13 from matrix partitioning.
+- npm run typecheck: PASS. npm run lint: PASS, **0 errors / 28 existing warnings**. npm run build: PASS, 2,079 modules; existing mixed-import and >500kB chunk warnings only. Generated Tailwind CSS checked for required utilities and ascending current-offset breakpoint order.
+- git diff --check and final file-scope/EOL audit: PASS. All 27 changed files are listed below. No file under src/supabase/ changed; no SQL, config or account changes.
+
+### Risks and owner acceptance
+
+The brief's claim that nothing else writes health is not literal: RED sets health during reveal, and cap-related clamps also write health. The approved settled formula is retained and tested, so after such changes it may differ from historical turn-end health; this pass does not reconstruct history. Exact glyph gaps, pill fit and motion pacing still require visual acceptance. Longer mobile deltas expand beyond the approximate 26px width.
+
+**Not run — the planning assistant tests on the local stack; Judd checks live.** Desktop 1280/1440/1920 and mobile 360 in Normal/Fast remain owner checks: damage, healing, surplus, negative turns, scale changes, marker-only turns, terminal results, hidden pills, continuous hovers, reload and spectator. Judd deploys the client only, with no function or SQL deployment.
+
+### Changed files and line endings
+
+Paths are relative to src/. Counts are physical newline counts (CRLF / bare LF). The mixed types.ts received only two inline field additions; its per-line endings are preserved. Uniform files retain their original style. No BOM or lone CR was introduced.
+
+| File | Before CRLF / LF | After CRLF / LF |
+| --- | --- | --- |
+| `components/dev/AnimatedHealthBarExamples.tsx` | 0 / 209 | 0 / 211 |
+| `documentation/plans/Phase 20 Game UI and Health Bars.md` | 1427 / 0 | 1503 / 0 |
+| `documentation/plans/Phase 25 Fast Mode.md` | 0 / 997 | 0 / 999 |
+| `game/client/gameSession/clienteffects/turnPhasePresentationTiming.ts` | 0 / 136 | 0 / 136 |
+| `game/client/gameSession/resolvedHealth.ts` | 0 / 317 | 0 / 321 |
+| `game/client/gameSession/types.ts` | 523 / 691 | 523 / 691 |
+| `game/client/tests/gameSession/fastModePresentation_test.ts` | 0 / 361 | 0 / 361 |
+| `game/client/tests/gameSession/resolvedHealth_test.ts` | 434 / 0 | 474 / 0 |
+| `game/client/tests/gameSession/sharedPresentationLifecycle_test.ts` | 0 / 678 | 0 / 678 |
+| `game/client/tests/gameSession/turnPresentationTiming_test.ts` | 0 / 55 | 0 / 60 |
+| `game/display/healthBars/HealthBar.tsx` | 0 / 155 | 0 / 158 |
+| `game/display/healthBars/healthBarAnimationConfig.ts` | 0 / 45 | 0 / 47 |
+| `game/display/healthBars/healthBarAnimationController.ts` | 180 / 0 | 206 / 0 |
+| `game/display/healthBars/healthBarPresentation.ts` | 0 / 92 | 0 / 105 |
+| `game/display/healthBars/healthBarScale.ts` | 0 / 252 | 0 / 252 |
+| `game/display/healthBars/healthBarSequence.ts` | 0 / 203 | 0 / 241 |
+| `game/display/healthBars/useSessionHealthBarPresentation.ts` | 0 / 411 | 0 / 425 |
+| `game/display/layout/BoardStage.tsx` | 0 / 895 | 0 / 901 |
+| `game/display/mobile/MobileStatusRail.tsx` | 0 / 664 | 0 / 668 |
+| `game/display/tests/healthBarAnimationController_test.ts` | 412 / 0 | 474 / 0 |
+| `game/display/tests/healthBarRendering_test.ts` | 275 / 0 | 311 / 0 |
+| `game/display/tests/healthBarScaleTransition_test.ts` | 0 / 201 | 0 / 221 |
+| `game/display/tests/healthBarScale_test.ts` | 0 / 564 | 0 / 576 |
+| `game/display/tests/healthBarSequence_test.ts` | 259 / 0 | 317 / 0 |
+| `game/display/tests/mobile/mobilePopoverRendering_test.ts` | 552 / 0 | 553 / 0 |
+| `game/display/tests/sessionHealthBarLifecycle_test.ts` | 711 / 0 | 732 / 0 |
+| `game/display/tests/sessionHealthBarPresentation_test.ts` | 0 / 577 | 0 / 600 |
+
+## 26.1 refinement record — 16 December 2026
+
+**Pass type:** Client/UI, R1–R4 implemented directly as requested. Existing uncommitted 26.1 work is retained. No commit, ZIP, deployment, server/SQL, clock or gameplay change.
+
+### Results by refinement
+
+- **R1:** Fast health bars now use 0.45; Normal stays 0.65. Fast movement is 315-630ms, handover 90ms, scale transition 157.5ms, and both number tween and marker movement 135ms. Updated pinned profile/controller/terminal tests. Bar sequence, marker lifecycle and all other presentation/clock owners are unchanged.
+- **R2:** Desktop delta rows have fixed 1em height at all existing font tiers and center a flex wrapper. The pill always contains the current signed text, including while opacity-hidden with aria-hidden. Flex item blockification removes the inline baseline contribution, keeping hidden/shown layout boxes identical. The health number reserves two tabular digit slots; summary gaps and hover handling are unchanged. Mobile retains its fixed 16px pill and 38px health-button minimum, with identical text and geometric properties in hidden/shown states; the pulse only transforms/fades that box.
+- **R3:** Shared config and pure amplitude helper live in src/game/display/healthBars/healthDeltaPulse.ts: k=0.08, min=1.10, max=1.50, durationMs=400. Desktop retains its deltaKey/animateDelta gates; mobile forwards the captured visibility/key to both row pills and keeps stable keys across re-renders. Each pill has its own signed-delta amplitude. Stable settled/reload displays request no pulse. The new CSS runs from scale 1 and opacity 0, reaches opacity 1 at 15%, peaks at 50%, and finishes at scale 1; easing is ease-in-out and origin is center. Relative z-index puts the pill above neighbors. The old pop-in keyframes/class are removed; reduced motion disables the pulse. No layout property animates.
+- **R4:** Settled projection reuses the existing resolutionMetadata validator, including finite player maps, positive recorded caps, and a valid resolution turn. Valid resolution-time final health minus matching-envelope net takes precedence over current health, keeping RED-style/cap changes from moving the line. Fallbacks remain current health minus net, then current health; nonfinite derived values fall through safely. Public aggregate envelopes are used together for the metadata calculation. Canonical health and live marker logic are untouched.
+
+### Tests and validation
+
+| Check | Result |
+| --- | --- |
+| Baseline client suite | 2,196 passed / 7 skipped; 94 files passed / one skipped. Re-verified before edits. |
+| Focused refinement suite | 220 passed across eight files. |
+| npm run test:client -- --silent --reporter=dot --maxWorkers=2 | **2,201 passed / 7 skipped**, 95 files passed / one skipped. |
+| npm run typecheck | PASS. |
+| npm run lint | PASS, **0 errors / 28 existing warnings**. |
+| npm run build | PASS, **2,080 modules**; existing mixed-import and large-chunk warnings only. |
+| Generated CSS inspection | New pulse and reduced-motion rule, fixed 1em height and two-digit minimum emitted; old pop-in absent. |
+| git diff --check; file-scope and newline audit | PASS. Sixteen refinement files listed below; unrelated tracked bytes retained. |
+
+Five new cases cover the pulse curve/clamps, desktop resolution-key gating, stable metadata through current-health changes in raw/public/spectator views, malformed/absent metadata fallback, and missing-net/overflow fallback. Existing mobile integration cases now check paired gating, shared stable keys, per-pill amplitudes and reload suppression. No cosmetic class tests or browser checks were added.
+
+### Clipping review and remaining acceptance
+
+Desktop pill, HealthTrigger, health-group/wrapper and central-stat ancestors have no local clipping; Central Stats Content explicitly permits overflow. Mobile row/button, StatusRail and MobileBoardView status-wrapper ancestors also have no local clipping. Checked overflow-hidden viewport ancestors are App.tsx's fixed game shell, GameScreen.tsx's game root, and MobileGameLayout.tsx's root. MainStage's clipped background line and BoardStage/MobileBoardView matchup overlays are sibling layers, not pill ancestors. No ancestor clipping edit was required; exact peak visibility at viewport limits remains a visual acceptance check.
+
+Legacy or invalid metadata retains the explicitly requested health-minus-net/health fallbacks. No historical value is invented when those facts are unavailable. Pixel dimensions, two-digit alignment, mobile minimum fit and peak overlap have not been measured in a browser by this pass.
+
+**Browser: Not run — the planning assistant checks row heights, bar length across reveal, 9↔10 summary position, pulse amplitude and timing, and Fast bar timings on the local stack.**
+
+### Refinement files and line endings
+
+Paths are relative to src/. Counts are CRLF / bare LF, before and after this refinement, independently of the earlier uncommitted 26.1 pass. Existing LF/CRLF lines remain in their original style; every one of globals.css's 27 bare-LF lines is byte-identical. The mixed types.ts and the two previously noted test files were not edited.
+
+| File | Purpose | Before CRLF / LF | After CRLF / LF |
+| --- | --- | --- | --- |
+| `documentation/plans/Phase 20 Game UI and Health Bars.md` | Current contract and refinement record | 1503 / 0 | 1560 / 0 |
+| `documentation/plans/Phase 25 Fast Mode.md` | D11 and latest record line | 0 / 999 | 0 / 999 |
+| `game/client/gameSession/clienteffects/turnPhasePresentationTiming.ts` | R1 profile | 0 / 136 | 0 / 136 |
+| `game/client/gameSession/resolvedHealth.ts` | R4 settled source | 0 / 321 | 0 / 329 |
+| `game/client/tests/gameSession/fastModePresentation_test.ts` | R1 terminal scale | 0 / 361 | 0 / 361 |
+| `game/client/tests/gameSession/resolvedHealth_test.ts` | R4 metadata/fallback cases | 474 / 0 | 526 / 0 |
+| `game/client/tests/gameSession/turnPresentationTiming_test.ts` | R1 Fast values | 0 / 60 | 0 / 60 |
+| `game/display/healthBars/healthDeltaPulse.ts` | New shared R3 helper/config | new | 0 / 12 |
+| `game/display/layout/BoardStage.tsx` | R2 reservation/digits; R3 pulse | 0 / 901 | 0 / 908 |
+| `game/display/mobile/MobileStatusRail.tsx` | R3 paired pulse gating | 0 / 668 | 0 / 687 |
+| `game/display/tests/healthBarAnimationController_test.ts` | R1 tail/marker timing | 474 / 0 | 474 / 0 |
+| `game/display/tests/healthDeltaPulse_test.ts` | New R3 curve/clamp case | new | 0 / 10 |
+| `game/display/tests/layout/boardLayoutRefs_test.ts` | R3 desktop key gating | 469 / 0 | 484 / 0 |
+| `game/display/tests/mobile/mobilePopoverRendering_test.ts` | R3 paired keys/amplitudes/reload | 553 / 0 | 564 / 0 |
+| `game/display/tests/sessionHealthBarPresentation_test.ts` | R1 captured scale | 0 / 600 | 0 / 600 |
+| `styles/globals.css` | R3 pulse and reduced motion | 1491 / 27 | 1498 / 27 |
+
+Owner acceptance: Judd tested 26.1 with R1–R4 and accepted it on 16 Dec 2026; live.

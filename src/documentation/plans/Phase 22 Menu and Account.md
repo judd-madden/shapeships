@@ -54,6 +54,9 @@ Improve the first impression and organisation of the game menus, and introduce o
 - Remembered sign-in, logout and manual Discord-assisted password recovery.
 - Claimed-name ownership, banned-name filtering, badges and abuse prevention.
 - Account persistence for five preferences: sound effects, health flash, chat open/closed, preferred desktop sister tab and music on/off.
+
+  Phase 25.3 (16 Dec 2026) replaced health flash with Fast Mode (`fastModeEnabled`); the flash is always on except under reduced motion.
+
 - Account-owned current win streaks, eligible guest import and cross-device unfinished-game rejoin.
 - Desktop and mobile presentation, including a persistent mobile bottom navigation with Home.
 - Menu UI for future music playback and a deferred Stats action.

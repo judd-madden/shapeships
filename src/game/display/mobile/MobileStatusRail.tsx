@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Dice } from '../../../components/ui/primitives';
 import type {
   BoardViewModel,
@@ -11,6 +11,7 @@ import { MobileDiceModifierSlots } from './MobileDiceModifierSlots';
 import { ClockWithIncrement } from '../shared/ClockWithIncrement';
 import { formatHealthChange } from '../layout/boardStage/healthBreakdownPresentation';
 import { HealthBar, HealthBarLegend } from '../healthBars/HealthBar';
+import { computeHealthDeltaPulseScale, HEALTH_DELTA_PULSE_CONFIG } from '../healthBars/healthDeltaPulse';
 import {
   useHealthBarLegend, useMobileHealthBarAxisLength, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
@@ -65,6 +66,8 @@ interface MobileStatusRailFrameProps {
   topRow: MobileStatusRailRowData;
   bottomRow: MobileStatusRailRowData;
   showDeltas?: boolean;
+  deltaKey?: string;
+  animateDelta?: boolean;
   topClock: string;
   bottomClock: string;
   clockIncrementSeconds?: number | null;
@@ -93,6 +96,9 @@ const EMPTY_MOBILE_DICE_MODIFIER_SLOTS: MobileBoardViewModel['mobileDiceModifier
   top: null,
   bottom: null,
 };
+
+/** Owner-tunable pill values; the row keeps its existing reservation. */
+const MOBILE_HEALTH_DELTA_PILL = 'inline-flex min-h-[16px] h-[16px] min-w-[26px] items-center justify-center rounded-[3px] px-[2px] text-[14px] font-bold leading-[16px] text-[var(--shapeships-black)]';
 
 const FIRST_TURN_BUILD_HELPER_SHOW_DELAY_MS = 500;
 const FIRST_TURN_BUILD_HELPER_FADE_MS = 150;
@@ -209,6 +215,8 @@ export function MobileStatusRail({
       topRow={opponentStatus}
       bottomRow={currentPlayerStatus}
       showDeltas={showDeltas}
+      deltaKey={!showDeltas ? 'hidden' : capturedDelta?.visible ? 'resolution:' + capturedDelta.key : 'stable'}
+      animateDelta={capturedDelta?.visible === true}
       topClock={hudVm.p2Clock}
       bottomClock={hudVm.p1Clock}
       clockIncrementSeconds={hudVm.clockIncrementSeconds}
@@ -237,6 +245,8 @@ export function MobileStatusRailFrame({
   topRow,
   bottomRow,
   showDeltas = true,
+  deltaKey = 'stable',
+  animateDelta = false,
   topClock,
   bottomClock,
   clockIncrementSeconds = null,
@@ -382,6 +392,8 @@ export function MobileStatusRailFrame({
             row={topRow}
             position="top"
             showDeltas={showDeltas}
+            deltaKey={deltaKey}
+            animateDelta={animateDelta}
             popoverExpanded={popoverExpanded}
             onPopoverToggle={onPopoverToggle}
           />
@@ -395,6 +407,8 @@ export function MobileStatusRailFrame({
             row={bottomRow}
             position="bottom"
             showDeltas={showDeltas}
+            deltaKey={deltaKey}
+            animateDelta={animateDelta}
             popoverExpanded={popoverExpanded}
             onPopoverToggle={onPopoverToggle}
           />
@@ -478,6 +492,8 @@ function MobilePlayerStatusRow({
   row,
   position,
   showDeltas,
+  deltaKey,
+  animateDelta,
   popoverExpanded,
   onPopoverToggle,
 }: {
@@ -487,6 +503,8 @@ function MobilePlayerStatusRow({
   row: MobileStatusRailRowData;
   position: MobileRowPosition;
   showDeltas: boolean;
+  deltaKey: string;
+  animateDelta: boolean;
   popoverExpanded: boolean;
   onPopoverToggle?: () => void;
 }) {
@@ -518,7 +536,12 @@ function MobilePlayerStatusRow({
               style={row.healthNumberCharacters ? { minWidth: `${row.healthNumberCharacters}ch` } : undefined}>
               {hasHealth ? health : 0}
             </span>
-            <span aria-hidden={!shouldShowNetDelta} className={`min-h-[16px] text-[15px] leading-[16px] ${shouldShowNetDelta ? getNetDeltaClassName(netDelta) : 'text-transparent'}`}>
+            <span key={deltaKey} aria-hidden={!shouldShowNetDelta}
+              style={{
+                '--ss-health-delta-pulse-scale': computeHealthDeltaPulseScale(netDelta ?? 0),
+                '--ss-health-delta-pulse-duration': HEALTH_DELTA_PULSE_CONFIG.durationMs + 'ms',
+              } as CSSProperties}
+              className={`${MOBILE_HEALTH_DELTA_PILL} relative z-[1] ${getNetDeltaClassName(netDelta)} ${shouldShowNetDelta ? 'opacity-100' : 'pointer-events-none opacity-0'} ${shouldShowNetDelta && animateDelta ? 'ss-health-delta-pulse' : ''}`}>
               {hasNetDelta ? formatHealthChange(netDelta) : 0}
             </span>
           </button>
@@ -545,7 +568,7 @@ function MobilePlayerStatusRow({
           aria-expanded={interactive ? popoverExpanded : undefined}
           aria-label={`Show stat breakdowns for ${row.name}`}
           onClick={interactive ? onPopoverToggle : undefined}
-          className="grid shrink-0 touch-manipulation grid-cols-[minmax(28px,max-content)_minmax(28px,max-content)_minmax(24px,max-content)_minmax(24px,max-content)] items-start gap-[3px] bg-transparent p-0 text-center font-bold whitespace-nowrap disabled:cursor-default"
+          className="grid shrink-0 touch-manipulation grid-cols-[minmax(28px,max-content)_minmax(28px,max-content)_minmax(24px,max-content)_minmax(24px,max-content)] items-start gap-[3px] bg-transparent p-0 text-center font-normal whitespace-nowrap disabled:cursor-default"
         >
           {MOBILE_STATUS_STAT_ORDER.map((stat) => {
             if (stat === 'saved') {
@@ -637,18 +660,18 @@ function OnlineDot({ isOnline }: { isOnline: boolean }) {
 
 function getNetDeltaClassName(value?: number): string {
   if (value === undefined) {
-    return 'text-transparent';
+    return 'bg-[var(--shapeships-grey-50)]';
   }
 
   if (value > 0) {
-    return 'text-[var(--shapeships-pastel-green)]';
+    return 'bg-[var(--shapeships-pastel-green)]';
   }
 
   if (value < 0) {
-    return 'text-[var(--shapeships-pastel-red)]';
+    return 'bg-[var(--shapeships-pastel-red)]';
   }
 
-  return 'text-[var(--shapeships-grey-50)]';
+  return 'bg-[var(--shapeships-grey-50)]';
 }
 
 function getStatusClassName(tone: HudStatusTone): string {

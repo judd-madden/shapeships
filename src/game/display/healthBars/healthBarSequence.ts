@@ -8,6 +8,12 @@ export interface HealthBarPairState {
   readonly left: HealthBarPresentationState;
   readonly right: HealthBarPresentationState;
 }
+export type HealthBarPreviousValues = Readonly<Record<'left' | 'right', number>>;
+export interface HealthBarPreviousMarkerTrack {
+  readonly from: HealthBarPreviousValues;
+  readonly to: HealthBarPreviousValues;
+  readonly durationMs: number;
+}
 export type HealthBarAnimationStage = 'scale' | 'damage' | 'damage-clearance' | 'handover' |
   'healing' | 'healing-clearance' | 'surplus-out' | 'surplus-return' | 'settle';
 export interface HealthBarSequenceStage {
@@ -26,6 +32,7 @@ export interface HealthBarSequence {
   readonly stages: readonly HealthBarSequenceStage[];
   readonly durationMs: number;
   readonly durationScale: number;
+  readonly previousMarker: Readonly<HealthBarPreviousMarkerTrack> | null;
 }
 export interface HealthBarAnimationFrame extends HealthBarPairState {
   readonly stage: HealthBarAnimationStage | 'complete';
@@ -34,12 +41,14 @@ export interface HealthBarAnimationFrame extends HealthBarPairState {
   readonly complete: boolean;
   readonly scales: HealthBarScales;
   readonly scaleProgress: number;
+  readonly previousMarkerComplete: boolean;
 }
 
 const sides = ['left', 'right'] as const;
 const orientations = ['desktop', 'mobile'] as const;
-export const settledHealthBarState = (health: number): HealthBarPresentationState => ({
-  health, ...(health < 0 ? { red: { from: health, to: 0 } } : {}),
+export const settledHealthBarState = (health: number, previous?: number): HealthBarPresentationState => ({
+  health, ...(previous === undefined ? {} : { previous }),
+  ...(health < 0 ? { red: { from: health, to: 0 } } : {}),
 });
 const freezePair = (pair: HealthBarPairState): HealthBarPairState => {
   const freeze = (state: HealthBarPresentationState) => Object.freeze({
@@ -62,6 +71,7 @@ function captureScales(scales: HealthBarScales): HealthBarScales {
 export function prepareHealthBarSequence(
   input: Readonly<ResolvedHealthSnapshot>, inputScales: HealthBarScales, previous?: HealthBarScales | null,
   retainedNegativeFloor = 0, requestedDurationScale = 1,
+  previousMarkers?: HealthBarPreviousValues | null,
 ): Readonly<HealthBarSequence> {
   const durationScale = requestedDurationScale;
   const timing = getHealthBarAnimationConfig(durationScale);
@@ -82,18 +92,31 @@ export function prepareHealthBarSequence(
   const scales = captureScales(inputScales);
   const pair = (state: (s: ResolvedHealthSide) => HealthBarPresentationState) =>
     freezePair({ left: state(snapshot.left), right: state(snapshot.right) });
-  const start = pair((s) => settledHealthBarState(s.startHealth));
-  const final = pair((s) => settledHealthBarState(s.finalHealth));
+  if (previousMarkers && !sides.every((side) => Number.isFinite(previousMarkers[side]))) {
+    throw new Error('Health-bar previous markers must be finite');
+  }
+  const previousMarker = previousMarkers ? Object.freeze({
+    from: Object.freeze({ ...previousMarkers }),
+    to: Object.freeze({ left: snapshot.left.startHealth, right: snapshot.right.startHealth }),
+    durationMs: sides.some((side) => previousMarkers[side] !== snapshot[side].startHealth)
+      ? Math.min(timing.previousMarkerMs, timing.scaleTransitionMs) : 0,
+  }) : null;
+  const origin = (s: ResolvedHealthSide) => previousMarker?.from[s.playerId === snapshot.left.playerId ? 'left' : 'right'];
+  const start = pair((s) => settledHealthBarState(s.startHealth, origin(s)));
+  const final = pair((s) => settledHealthBarState(s.finalHealth, previousMarker ? s.startHealth : undefined));
   const startPresentation = {
     mode: 'settled' as const, identity: snapshot.identity, outcome: snapshot.outcome,
-    left: { playerId: snapshot.left.playerId, health: snapshot.left.startHealth, maxHealth: snapshot.left.maxHealth },
-    right: { playerId: snapshot.right.playerId, health: snapshot.right.startHealth, maxHealth: snapshot.right.maxHealth },
+    left: { playerId: snapshot.left.playerId, health: snapshot.left.startHealth,
+      previousHealth: origin(snapshot.left) ?? snapshot.left.startHealth, maxHealth: snapshot.left.maxHealth },
+    right: { playerId: snapshot.right.playerId, health: snapshot.right.startHealth,
+      previousHealth: origin(snapshot.right) ?? snapshot.right.startHealth, maxHealth: snapshot.right.maxHealth },
   };
   const previousFor = (orientation: 'desktop' | 'mobile') => {
     const retained = retainPreparedHealthBarScale(previous?.[orientation] ?? null, context);
     // Settled reconciliation may have deepened the floor since the last sequence.
     // Recovery can also discard playback while retaining this per-game bound.
-    return retained && retained.domainMin <= retainedNegativeFloor ? retained :
+    return retained && retained.domainMin <= retainedNegativeFloor && (!previousMarker ||
+      sides.every((side) => mapHealthBarValue(retained, previousMarker.from[side]) !== null)) ? retained :
       prepareHealthBarScale(startPresentation, context, { orientation, retainedNegativeFloor })!;
   };
   const previousScales = captureScales({ desktop: previousFor('desktop'), mobile: previousFor('mobile') });
@@ -125,7 +148,8 @@ export function prepareHealthBarSequence(
     durationMs += length;
     return true;
   };
-  if (orientations.some((orientation) => !sameHealthBarMapping(previousScales[orientation], scales[orientation]))) {
+  if (orientations.some((orientation) => previousScales[orientation].mapValue ||
+      !sameHealthBarMapping(previousScales[orientation], scales[orientation]))) {
     add('scale', start, start, timing.scaleTransitionMs);
   }
   const damageStart = pair((s) => ({ ...settledHealthBarState(s.startHealth),
@@ -161,10 +185,11 @@ export function prepareHealthBarSequence(
   add('surplus-out', surplusStart, surplusPeak);
   add('surplus-return', surplusPeak, surplusStart);
   add('settle', final, final, timing.finalSettleMs);
-  return Object.freeze({ snapshot, scales, previousScales, start, final, stages: Object.freeze(stages), durationMs, durationScale });
+  return Object.freeze({ snapshot, scales, previousScales, start, final, stages: Object.freeze(stages),
+    durationMs, durationScale, previousMarker });
 }
 
-export function sampleHealthBarSequence(sequence: HealthBarSequence, elapsed: number): HealthBarAnimationFrame {
+function sampleHealthBarStages(sequence: HealthBarSequence, elapsed: number): Omit<HealthBarAnimationFrame, 'previousMarkerComplete'> {
   const elapsedMs = Math.max(0, elapsed);
   const stage = sequence.stages.find((item) => elapsedMs < item.startMs + item.durationMs);
   if (!stage) return { ...sequence.final, stage: 'complete', progress: 1, elapsedMs,
@@ -200,4 +225,17 @@ export function sampleHealthBarSequence(sequence: HealthBarSequence, elapsed: nu
   };
   return { left: sample('left'), right: sample('right'), stage: stage.name, progress, elapsedMs,
     complete: false, scales: sequence.scales, scaleProgress: 1 };
+}
+
+/** The marker shares elapsed time and mapping, but never extends bar/completion timing. */
+export function sampleHealthBarSequence(sequence: HealthBarSequence, elapsed: number): HealthBarAnimationFrame {
+  const frame = sampleHealthBarStages(sequence, elapsed);
+  const track = sequence.previousMarker;
+  if (!track) return { ...frame, previousMarkerComplete: true };
+  const fraction = track.durationMs <= 0 ? 1 : Math.min(1, frame.elapsedMs / track.durationMs);
+  const progress = healthBarEasing(fraction);
+  const sample = (side: 'left' | 'right') => ({ ...frame[side], previous: fraction === 1
+    ? track.to[side] : fraction === 0 ? track.from[side]
+      : (1 - progress) * track.from[side] + progress * track.to[side] });
+  return { ...frame, left: sample('left'), right: sample('right'), previousMarkerComplete: fraction === 1 };
 }

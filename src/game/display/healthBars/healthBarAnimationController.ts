@@ -1,6 +1,6 @@
 import type { ResolvedHealthSnapshot } from '../../client/gameSession/types';
-import type { HealthBarScaleContext } from './healthBarScale';
-import { prepareHealthBarSequence, sampleHealthBarSequence, type HealthBarAnimationFrame, type HealthBarSequence } from './healthBarSequence';
+import { mapHealthBarValue, type HealthBarScaleContext } from './healthBarScale';
+import { prepareHealthBarSequence, sampleHealthBarSequence, type HealthBarAnimationFrame, type HealthBarSequence, type HealthBarPreviousValues } from './healthBarSequence';
 import type { HealthBarScales } from './healthBarScaleTransition';
 import { getHealthBarAnimationConfig, healthBarEasing } from './healthBarAnimationConfig';
 
@@ -59,7 +59,12 @@ export function createHealthBarAnimationController(options: {
   let motionEnabled = true;
   let disposed = false;
   let retainedScales: HealthBarScales | null = null;
+  let displayedMarkers: { values: HealthBarPreviousValues; scales: HealthBarScales } | null = null;
   const publish = (next: HealthBarPlaybackState) => {
+    if (next.frame?.left.previous !== undefined && next.frame.right.previous !== undefined) {
+      displayedMarkers = { values: Object.freeze({ left: next.frame.left.previous, right: next.frame.right.previous }),
+        scales: next.frame.scales };
+    }
     state = Object.freeze(next);
     for (const listener of listeners) listener();
   };
@@ -69,11 +74,11 @@ export function createHealthBarAnimationController(options: {
     handle = null;
   };
   const finish = (reason: HealthBarCompletion['reason']) => {
-    if (!state.sequence || state.presentationCompletion) return;
+    if (!state.sequence || (state.presentationCompletion && state.frame?.previousMarkerComplete)) return;
     cancel();
     const sequence = state.sequence;
     const alreadyCompletedBars = state.completion;
-    const receipt = Object.freeze({
+    const receipt = state.presentationCompletion ?? Object.freeze({
       presentationKey: sequence.snapshot.presentationKey, resolvedTurnNumber: sequence.snapshot.resolvedTurnNumber,
       identity: sequence.snapshot.identity, continuityKey: sequence.snapshot.continuityKey, reason,
     });
@@ -90,16 +95,21 @@ export function createHealthBarAnimationController(options: {
       return fraction === 1 ? finalHealth : startHealth + (finalHealth - startHealth) * progress;
     };
     const token = generation;
-    publish({ ...state, frame: alreadyCompletedBars ? state.frame : sampleHealthBarSequence(sequence, sequence.durationMs),
+    const elapsed = reason === 'finished' ? scheduler.now() - startedAt
+      : Math.max(sequence.durationMs, sequence.previousMarker?.durationMs ?? 0);
+    const frame = alreadyCompletedBars && state.frame?.previousMarkerComplete ? state.frame
+      : sampleHealthBarSequence(sequence, Math.max(sequence.durationMs, elapsed));
+    publish({ ...state, frame,
       completion, deltasVisible: true, numbers: Object.freeze({ left: number('left'), right: number('right') }),
       presentationCompletion: fraction === 1 ? receipt : null });
     if (!disposed && token === generation && !alreadyCompletedBars) options.onComplete?.(completion);
-    if (!disposed && token === generation && !state.presentationCompletion) schedule();
+    if (!disposed && token === generation && (!state.presentationCompletion || !state.frame?.previousMarkerComplete)) schedule();
   };
   const schedule = () => {
     const token = generation;
     handle = scheduler.request(() => {
-      if (disposed || token !== generation || !state.sequence || state.presentationCompletion) return;
+      if (disposed || token !== generation || !state.sequence ||
+          (state.presentationCompletion && state.frame?.previousMarkerComplete)) return;
       handle = null;
       if (state.completion) { finish('finished'); return; }
       const frame = sampleHealthBarSequence(state.sequence, scheduler.now() - startedAt);
@@ -113,6 +123,7 @@ export function createHealthBarAnimationController(options: {
   const reset = () => {
     cancel();
     retainedScales = null;
+    displayedMarkers = null;
     latestTurn = -1;
     latestKey = null;
     publish(emptyState());
@@ -124,6 +135,19 @@ export function createHealthBarAnimationController(options: {
       if (disposed) return;
       const key = context ? contextKey(context) : null;
       if (key !== activeContext) { activeContext = key; reset(); }
+    },
+    /** Remember only selected settled visuals, never an incoming hidden DTO. */
+    rememberSettledMarkers(values: HealthBarPreviousValues, scales: HealthBarScales, onlyIfMissing = false) {
+      if (disposed || (onlyIfMissing && displayedMarkers) ||
+          (['desktop', 'mobile'] as const).some((orientation) => contextKey(scales[orientation]) !== activeContext ||
+            (['left', 'right'] as const).some((side) => mapHealthBarValue(scales[orientation], values[side]) === null))) return;
+      // A selected settled fallback supersedes any remaining marker-only frames.
+      if (!onlyIfMissing && state.presentationCompletion && !state.frame?.previousMarkerComplete) {
+        cancel();
+        publish({ ...state, frame: sampleHealthBarSequence(state.sequence!,
+          Math.max(state.sequence!.durationMs, state.sequence!.previousMarker?.durationMs ?? 0)) });
+      }
+      displayedMarkers = { values: Object.freeze({ ...values }), scales };
     },
     setMotionEnabled(enabled: boolean) {
       if (disposed) return;
@@ -138,9 +162,10 @@ export function createHealthBarAnimationController(options: {
       if (incomingContext !== activeContext || candidate.resolvedTurnNumber <= latestTurn ||
         candidate.presentationKey === latestKey) return false;
       // Prepare before replacing anything so a rejected candidate cannot cancel accepted work.
-      const sequence = prepareHealthBarSequence(candidate, scales, retainedScales, retainedNegativeFloor, durationScale);
+      const sequence = prepareHealthBarSequence(candidate, scales, displayedMarkers?.scales ?? retainedScales,
+        retainedNegativeFloor, durationScale, displayedMarkers?.values);
       cancel();
-      // The old sequence is superseded at its captured final state; no obsolete completion is emitted.
+      // Other bar endpoints keep their existing supersession policy; the marker starts where displayed.
       retainedScales = sequence.scales;
       latestTurn = candidate.resolvedTurnNumber;
       latestKey = candidate.presentationKey;
@@ -164,6 +189,7 @@ export function createHealthBarAnimationController(options: {
       if (disposed) return;
       cancel();
       retainedScales = null;
+      displayedMarkers = null;
       publish(emptyState());
     },
     /** Explicit recovery/development replay only; source release must never call reset. */

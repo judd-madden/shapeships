@@ -52,7 +52,7 @@ it.each(['matching', 'another-game', 'another-turn', 'terminal'] as const)('forw
   const retention = { gameId: null, negativeFloor: 0 };
   syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, capture);
   const sequence = controller.getSnapshot().sequence!;
-  expect(sequence.durationScale).toBe(mode === 'matching' || mode === 'terminal' ? 0.65 : 1);
+  expect(sequence.durationScale).toBe(mode === 'matching' || mode === 'terminal' ? 0.45 : 0.65);
   syncSessionHealthBarController(controller, { mode: 'live', snapshot }, context, true, retention, { ...capture, profile: NORMAL });
   expect(controller.getSnapshot().sequence).toBe(sequence); controller.dispose();
 });
@@ -117,8 +117,8 @@ function session(snapshot = facts()): ResolvedHealthSessionPresentation {
     observedResolvedTurnNumber: snapshot.resolvedTurnNumber,
     settledIncludesLiveResolution: true,
     settled: { mode: 'settled', identity: snapshot.identity, outcome: snapshot.outcome,
-      left: { playerId: snapshot.left.playerId, health: snapshot.left.finalHealth, maxHealth: snapshot.left.maxHealth },
-      right: { playerId: snapshot.right.playerId, health: snapshot.right.finalHealth, maxHealth: snapshot.right.maxHealth } } };
+      left: { playerId: snapshot.left.playerId, health: snapshot.left.finalHealth, previousHealth: snapshot.left.startHealth, maxHealth: snapshot.left.maxHealth },
+      right: { playerId: snapshot.right.playerId, health: snapshot.right.finalHealth, previousHealth: snapshot.right.startHealth, maxHealth: snapshot.right.maxHealth } } };
 }
 function setupForOrientation(snapshot: ResolvedHealthSnapshot, orientation: HealthBarOrientation) {
   const time = clock();
@@ -307,7 +307,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     }
     s.time.advance(sequence.durationMs);
     expect(s.view(next.settled, next)?.numbers.left).toBeLessThan(30);
-    s.time.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs);
+    s.time.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale));
     s.sync(next.settled, next);
     expect(s.view(next.settled, next)?.left.health).toBe(15);
     expect(s.view(next.settled, next)?.delta?.visible).toBe(false);
@@ -357,7 +357,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     expect(completed.numbers).toEqual({ left: 30, right: 20 });
     expect(completed.presentationComplete).toBe(false);
     expect(s.time.pending.size).toBe(1);
-    s.time.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs);
+    s.time.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale));
     expect(s.view(s.context.settled)?.numbers).toEqual({ left: 10, right: 24 });
     expect(s.view(s.context.settled)?.presentationComplete).toBe(true);
     expect(s.time.pending.size).toBe(0);
@@ -414,7 +414,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     const displayed: number[] = [];
     let previousLeft = 22; let previousRight = 20;
     for (let i = 0; i < 30; i += 1) {
-      s.time.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 30);
+      s.time.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 30);
       // Poll delivery and source release cannot replace the captured number target.
       s.sync(i % 2 ? s.context.settled : { ...s.live });
       const view = s.view(s.context.settled)!;
@@ -435,10 +435,10 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     const changed = { ...s.context, settled: { ...s.context.settled!,
       left: { ...s.context.settled!.left, health: 70, maxHealth: 80 } } };
     s.sync(changed.settled, changed);
-    s.time.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    s.time.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     expect(s.view(changed.settled, changed)?.numbers.left).toBeCloseTo(20);
     expect(s.view(changed.settled, changed)?.scale.leftCap.value).toBe(35);
-    s.time.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    s.time.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     s.sync(changed.settled, changed);
     expect(s.view(changed.settled, changed)?.numbers.left).toBe(70);
     expect(s.view(changed.settled, changed)?.delta?.visible).toBe(false);
@@ -452,7 +452,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     const view = s.view(sparse.settled, sparse)!;
     expect(s.controller.getSnapshot().sequence).toBeNull();
     expect(view.scale.leftCap.value).toBeNull();
-    expect(view.left).toEqual({ health: -8, red: { from: -8, to: 0 } });
+    expect(view.left).toEqual({ health: -8, previous: 30, red: { from: -8, to: 0 } });
     expect(view.delta).toBeNull();
     expect(s.time.pending.size).toBe(0);
   });
@@ -553,7 +553,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     const s = setup({ ...snapshot, left: { ...snapshot.left, grossHealingReceived: 0, finalHealth: -10, actualNetDelta: -40 } });
     s.controller.setMotionEnabled(false); s.sync();
     expect(s.controller.getSnapshot().completion?.reason).toBe('motion-disabled');
-    expect(s.view()?.left).toEqual({ health: -10, red: { from: -10, to: 0 } });
+    expect(s.view()?.left).toEqual({ health: -10, previous: 30, red: { from: -10, to: 0 } });
     expect(s.view()?.delta?.visible).toBe(true);
     expect(s.time.pending.size).toBe(0);
   });
@@ -574,4 +574,27 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
     s.sync();
     expect(s.controller.getSnapshot().sequence).toBeNull();
   });
+});
+
+it.each(['desktop', 'mobile'] as const)('seeds %s acceptance from selected settled previous health, then holds until the next resolution', orientation => {
+  const snapshot = facts(), s = setupForOrientation(snapshot, orientation);
+  const settled = { ...s.context.settled!, left: { ...s.context.settled!.left, previousHealth: 42 } };
+  const initial = { ...s.context, settled };
+  s.sync(settled, initial);
+  expect(s.view(settled, initial)!.left.previous).toBe(42);
+  s.sync();
+  expect(s.view()!.left.previous).toBe(42);
+  s.time.advance(97.5); expect(s.view()!.left.previous).toBeCloseTo(36);
+  s.time.advance(100000); expect(s.view()!.left.previous).toBe(snapshot.left.startHealth);
+  const next = { ...facts(4), left: { ...snapshot.left, startHealth: 10, damageStageHealth: 5,
+    damageTaken: 5, grossHealingReceived: 0, finalHealth: 5, actualNetDelta: -5 } };
+  const context = session(next), source = { mode: 'live' as const, snapshot: next };
+  s.sync(source, context);
+  expect(s.view(source, context)!.left.previous).toBe(30);
+  s.time.advance(195); expect(s.view(source, context)!.left.previous).toBe(10);
+  const recovered = { ...context, continuityKey: 'recovered' };
+  s.sync(recovered.settled, recovered);
+  expect(s.view(recovered.settled, recovered)!.left.previous).toBe(10);
+  expect(s.controller.getSnapshot().sequence).toBeNull();
+  s.controller.dispose();
 });

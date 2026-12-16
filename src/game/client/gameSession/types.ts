@@ -504,8 +504,8 @@ export type ResolvedHealthPresentation =
   | {
       readonly mode: 'settled';
       readonly identity: Readonly<ResolvedHealthIdentity>;
-      readonly left: { readonly playerId: string; readonly health: number; readonly maxHealth: number | null };
-      readonly right: { readonly playerId: string; readonly health: number; readonly maxHealth: number | null };
+      readonly left: { readonly playerId: string; readonly health: number; readonly previousHealth: number; readonly maxHealth: number | null };
+      readonly right: { readonly playerId: string; readonly health: number; readonly previousHealth: number; readonly maxHealth: number | null };
       readonly outcome: Readonly<ResolvedHealthOutcome>;
     };
 

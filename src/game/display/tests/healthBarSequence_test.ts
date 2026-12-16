@@ -1,3 +1,4 @@
+import { FAST, NORMAL } from '../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { describe, expect, it } from 'vitest';
 import { HEALTH_BAR_EXAMPLES, createHealthBarExample } from '../../../components/dev/healthBarExampleFixtures';
 import { healthBarEasing, healthBarMovementDuration } from '../healthBars/healthBarAnimationConfig';
@@ -18,27 +19,28 @@ function sample(sequence: HealthBarSequence, name: HealthBarAnimationStage, frac
 
 describe('health-bar sequence preparation and elapsed sampling', () => {
   it('Fast scales all sequence durations while retaining paths, stages, easing and endpoints', () => {
-    const normal = sequence('ordinary');
-    const fast = prepareHealthBarSequence(normal.snapshot, normal.scales, null, 0, 0.65);
-    expect(fast.durationScale).toBe(0.65); expect(fast.stages.map((stage) => stage.name)).toEqual(normal.stages.map((stage) => stage.name));
+    const base = sequence('ordinary');
+    const normal = prepareHealthBarSequence(base.snapshot, base.scales, null, 0, NORMAL.healthBarDurationScale);
+    const fast = prepareHealthBarSequence(base.snapshot, base.scales, null, 0, FAST.healthBarDurationScale);
+    expect(fast.durationScale).toBe(FAST.healthBarDurationScale); expect(fast.stages.map((stage) => stage.name)).toEqual(normal.stages.map((stage) => stage.name));
     for (let i = 0; i < normal.stages.length; i++) {
-      expect(fast.stages[i].durationMs).toBeCloseTo(normal.stages[i].durationMs * 0.65);
+      expect(fast.stages[i].durationMs).toBeCloseTo(normal.stages[i].durationMs * FAST.healthBarDurationScale / NORMAL.healthBarDurationScale);
       expect(fast.stages[i].from).toEqual(normal.stages[i].from); expect(fast.stages[i].to).toEqual(normal.stages[i].to);
     }
-    expect(fast.final).toEqual(normal.final); expect(fast.durationMs).toBeCloseTo(normal.durationMs * 0.65);
+    expect(fast.final).toEqual(normal.final); expect(fast.durationMs).toBeCloseTo(normal.durationMs * FAST.healthBarDurationScale / NORMAL.healthBarDurationScale);
   });
   it('terminal sequences honor Fast while retaining Normal geometry', () => {
     const source = sequence('ordinary'); const snapshot = { ...source.snapshot, outcome: { ...source.snapshot.outcome, isTerminal: true } };
-    const fast = prepareHealthBarSequence(snapshot, source.scales, null, 0, 0.65);
-    const normal = prepareHealthBarSequence(snapshot, source.scales);
-    expect(fast.durationScale).toBe(0.65); expect(fast.final).toEqual(normal.final);
-    expect(fast.durationMs).toBeCloseTo(normal.durationMs * 0.65);
+    const fast = prepareHealthBarSequence(snapshot, source.scales, null, 0, FAST.healthBarDurationScale);
+    const normal = prepareHealthBarSequence(snapshot, source.scales, null, 0, NORMAL.healthBarDurationScale);
+    expect(fast.durationScale).toBe(FAST.healthBarDurationScale); expect(fast.final).toEqual(normal.final);
+    expect(fast.durationMs).toBeCloseTo(normal.durationMs * FAST.healthBarDurationScale / NORMAL.healthBarDurationScale);
     expect(fast.stages.map(stage => stage.name)).toEqual(normal.stages.map(stage => stage.name));
     for (let i = 0; i < normal.stages.length; i++) {
-      expect(fast.stages[i].durationMs).toBeCloseTo(normal.stages[i].durationMs * 0.65);
+      expect(fast.stages[i].durationMs).toBeCloseTo(normal.stages[i].durationMs * FAST.healthBarDurationScale / NORMAL.healthBarDurationScale);
       expect(fast.stages[i].from).toEqual(normal.stages[i].from); expect(fast.stages[i].to).toEqual(normal.stages[i].to);
     }
-    const explicitNormal = prepareHealthBarSequence(snapshot, source.scales, null, 0, 1);
+    const explicitNormal = prepareHealthBarSequence(snapshot, source.scales, null, 0, NORMAL.healthBarDurationScale);
     expect(explicitNormal).toEqual(normal);
   });
   it('carries the retained floor through missing or shallower outgoing scales without affecting standalone scenarios', () => {
@@ -252,6 +254,62 @@ describe('health-bar sequence preparation and elapsed sampling', () => {
           if (!interval) continue;
           expect(Number.isFinite(interval.from)).toBe(true);
           expect(Number.isFinite(interval.to)).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+describe('independent last-turn marker track', () => {
+  it.each([1, NORMAL.healthBarDurationScale, FAST.healthBarDurationScale])('overlaps stages at scale %s without extending bar timing', durationScale => {
+    const base = sequence('ordinary');
+    const plain = prepareHealthBarSequence(base.snapshot, base.scales, base.previousScales, 0, durationScale);
+    const marked = prepareHealthBarSequence(base.snapshot, base.scales, base.previousScales, 0, durationScale, { left: 35, right: 10 });
+    expect(marked.durationMs).toBe(plain.durationMs);
+    expect(marked.stages.map(s => [s.name, s.startMs, s.durationMs])).toEqual(plain.stages.map(s => [s.name, s.startMs, s.durationMs]));
+    expect(marked.previousMarker!.durationMs).toBeCloseTo(300 * durationScale);
+    const midpoint = sampleHealthBarSequence(marked, 150 * durationScale);
+    expect(midpoint.left.previous).toBeCloseTo((35 + base.snapshot.left.startHealth) / 2);
+    expect(midpoint.right.previous).toBeCloseTo((10 + base.snapshot.right.startHealth) / 2);
+    for (const elapsed of [...marked.stages.map(s => Math.max(s.startMs, 300 * durationScale)), marked.durationMs]) {
+      const frame = sampleHealthBarSequence(marked, elapsed);
+      expect(frame.left.previous).toBe(base.snapshot.left.startHealth);
+      expect(frame.right.previous).toBe(base.snapshot.right.startHealth);
+    }
+    expect(marked.final.left.previous).toBe(base.snapshot.left.startHealth);
+    expect(Object.isFrozen(marked.previousMarker!.from)).toBe(true);
+  });
+
+  it('skips equal markers and keeps marker-only motion outside the empty bar timeline', () => {
+    const base = sequence('ordinary');
+    const stationary = (s: typeof base.snapshot.left) => ({ ...s, startHealth: 25, damageStageHealth: 25,
+      finalHealth: 25, actualNetDelta: 0, damageTaken: 0, grossHealingReceived: 0 });
+    const snapshot = { ...base.snapshot, left: stationary(base.snapshot.left), right: stationary(base.snapshot.right) };
+    const scales = { desktop: prepareHealthBarScale({ mode: 'live', snapshot }, snapshot, { orientation: 'desktop' })!,
+      mobile: prepareHealthBarScale({ mode: 'live', snapshot }, snapshot, { orientation: 'mobile' })! };
+    const equal = prepareHealthBarSequence(snapshot, scales, scales, 0, 0.65, { left: 25, right: 25 });
+    expect(equal.previousMarker!.durationMs).toBe(0);
+    expect(sampleHealthBarSequence(equal, 0).previousMarkerComplete).toBe(true);
+    const moving = prepareHealthBarSequence(snapshot, scales, scales, 0, 0.65, { left: 30, right: 20 });
+    expect(moving.durationMs).toBe(0);
+    expect(sampleHealthBarSequence(moving, 0)).toMatchObject({ complete: true, previousMarkerComplete: false, left: { previous: 30 } });
+    expect(sampleHealthBarSequence(moving, 195)).toMatchObject({ complete: true, previousMarkerComplete: true, left: { previous: 25 } });
+  });
+
+  it.each([{ left: 100, right: -40 }, { left: 30, right: 10 }, { left: 1e308, right: -1e308 }])('maps finite marker samples through either orientation and recovery fallback: %o', origins => {
+    const base = sequence('ordinary');
+    const marked = prepareHealthBarSequence(base.snapshot, base.scales, base.previousScales, 0, 0.65, origins);
+    for (const orientation of ['desktop', 'mobile'] as const) {
+      expect(mapHealthBarValue(marked.previousScales[orientation], origins.left)).not.toBeNull();
+      expect(mapHealthBarValue(marked.previousScales[orientation], origins.right)).not.toBeNull();
+      for (const elapsed of [0, 1, 50, 97.5, 194.9, 195, 227.49, 227.5, marked.durationMs]) {
+        const frame = sampleHealthBarSequence(marked, elapsed);
+        for (const side of ['left', 'right'] as const) {
+          const position = mapHealthBarValue(frame.scales[orientation], frame[side].previous!);
+          expect(position).not.toBeNull(); expect(Number.isFinite(position)).toBe(true);
+          const geometry = calculateHealthBarGeometry(frame.scales[orientation], side, frame[side], orientation, 320);
+          expect(geometry.previous).not.toBeNull();
+          expect(Object.values(geometry.previous!).every(Number.isFinite)).toBe(true);
         }
       }
     }

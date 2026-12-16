@@ -12,6 +12,7 @@ export interface HealthBarInterval {
 /** Caller-owned visual state, independent of canonical health and scheduling. */
 export interface HealthBarPresentationState {
   readonly health: number;
+  readonly previous?: number;
   readonly red?: HealthBarInterval;
   readonly green?: HealthBarInterval;
 }
@@ -27,6 +28,8 @@ export interface HealthBarRectangle {
 
 export const HEALTH_BAR_PADDING = 2;
 export const HEALTH_BAR_ZERO_THICKNESS = 3;
+/** Owner-tunable marker thickness along the health axis. */
+export const HEALTH_BAR_PREVIOUS_THICKNESS = Object.freeze({ desktop: 3, mobile: 2 });
 
 export function healthBarAxisLength(length: number): number {
   return Number.isFinite(length) ? Math.max(0, length) : 0;
@@ -75,6 +78,16 @@ export function calculateHealthBarGeometry(
   const zero: HealthBarRectangle = desktop
     ? { left: HEALTH_BAR_PADDING, top: zeroStart, width: 24, height: HEALTH_BAR_ZERO_THICKNESS }
     : { left: zeroStart, top: HEALTH_BAR_PADDING, width: HEALTH_BAR_ZERO_THICKNESS, height: 10 };
+  const previousPosition = state.previous === undefined ? null
+    : healthBarValuePosition(scale, state.previous, orientation, length);
+  const previousThickness = Math.min(length, HEALTH_BAR_PREVIOUS_THICKNESS[orientation]);
+  const previousStart = previousPosition === null ? null : Math.max(HEALTH_BAR_PADDING, Math.min(
+    HEALTH_BAR_PADDING + length - previousThickness,
+    previousPosition - (desktop ? previousThickness : 0),
+  ));
+  const previous: HealthBarRectangle | null = previousStart === null ? null : desktop
+    ? { left: HEALTH_BAR_PADDING, top: previousStart, width: 24, height: previousThickness }
+    : { left: previousStart, top: HEALTH_BAR_PADDING, width: previousThickness, height: 10 };
   const capPosition = cap.value !== null && cap.value < scale.domainMax
     ? healthBarValuePosition(scale, cap.value, orientation, length) : null;
   const negativeEnd = healthBarValuePosition(scale, scale.domainMin, orientation, length)!;
@@ -87,6 +100,6 @@ export function calculateHealthBarGeometry(
     white: whiteHealth > 0 ? rectangle({ from: 0, to: whiteHealth }) : null,
     red: state.red ? rectangle(state.red) : null,
     green: state.green ? rectangle(state.green) : null,
-    zero, zeroPosition, capPosition, compressionPosition,
+    previous, zero, zeroPosition, capPosition, compressionPosition,
   };
 }

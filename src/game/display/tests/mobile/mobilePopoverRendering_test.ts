@@ -1,3 +1,4 @@
+import { NORMAL } from '../../../client/gameSession/clienteffects/turnPhasePresentationTiming';
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -146,8 +147,8 @@ function liveHealth(leftPlayerId = 'one', rightPlayerId = 'two', spectator = fal
   const source = { mode: 'live' as const, snapshot };
   const session = { identity, continuityKey: 'ctx', observedResolvedTurnNumber: 3,
     settled: { mode: 'settled' as const, identity, outcome: snapshot.outcome,
-      left: { playerId: leftPlayerId, health: -3, maxHealth: 35 },
-      right: { playerId: rightPlayerId, health: 24, maxHealth: 47 } } };
+      left: { playerId: leftPlayerId, health: -3, previousHealth: snapshot.left.startHealth, maxHealth: 35 },
+      right: { playerId: rightPlayerId, health: 24, previousHealth: snapshot.right.startHealth, maxHealth: 47 } } };
   let now = 0; let id = 0; const pending = new Map<number, () => void>();
   const controller = createHealthBarAnimationController({ animateSettledNumbers: true,
     scheduler: { now: () => now, request: (callback) => { pending.set(++id, callback); return id; },
@@ -180,6 +181,7 @@ describe('mobile live health ownership', () => {
     expect(rail.props.topRow).toMatchObject({ name: names[rightId], health: 20, maxHealth: 47, netDelta: 4 });
     expect(rail.props.bottomRow).toMatchObject({ name: names[leftId], health: 22, maxHealth: 35, netDelta: -25 });
     expect(rail.props.showDeltas).toBe(false);
+    expect(rail.props.animateDelta).toBe(false); expect(rail.props.deltaKey).toBe('hidden');
     expect(rail.props.topClock).toBe('2:00'); expect(rail.props.bottomClock).toBe('1:00');
     const bars = elements(rail.props.healthBars).filter((node) => node.type === HealthBar);
     const legend = elements(rail.props.healthBars).find((node) => node.type === HealthBarLegend)!;
@@ -210,15 +212,24 @@ describe('mobile live health ownership', () => {
     playback.advance(duration);
     rail = read();
     expect(rail.props.showDeltas).toBe(true);
+    expect(rail.props.animateDelta).toBe(true);
+    const pulseKey = rail.props.deltaKey;
+    expect(pulseKey).toBe('resolution:' + playback.view().delta!.key);
+    rail = read(); expect(rail.props.deltaKey).toBe(pulseKey);
+    const pulseRows = elements(MobileStatusRailFrame(rail.props)).filter(node => node.props.position === 'top' || node.props.position === 'bottom');
+    expect(pulseRows.map(row => row.props.deltaKey)).toEqual([pulseKey, pulseKey]);
+    expect(pulseRows.map(row => row.props.animateDelta)).toEqual([true, true]);
+    const peaks = pulseRows.map(row => elements(invoke(row)).find(node => node.props.style?.['--ss-health-delta-pulse-scale'] !== undefined)!.props.style['--ss-health-delta-pulse-scale']);
+    expect(peaks[0]).toBeCloseTo(1.16); expect(peaks[1]).toBeCloseTo(1.40);
     expect(rail.props.topRow.health).toBe(20); expect(rail.props.bottomRow.health).toBe(22);
-    playback.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    playback.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     rail = read();
     expect(rail.props.bottomRow.health).toBe(Math.round(playback.view().numbers.left));
     expect(playback.view().numbers.left).toBeCloseTo(9.5);
     expect(rail.props.topRow.health).toBe(22);
     const movingBars = elements(rail.props.healthBars).filter((node) => node.type === HealthBar);
-    expect(movingBars[1].props.state).toEqual({ health: -3, red: { from: -3, to: 0 } });
-    playback.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2);
+    expect(movingBars[1].props.state).toEqual({ health: -3, previous: 22, red: { from: -3, to: 0 } });
+    playback.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     rail = read();
     expect(rail.props.topRow.health).toBe(24); expect(rail.props.bottomRow.health).toBe(-3);
     expect(rail.props.topRow.netDelta).toBe(4); expect(rail.props.bottomRow.netDelta).toBe(-25);
@@ -229,6 +240,7 @@ describe('mobile live health ownership', () => {
     const input = { healthBarPresentation: null, hudVm: {}, boardVm: { ...board, myHealth: 25, opponentHealth: 25 },
       leftRailVm: {}, thisTurn: null, mobileDiceModifierSlots: { top: null, bottom: null } } as unknown as Parameters<typeof MobileStatusRail>[0];
     const rail = MobileStatusRail(input);
+    expect(rail.props.animateDelta).toBe(false);
     expect(elements(rail.props.healthBars).some((node) => node.type === HealthBar)).toBe(false);
   });
 });
@@ -347,10 +359,10 @@ describe('mobile health playback and interaction integration', () => {
     playback.advance(sequence.durationMs); tree = read();
     expect(playback.view().delta?.visible).toBe(true);
     expect(find(tree, MobileActionPanel).props.terminalHealthBarPresentationPending).toBe(true);
-    playback.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2); tree = read();
+    playback.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2); tree = read();
     expect(find(tree, MobileActionPanel).props.terminalHealthBarPresentationPending).toBe(true);
     expect(find(MobileActionPanel(find(tree, MobileActionPanel).props), MobileEndOfGameActionPanel)).toBeUndefined();
-    playback.advance(HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs / 2); tree = read();
+    playback.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2); tree = read();
     expect(find(tree, MobileActionPanel).props.terminalHealthBarPresentationPending).toBe(false);
     expect(find(MobileActionPanel(find(tree, MobileActionPanel).props), MobileEndOfGameActionPanel)).toBeDefined();
     expect(find(tree, MissionChallengeOverlay)).toBeUndefined();
