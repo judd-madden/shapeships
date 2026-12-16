@@ -1592,3 +1592,11 @@ Paths are relative to src/. Counts are physical CRLF / bare LF. Existing mixed-f
 | `game/display/tests/mobile/mobilePopoverRendering_test.ts` | Retained delta and aria swap timing | 564 / 0 | 588 / 0 |
 | `game/client/tests/gameSession/finishedPanelPresentation_test.ts` | Production finish effects/fallback | new | 0 / 101 |
 | `documentation/plans/Phase 20 Game UI and Health Bars.md` | This implementation record | 1562 / 0 | 1594 / 0 |
+
+### 26.2 first-appearance pulse correction - 16 December 2026
+
+- Shared display transition now handles the first live appearance before key deduplication: a key captured while hidden has not yet shown a pill. The first released value gets the existing fade-in and 400ms pulse immediately, with no exit phase. Desktop and mobile share the fix. Settled reload/recovery and reduced motion remain unanimated.
+- Added six logic cases for the already-captured first key, negative/zero/positive first values, entrance timing/deduplication, recovery and reduced motion. Regression confirmed failing before the fix.
+- Validation: focused display suite 62 passed; full client suite 2,232 passed / 7 skipped, 96 files passed / one skipped. Typecheck/build PASS; lint 0 errors / 28 existing warnings; git diff --check and scope/EOL checks PASS. No src/supabase/, SQL, timing profile or tooling changes; no commit or ZIP.
+- Browser: Not run — Judd checks in the browser.
+- Files and physical CRLF / bare-LF counts before -> after: healthDeltaPulse.ts 0 / 92 -> 0 / 93; healthDeltaPulse_test.ts 0 / 154 -> 0 / 177; this plan 1594 / 0 -> 1602 / 0. Existing line-ending styles retained.

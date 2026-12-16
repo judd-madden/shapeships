@@ -63,8 +63,8 @@ it('keeps the old signed value through pending capture and exit, then swaps at c
   expect(reduceHealthDeltaTransition(incoming, { type: 'complete', key: 'resolution:1' }).phase).toBe('stable');
 });
 
-it('uses only the entrance for the first available delta', () => {
-  const hidden = createHealthDeltaTransition(input(0, 'hidden', false, false), false);
+it.each(['hidden', 'resolution:1'])('uses only the entrance for the first available delta after hidden key %s', key => {
+  const hidden = createHealthDeltaTransition(input(0, key, false, false), false);
   expect(reduceHealthDeltaTransition(hidden, present(input(-5)))).toMatchObject({ value: -5, phase: 'in', visible: true });
 });
 
@@ -122,6 +122,29 @@ it('the shared hook holds the previous value for 120ms and settles the entrance 
   vi.advanceTimersByTime(1);
   expect(read().phase).toBe('stable');
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([-5, 0, 8])('pulses the first live value %s immediately even when its key was captured while hidden', value => {
+  let current = input(0, 'resolution:1', false, false);
+  const read = () => hooks.read(() => useHealthDeltaTransition(current));
+  expect(read().visible).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+  current = input(value);
+  expect(read()).toMatchObject({ value, visible: true, phase: 'in', incoming: null });
+  expect(vi.getTimerCount()).toBe(1);
+  vi.advanceTimersByTime(399);
+  expect(read().phase).toBe('in');
+  vi.advanceTimersByTime(1);
+  expect(read().phase).toBe('stable');
+  expect(read().phase).toBe('stable');
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(['recovery', 'reduced motion'])('keeps first appearance unanimated for %s', mode => {
+  const hidden = createHealthDeltaTransition(input(0, 'resolution:1', false, false), false);
+  const first = input(-5, 'resolution:1', true, mode !== 'recovery');
+  expect(reduceHealthDeltaTransition(hidden, present(first, mode === 'reduced motion')))
+    .toMatchObject({ value: -5, visible: true, phase: 'stable', incoming: null });
 });
 
 it('recovery and unmount cancel the pending swap timer', () => {

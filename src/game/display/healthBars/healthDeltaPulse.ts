@@ -58,9 +58,10 @@ export function reduceHealthDeltaTransition(state: HealthDeltaTransition, action
     return state.visible && state.value === input.value && state.key === input.key && state.phase === 'stable'
       ? state : { ...createHealthDeltaTransition(input, true), phase: 'stable' };
   }
+  // A captured key is not an already-shown pill until its visibility is released.
+  if (!state.visible) return createHealthDeltaTransition(input, false);
   if (state.incoming?.key === input.key || (state.key === input.key && !state.incoming)) return state;
-  return state.visible ? { ...state, phase: 'out', incoming: input }
-    : createHealthDeltaTransition(input, false);
+  return { ...state, phase: 'out', incoming: input };
 }
 
 /** One lifecycle and timer owner for both responsive layouts. */
