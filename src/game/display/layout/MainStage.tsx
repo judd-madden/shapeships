@@ -312,6 +312,8 @@ export function MainStage({
       >
         {/* Board Stage */}
         <BoardStage
+          key={gameId}
+          isFinished={actionPanelVm.endOfGame != null}
           desktopHealthPresentation={desktopHealthPresentation}
           desktopDicePresentation={{
             ...desktopDicePresentation,

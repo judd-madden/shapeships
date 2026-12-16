@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Dice } from '../../../components/ui/primitives';
 import type {
   BoardViewModel,
@@ -11,7 +11,7 @@ import { MobileDiceModifierSlots } from './MobileDiceModifierSlots';
 import { ClockWithIncrement } from '../shared/ClockWithIncrement';
 import { formatHealthChange } from '../layout/boardStage/healthBreakdownPresentation';
 import { HealthBar, HealthBarLegend } from '../healthBars/HealthBar';
-import { computeHealthDeltaPulseScale, HEALTH_DELTA_PULSE_CONFIG } from '../healthBars/healthDeltaPulse';
+import { useHealthDeltaTransition } from '../healthBars/healthDeltaPulse';
 import {
   useHealthBarLegend, useMobileHealthBarAxisLength, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
@@ -210,6 +210,7 @@ export function MobileStatusRail({
 
   return (
     <MobileStatusRailFrame
+      key={leftRailVm.gameCode}
       topRowRef={topRowRef}
       bottomRowRef={bottomRowRef}
       topRow={opponentStatus}
@@ -509,10 +510,12 @@ function MobilePlayerStatusRow({
   onPopoverToggle?: () => void;
 }) {
   const health = row.health;
-  const netDelta = row.netDelta;
+  const delta = useHealthDeltaTransition({ value: row.netDelta ?? 0,
+    visible: row.netDelta !== undefined && showDeltas, key: deltaKey, animate: animateDelta });
+  const netDelta = delta.value;
   const hasHealth = health !== undefined;
-  const hasNetDelta = netDelta !== undefined;
-  const shouldShowNetDelta = hasNetDelta && showDeltas;
+  const hasNetDelta = row.netDelta !== undefined;
+  const shouldShowNetDelta = delta.visible;
   const interactive = onPopoverToggle !== undefined;
 
   return (
@@ -536,12 +539,9 @@ function MobilePlayerStatusRow({
               style={row.healthNumberCharacters ? { minWidth: `${row.healthNumberCharacters}ch` } : undefined}>
               {hasHealth ? health : 0}
             </span>
-            <span key={deltaKey} aria-hidden={!shouldShowNetDelta}
-              style={{
-                '--ss-health-delta-pulse-scale': computeHealthDeltaPulseScale(netDelta ?? 0),
-                '--ss-health-delta-pulse-duration': HEALTH_DELTA_PULSE_CONFIG.durationMs + 'ms',
-              } as CSSProperties}
-              className={`${MOBILE_HEALTH_DELTA_PILL} relative z-[1] ${getNetDeltaClassName(netDelta)} ${shouldShowNetDelta ? 'opacity-100' : 'pointer-events-none opacity-0'} ${shouldShowNetDelta && animateDelta ? 'ss-health-delta-pulse' : ''}`}>
+            <span key={delta.key} aria-hidden={!shouldShowNetDelta}
+              style={delta.style}
+              className={`${MOBILE_HEALTH_DELTA_PILL} relative z-[1] ${getNetDeltaClassName(netDelta)} ${shouldShowNetDelta ? 'opacity-100' : 'pointer-events-none opacity-0'} ${delta.animationClassName}`}>
               {hasNetDelta ? formatHealthChange(netDelta) : 0}
             </span>
           </button>

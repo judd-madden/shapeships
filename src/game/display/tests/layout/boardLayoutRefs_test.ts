@@ -142,14 +142,31 @@ describe('desktop health and economy presentation', () => {
     presentedFleetValue: { my: 9, opponent: 10 }, showTurnStartEconomyPresentation: true,
   };
   const read = (overrides = {}, desktopHealthPresentation: Props['desktopHealthPresentation'] = null,
-    thisTurn: Props['thisTurn'] = null) => render(() => BoardStage({
+    thisTurn: Props['thisTurn'] = null, extra: Partial<Props> = {}) => render(() => BoardStage({
     vm: { ...baseBoard, ...overrides }, viewer: { isSpectator: false },
     thisTurn, presentedThisTurnStats: null, gameStats: null, desktopHealthPresentation,
     desktopDicePresentation: {}, hudVm: {}, actions: {}, phaseKey: 'build.drawing', matchupIntro: null,
-    winStreak: { appliedBonus: { turnOneHoverEligible: false } },
+    winStreak: { appliedBonus: { turnOneHoverEligible: false } }, ...extra,
   } as unknown as Props)) as ReactElement<any>;
   const rows = (tree: ReactElement<any>) => elements(tree.props.statsContent).filter((element) =>
     ['Saved Lines Group', 'Bonus Group', 'Fleet Value Group'].includes(element.props['data-name']));
+
+  it.each([false, true])('hides current stats for every finished game (spectator %s), retaining final health summaries', isSpectator => {
+    const current = (total: number) => ({ state: 'value', total, turnNumber: 1, rows: [], source: 'final_actual' });
+    const pair = (total: number) => ({ current: current(total), last: { state: 'unavailable', turnNumber: 0 } });
+    const final = { turnNumber: 1, phaseKey: 'battle.end_of_turn_resolution',
+      me: { healing: pair(5), damage: pair(7) }, opponent: { healing: pair(2), damage: pair(8) } } as unknown as Props['thisTurn'];
+    const tree = read({ myLastTurnHeal: 5, opponentLastTurnDamage: 8, opponentLastTurnHeal: 2, myLastTurnDamage: 7 },
+      null, final, { isFinished: true, viewer: { isSpectator } as Props['viewer'] });
+    expect(tree.props.currentStatsContent).toBeNull();
+    const summaries = elements(tree.props.healthContent).filter(element => element.props.hoverKey);
+    expect(summaries.map(element => element.props.previous.heading)).toEqual(['FINAL TURN', 'FINAL TURN']);
+    expect(summaries.every(element => element.props.hoverTrackable)).toBe(true);
+    // Timeout/resignation/early finish may have neither final resolution nor history, and retain their gameplay phase.
+    expect(read({}, null, null, { isFinished: true }).props.currentStatsContent).toBeNull();
+    expect(elements(read({}, null, null, { isFinished: false }).props.currentStatsContent)
+      .filter(element => element.props.hoverKey)).toHaveLength(2);
+  });
 
   it('forwards the session-owned outcome to the desktop pair without a layout-owned fade', () => {
     const pair = prepareHealthBarOutcome({ gameId: 'g', viewerId: 'a', viewerRole: 'player', leftPlayerId: 'a', rightPlayerId: 'b' },
@@ -185,6 +202,24 @@ describe('desktop health and economy presentation', () => {
     expect(shown.animateDelta).toBe(true); expect(shown.deltaKey).toBe('my:resolution:resolution');
     expect(trigger(visible).deltaKey).toBe(shown.deltaKey);
     expect(trigger(null).animateDelta).toBe(false);
+  });
+
+  it('keeps desktop delta aria text on the shown value until the timed swap', () => {
+    const tree = read();
+    const element = elements(tree.props.healthContent).find(node => node.props.hoverKey === 'my-health')!;
+    hooks.unmount(); hooks.reset();
+    let props = { ...element.props, netDelta: -3, showDelta: true, deltaKey: 'my:stable', animateDelta: false };
+    const invoke = () => (element.type as (props: any) => ReactElement<any>)(props);
+    const readHealth = () => { render(invoke); return render(invoke); };
+    expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    props = { ...props, netDelta: 8, showDelta: false, deltaKey: 'my:hidden' };
+    expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    props = { ...props, showDelta: true, deltaKey: 'my:resolution:2', animateDelta: true };
+    expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    vi.advanceTimersByTime(119);
+    expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    vi.advanceTimersByTime(1);
+    expect(readHealth().props['aria-label']).toContain('change +8.');
   });
 
   it('shows joining and even-turn metrics only when applicable', () => {
@@ -289,6 +324,21 @@ describe('desktop health and economy presentation', () => {
 });
 
 describe('terminal Mission number coordination', () => {
+  it('forwards finished state independently of the active panel, gameplay phase and history', () => {
+    const props = { gameId: 'g', boardVm: { mode: 'board' }, viewer: {},
+      desktopDicePresentation: {}, desktopHealthPresentation: null,
+      actionPanelVm: { activePanelId: 'ap.idle.blank', tabs: [], menu: { phaseKey: 'build.drawing' },
+        endOfGame: { bannerText: 'Game Over' } }, missionChallenge: null, gameStats: null, actions: {},
+    } as unknown as Parameters<typeof MainStage>[0];
+    const readBoard = () => elements(render(() => MainStage(props))).find(element => element.type === BoardStage)!;
+    expect(readBoard().props.isFinished).toBe(true);
+    const gameKey = readBoard().key;
+    props.gameId = 'next';
+    expect(readBoard().key).not.toBe(gameKey);
+    props.actionPanelVm.endOfGame = undefined;
+    expect(readBoard().props.isFinished).toBe(false);
+  });
+
   it('keeps an opened result behind the number tail even when deltas are visible', () => {
     const presentation = { sequence: { snapshot: { outcome: { isTerminal: true } } },
       delta: { visible: true }, presentationComplete: false };

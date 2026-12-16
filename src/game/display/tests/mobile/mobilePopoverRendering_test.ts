@@ -64,7 +64,7 @@ vi.mock('react', async (importOriginal) => {
   return { ...actual, ...lifecycle };
 });
 
-afterEach(() => { lifecycle.reset(); vi.unstubAllGlobals(); });
+afterEach(() => { lifecycle.reset(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function render<T>(component: () => T, commit?: (tree: T) => void) {
   lifecycle.begin(); const tree = component(); commit?.(tree); lifecycle.flush(); return tree;
@@ -561,4 +561,28 @@ describe('paired mobile inspection', () => {
     }
     expect(toggle).toHaveBeenCalledTimes(8);
   });
+});
+
+it('keeps mobile delta text and aria on the previous resolution until the shared swap', () => {
+  vi.useFakeTimers();
+  const row = { name: 'Alpha', statusText: '', statusTone: 'neutral' as const, isOnline: true, health: 20, netDelta: -3 };
+  const frame = MobileStatusRailFrame({ topRow: row, bottomRow: row, topClock: '', bottomClock: '',
+    diceValue: 3, diceAnimateKey: 0 });
+  const element = elements(frame).find(node => node.props.position === 'bottom')!;
+  let props = { ...element.props, deltaKey: 'stable', showDeltas: true, animateDelta: false };
+  const invokeRow = () => (element.type as (props: any) => ReactElement<any>)(props);
+  const readHealth = () => {
+    render(invokeRow);
+    return elements(render(invokeRow)).find(node => node.type === 'button')!;
+  };
+  expect(readHealth().props['aria-label']).toContain('change \u22123');
+  props = { ...props, row: { ...row, netDelta: 8 }, showDeltas: false, deltaKey: 'hidden' };
+  expect(readHealth().props['aria-label']).toContain('change \u22123');
+  props = { ...props, showDeltas: true, animateDelta: true, deltaKey: 'resolution:2' };
+  expect(readHealth().props['aria-label']).toContain('change \u22123');
+  vi.advanceTimersByTime(119);
+  expect(readHealth().props['aria-label']).toContain('change \u22123');
+  vi.advanceTimersByTime(1);
+  expect(readHealth().props['aria-label']).toContain('change +8');
+  expect(elements(readHealth()).some(node => node.props.children === '+8')).toBe(true);
 });

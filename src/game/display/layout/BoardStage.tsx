@@ -4,7 +4,7 @@
  * NO LOGIC - displays view-model data only (Pass 1.25)
  */
 
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type {
   BoardViewModel,
   GameSessionActions,
@@ -45,7 +45,7 @@ import {
   withoutWinStreakBreakdownRow,
 } from '../winStreak/winStreakPresentation';
 import { HealthBarPair } from '../healthBars/HealthBar';
-import { computeHealthDeltaPulseScale, HEALTH_DELTA_PULSE_CONFIG } from '../healthBars/healthDeltaPulse';
+import { useHealthDeltaTransition } from '../healthBars/healthDeltaPulse';
 import {
   useDesktopHealthBarAxisLength, useDesktopHealthBarLegend, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
@@ -69,6 +69,7 @@ interface BoardStageProps {
   matchupIntro: MatchupIntroViewModel | null;
   actions: GameSessionActions;
   phaseKey: string;
+  isFinished: boolean;
   winStreak: GameSessionViewModel['winStreak'];
 }
 
@@ -345,7 +346,7 @@ function HealthTrigger({
   align: 'left' | 'right';
   hoverKey: BoardStatHoverKey;
   hoverTrackable: boolean;
-  ariaLabel: string;
+  ariaLabel: (changeText: string | null) => string;
   isActive: boolean;
   onHoverEnter: BoardStatHoverController['onEnter'];
   onHoverLeave: (key: BoardStatHoverKey) => void;
@@ -354,7 +355,8 @@ function HealthTrigger({
 }) {
   const summaryAnchorRef = useRef<HTMLSpanElement | null>(null);
   const isRight = align === 'right';
-  const deltaText = netDelta > 0 ? `+${netDelta}` : netDelta === 0 ? '±0' : `−${Math.abs(netDelta)}`;
+  const delta = useHealthDeltaTransition({ value: netDelta, visible: showDelta, key: deltaKey, animate: animateDelta });
+  const deltaText = formatHealthChange(delta.value);
   const previousValues = (
     <span className={cx(
       'row-start-1 row-end-3 grid w-max grid-rows-subgrid self-stretch',
@@ -370,7 +372,7 @@ function HealthTrigger({
     <button
       type="button"
       disabled={!hoverTrackable}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel(delta.visible ? deltaText : null)}
       aria-controls={hoverTrackable ? 'board-stat-breakdown' : undefined}
       aria-expanded={hoverTrackable ? isActive : undefined}
       className={cx(
@@ -393,24 +395,21 @@ function HealthTrigger({
         {health}
       </span>
       <span
-        aria-hidden={!showDelta}
+        aria-hidden={!delta.visible}
         className="row-start-2 col-span-3 col-start-1 flex w-full h-[1em] items-center justify-center overflow-visible whitespace-nowrap text-center text-[16px] leading-none min-[1400px]:text-[24px] min-[1920px]:text-[28px]"
         style={{
-          opacity: showDelta ? 1 : 0,
-          pointerEvents: showDelta ? 'auto' : 'none',
+          opacity: delta.visible ? 1 : 0,
+          pointerEvents: delta.visible ? 'auto' : 'none',
         }}
       >
         <span
-          key={deltaKey}
+          key={delta.key}
           className={cx('relative z-[1] flex items-center justify-center',
-            showDelta && animateDelta && 'ss-health-delta-pulse')}
-          style={{
-            '--ss-health-delta-pulse-scale': computeHealthDeltaPulseScale(netDelta),
-            '--ss-health-delta-pulse-duration': HEALTH_DELTA_PULSE_CONFIG.durationMs + 'ms',
-          } as CSSProperties}
+            delta.animationClassName)}
+          style={delta.style}
         >
-          <span className={DESKTOP_HEALTH_LAYOUT.deltaPill} style={{ backgroundColor: netDelta > 0
-            ? 'var(--shapeships-pastel-green)' : netDelta < 0
+          <span className={DESKTOP_HEALTH_LAYOUT.deltaPill} style={{ backgroundColor: delta.value > 0
+            ? 'var(--shapeships-pastel-green)' : delta.value < 0
               ? 'var(--shapeships-pastel-red)' : 'var(--shapeships-grey-50)' }}>
             {deltaText}
           </span>
@@ -433,6 +432,7 @@ export function BoardStage({
   matchupIntro,
   actions,
   phaseKey,
+  isFinished,
   winStreak,
 }: BoardStageProps) {
   const isBattleReveal = phaseKey === 'battle.reveal';
@@ -555,8 +555,10 @@ export function BoardStage({
     ...(opponentResolvedBreakdown ? {
       'opponent-health': { side: 'right' as const, content: { kind: 'combat' as const, card: opponentResolvedBreakdown } },
     } : {}),
-    'my-current': { side: 'left', content: { kind: 'combat', card: myCurrentBreakdown } },
-    'opponent-current': { side: 'right', content: { kind: 'combat', card: opponentCurrentBreakdown } },
+    ...(!isFinished ? {
+      'my-current': { side: 'left' as const, content: { kind: 'combat' as const, card: myCurrentBreakdown } },
+      'opponent-current': { side: 'right' as const, content: { kind: 'combat' as const, card: opponentCurrentBreakdown } },
+    } : {}),
     'my-bonus': {
       side: 'left',
       content: { kind: 'breakdown', rows: vm.myBonusBreakdownRows },
@@ -597,7 +599,7 @@ export function BoardStage({
           leftLabel={viewer.isSpectator ? viewer.p1Name : 'Your health'}
           rightLabel={viewer.isSpectator ? viewer.p2Name : 'Opponent health'} />
       ) : null}
-      currentStatsContent={
+      currentStatsContent={!isFinished ? (
         <>
           <div className={cx(DESKTOP_HEALTH_LAYOUT.currentOffset, 'absolute bottom-0 right-[calc(50%+var(--ss-current-combat-offset))] pb-0 min-[1920px]:pb-[20px]')} data-name="P1 Current Contributions">
             <CurrentCombatTrigger card={myCurrentBreakdown} metrics={myCurrentMetrics} align="right" hoverKey="my-current" hover={statHover} />
@@ -606,7 +608,7 @@ export function BoardStage({
             <CurrentCombatTrigger card={opponentCurrentBreakdown} metrics={opponentCurrentMetrics} align="left" hoverKey="opponent-current" hover={statHover} />
           </div>
         </>
-      }
+      ) : null}
       healthContent={
         <div className="relative flex w-full shrink-0 items-start justify-center gap-0 min-[120rem]:gap-[4px] [--ss-health-number-width:64px] xl:[--ss-health-number-width:70px] 2xl:[--ss-health-number-width:80px] min-[120rem]:[--ss-health-number-width:100px]" data-name="Health Wrapper">
           <div className="relative flex w-[var(--ss-health-number-width)] shrink-0 flex-col items-end text-right" data-name="P1 Health Group">
@@ -620,7 +622,7 @@ export function BoardStage({
               align="right"
               hoverKey="my-health"
               hoverTrackable={healthBreakdown.hoverEligible}
-              ariaLabel={`Health ${displayedMyHealth}, maximum ${desktopHealthPresentation?.scale.leftCap.value ?? 'unknown'}, change ${myChangeText}. ${myResolvedBreakdown ? `${myResolvedBreakdown.heading}: ${myResolvedBreakdown.damage.label} ${myResolvedBreakdown.damage.totalText}, ${myResolvedBreakdown.healing.label} ${myResolvedBreakdown.healing.totalText}. Down arrow to inspect.` : 'Resolved breakdown unavailable.'}`}
+              ariaLabel={(changeText) => `Health ${displayedMyHealth}, maximum ${desktopHealthPresentation?.scale.leftCap.value ?? 'unknown'}, change ${changeText ?? myChangeText}. ${myResolvedBreakdown ? `${myResolvedBreakdown.heading}: ${myResolvedBreakdown.damage.label} ${myResolvedBreakdown.damage.totalText}, ${myResolvedBreakdown.healing.label} ${myResolvedBreakdown.healing.totalText}. Down arrow to inspect.` : 'Resolved breakdown unavailable.'}`}
               isActive={statHover.state.activeKey === 'my-health'}
               onHoverEnter={statHover.onEnter}
               onHoverLeave={statHover.onLeave}
@@ -639,7 +641,7 @@ export function BoardStage({
               align="left"
               hoverKey="opponent-health"
               hoverTrackable={healthBreakdown.hoverEligible}
-              ariaLabel={`Health ${displayedOpponentHealth}, maximum ${desktopHealthPresentation?.scale.rightCap.value ?? 'unknown'}, change ${opponentChangeText}. ${opponentResolvedBreakdown ? `${opponentResolvedBreakdown.heading}: ${opponentResolvedBreakdown.damage.label} ${opponentResolvedBreakdown.damage.totalText}, ${opponentResolvedBreakdown.healing.label} ${opponentResolvedBreakdown.healing.totalText}. Down arrow to inspect.` : 'Resolved breakdown unavailable.'}`}
+              ariaLabel={(changeText) => `Health ${displayedOpponentHealth}, maximum ${desktopHealthPresentation?.scale.rightCap.value ?? 'unknown'}, change ${changeText ?? opponentChangeText}. ${opponentResolvedBreakdown ? `${opponentResolvedBreakdown.heading}: ${opponentResolvedBreakdown.damage.label} ${opponentResolvedBreakdown.damage.totalText}, ${opponentResolvedBreakdown.healing.label} ${opponentResolvedBreakdown.healing.totalText}. Down arrow to inspect.` : 'Resolved breakdown unavailable.'}`}
               isActive={statHover.state.activeKey === 'opponent-health'}
               onHoverEnter={statHover.onEnter}
               onHoverLeave={statHover.onLeave}

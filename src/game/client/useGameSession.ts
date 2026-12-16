@@ -1345,6 +1345,7 @@ export function useGameSession(
   const [drawingUndoSequence, setDrawingUndoSequence] = useState(0);
   const lastSeenDrawingUndoSequenceRef = useRef(0);
   const finishedRedirectHandledGameIdRef = useRef<string | null>(null);
+  const finishedBlankHandledGameIdRef = useRef<string | null>(null);
   const lastSpeciesSelectionEntryKeyRef = useRef<string | null>(null);
   const deferredHandoffAutoOpenEntryKeyRef = useRef<string | null>(null);
   const lastDeferredHandoffEntryKeyRef = useRef<string | null>(null);
@@ -1458,6 +1459,7 @@ export function useGameSession(
 
   useEffect(() => {
     finishedRedirectHandledGameIdRef.current = null;
+    finishedBlankHandledGameIdRef.current = null;
   }, [effectiveGameId]);
 
   useEffect(() => {
@@ -6276,6 +6278,9 @@ useEffect(() => {
   }
 
   function getSpectatorActionPanelFallback(): ActionPanelId {
+    if (isOrdinaryFinished && (terminalHealthBarPending() || terminalShipEffectPresentationPending)) {
+      return 'ap.idle.blank';
+    }
     return p1Species ? speciesToCataloguePanelId(p1Species) : menuTargetPanelId;
   }
 
@@ -6744,6 +6749,17 @@ useEffect(() => {
     phaseKey,
     selfCataloguePanelId,
   ]);
+
+  // Clear the panel beneath the card once, before terminal effects can expose it.
+  useLayoutEffect(() => {
+    if (!effectiveGameId || !isOrdinaryFinished) return;
+    if (finishedRedirectHandledGameIdRef.current === effectiveGameId ||
+      finishedBlankHandledGameIdRef.current === effectiveGameId) return;
+    if (!terminalHealthBarPending() && !terminalShipEffectPresentationPending) return;
+
+    finishedBlankHandledGameIdRef.current = effectiveGameId;
+    setActivePanelId('ap.idle.blank');
+  }, [effectiveGameId, isOrdinaryFinished, terminalHealthBarPresentationPending, terminalShipEffectPresentationPending]);
 
   useLayoutEffect(() => {
     if (!effectiveGameId || !isOrdinaryFinished) return;

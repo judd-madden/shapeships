@@ -364,28 +364,30 @@ html:not(.app-ready) #root {
 }
 
 @keyframes ssHealthDeltaPulse {
-  0% {
-    opacity: 0;
-    transform: scale(1);
-  }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(var(--ss-health-delta-pulse-scale)); }
+}
 
-  15% {
-    opacity: 1;
-  }
+@keyframes ssHealthDeltaFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
-  50% {
-    transform: scale(var(--ss-health-delta-pulse-scale));
-  }
-
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+@keyframes ssHealthDeltaOut {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(var(--ss-health-delta-out-scale)); }
 }
 
 .ss-health-delta-pulse {
   transform-origin: center;
-  animation: ssHealthDeltaPulse var(--ss-health-delta-pulse-duration) ease-in-out both;
+  animation:
+    ssHealthDeltaPulse var(--ss-health-delta-pulse-duration) ease-in-out both,
+    ssHealthDeltaFadeIn var(--ss-health-delta-in-fade-duration) ease-out both;
+}
+
+.ss-health-delta-out {
+  transform-origin: center;
+  animation: ssHealthDeltaOut var(--ss-health-delta-out-duration) ease-in both;
 }
 
 /* ============================================================================
@@ -738,7 +740,8 @@ html:not(.app-ready) #root {
     --ss-board-turn-pulse-peak-opacity: 1;
   }
 
-  .ss-health-delta-pulse {
+  .ss-health-delta-pulse,
+  .ss-health-delta-out {
     animation: none;
   }
 }

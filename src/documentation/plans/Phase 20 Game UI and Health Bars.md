@@ -1560,3 +1560,35 @@ Paths are relative to src/. Counts are CRLF / bare LF, before and after this ref
 | `styles/globals.css` | R3 pulse and reduced motion | 1491 / 27 | 1498 / 27 |
 
 Owner acceptance: Judd tested 26.1 with R1–R4 and accepted it on 16 Dec 2026; live.
+
+## 26.2 implementation record - 16 December 2026
+
+**Pass type:** Client/UI. Includes the minimal MainStage.tsx finished-state wiring discussed in planning and authorized by the follow-up implementation request. Server authority, SQL, timing profiles and tooling are unchanged. No commit, ZIP or deployment.
+
+- Desktop hides both current combat triggers and their hover content on ordinary finishes, including non-resolution finishes without history. MainStage forwards existing endOfGame presence rather than inferring completion from the gameplay phase. The health-adjacent summaries and FINAL TURN hovers remain; mobile combat stats and the separate restart workflow remain unchanged.
+- A game-scoped layout effect selects ap.idle.blank once while terminal bars or ship effects are pending. The spectator fallback also selects blank during those gates, including a stale passive callback from the prior panel. The existing result redirect, menu target conditions, card overlay and all timing gates are retained.
+- Desktop and mobile use one pure transition reducer and one shared hook in healthDeltaPulse.ts. Pending captures retain the shown signed value, tone, background and aria change text. At the existing release trigger, the old pill fades/shrinks to 0.85 over 120ms ease-in, then the new pill fades in over 100ms alongside the existing 400ms square-root amplitude pulse. New resolution keys swap repeated values; first appearance only enters. Recovery snaps without animation, reduced motion swaps immediately, and cleanup cancels stale timers. Game-keyed pill owners prevent retention across game changes. Reserved rows, two-digit health sizing and hover anchors are retained.
+
+**Logic tests:** 25 new cases cover finished desktop suppression and final summaries for players/spectators, explicit finish propagation without phase/history inference, blank/result ordering with either gate, spectator stale-callback safety, one-shot behavior and restart exclusion, pending/first/repeated delta sequences, stale completions, recovery/unmount, live reduced-motion changes, and desktop/mobile aria timing. No cosmetic or browser tests added.
+
+**Validation:** npm run typecheck PASS; npm run test:client -- --silent --reporter=dot --maxWorkers=2 PASS (2,226 passed / 7 skipped; 96 files passed / one skipped, baseline 2,201 / 7); npm run lint PASS (0 errors / 28 existing warnings); npm run build PASS (2,080 modules, existing mixed-import and large-chunk warnings). Generated CSS contains the pulse, exit, fade-in and reduced-motion rules. git diff --check and file-scope/EOL audit PASS; nothing under src/supabase/ changed.
+
+**Browser: Not run — Judd checks in the browser.** Visual acceptance remains: Normal/Fast final destruction (card -> blank -> result), both viewer roles, desktop final hover, and old/new pill motion including repeated zero deltas and the final turn.
+
+### Changed files and line endings
+
+Paths are relative to src/. Counts are physical CRLF / bare LF. Existing mixed-file lines keep their endings; all changed/new lines in useGameSession.ts and globals.css use their surrounding CRLF style. Uniform files keep their style; no BOM or lone CR was introduced.
+
+| File | Purpose | Before CRLF / LF | After CRLF / LF |
+| --- | --- | --- | --- |
+| `game/display/layout/BoardStage.tsx` | Finished current stats; retained delta/aria | 0 / 908 | 0 / 910 |
+| `game/display/layout/MainStage.tsx` | Explicit finish signal; game-keyed owner | 0 / 471 | 0 / 473 |
+| `game/display/mobile/MobileStatusRail.tsx` | Shared delta transition/aria; game-keyed owner | 0 / 687 | 0 / 687 |
+| `game/display/healthBars/healthDeltaPulse.ts` | Shared reducer, hook and transition config | 0 / 12 | 0 / 92 |
+| `styles/globals.css` | Exit/fade/pulse and reduced motion | 1498 / 27 | 1501 / 27 |
+| `game/client/useGameSession.ts` | One-shot blank interim and spectator fallback | 7553 / 1478 | 7569 / 1478 |
+| `game/display/tests/healthDeltaPulse_test.ts` | Pure sequencing and shared timer lifecycle | 0 / 10 | 0 / 154 |
+| `game/display/tests/layout/boardLayoutRefs_test.ts` | Finish gating, propagation and delta aria | 484 / 0 | 534 / 0 |
+| `game/display/tests/mobile/mobilePopoverRendering_test.ts` | Retained delta and aria swap timing | 564 / 0 | 588 / 0 |
+| `game/client/tests/gameSession/finishedPanelPresentation_test.ts` | Production finish effects/fallback | new | 0 / 101 |
+| `documentation/plans/Phase 20 Game UI and Health Bars.md` | This implementation record | 1562 / 0 | 1594 / 0 |
