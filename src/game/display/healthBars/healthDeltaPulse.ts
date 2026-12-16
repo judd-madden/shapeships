@@ -3,10 +3,11 @@ import { usePrefersReducedMotion } from '../shared/usePrefersReducedMotion';
 
 /** Shared, owner-tunable presentation values for desktop and mobile delta pills. */
 export const HEALTH_DELTA_PULSE_CONFIG = Object.freeze({
-  k: 0.08,
+  k: 0.04,
   min: 1.10,
-  max: 1.50,
-  durationMs: 400,
+  max: 2.00,
+  minDurationMs: 400,
+  maxDurationMs: 500,
   outDurationMs: 120,
   outScale: 0.85,
   inFadeDurationMs: 100,
@@ -14,7 +15,13 @@ export const HEALTH_DELTA_PULSE_CONFIG = Object.freeze({
 
 export function computeHealthDeltaPulseScale(delta: number): number {
   const { k, min, max } = HEALTH_DELTA_PULSE_CONFIG;
-  return Math.max(min, Math.min(max, 1 + k * Math.sqrt(Math.abs(delta))));
+  return Math.max(min, Math.min(max, 1 + k * Math.abs(delta)));
+}
+
+export function computeHealthDeltaPulseDurationMs(delta: number): number {
+  const { min, max, minDurationMs, maxDurationMs } = HEALTH_DELTA_PULSE_CONFIG;
+  const peak = computeHealthDeltaPulseScale(delta);
+  return minDurationMs + (maxDurationMs - minDurationMs) * (peak - min) / (max - min);
 }
 
 export interface HealthDeltaInput {
@@ -76,15 +83,15 @@ export function useHealthDeltaTransition(input: HealthDeltaInput) {
     if (state.phase === 'stable') return;
     const timer = setTimeout(() => setState(current => reduceHealthDeltaTransition(current,
       { type: 'complete', key: completionKey })), state.phase === 'out'
-      ? HEALTH_DELTA_PULSE_CONFIG.outDurationMs : HEALTH_DELTA_PULSE_CONFIG.durationMs);
+      ? HEALTH_DELTA_PULSE_CONFIG.outDurationMs : computeHealthDeltaPulseDurationMs(state.value));
     return () => clearTimeout(timer);
-  }, [state.phase, completionKey]);
+  }, [state.phase, state.value, completionKey]);
   return { ...state,
     animationClassName: state.phase === 'out' ? 'ss-health-delta-out'
       : state.phase === 'in' ? 'ss-health-delta-pulse' : '',
     style: {
       '--ss-health-delta-pulse-scale': computeHealthDeltaPulseScale(state.value),
-      '--ss-health-delta-pulse-duration': HEALTH_DELTA_PULSE_CONFIG.durationMs + 'ms',
+      '--ss-health-delta-pulse-duration': computeHealthDeltaPulseDurationMs(state.value) + 'ms',
       '--ss-health-delta-out-duration': HEALTH_DELTA_PULSE_CONFIG.outDurationMs + 'ms',
       '--ss-health-delta-out-scale': HEALTH_DELTA_PULSE_CONFIG.outScale,
       '--ss-health-delta-in-fade-duration': HEALTH_DELTA_PULSE_CONFIG.inFadeDurationMs + 'ms',

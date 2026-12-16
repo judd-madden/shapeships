@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-  computeHealthDeltaPulseScale, HEALTH_DELTA_PULSE_CONFIG,
+  computeHealthDeltaPulseScale, computeHealthDeltaPulseDurationMs, HEALTH_DELTA_PULSE_CONFIG,
   createHealthDeltaTransition, reduceHealthDeltaTransition, useHealthDeltaTransition, type HealthDeltaInput,
 } from '../healthBars/healthDeltaPulse';
+import { computeActivationScale } from '../graphics/animation';
 
 // Exercise the shared timer owner without browser/layout or cosmetic assertions.
 const hooks = vi.hoisted(() => {
@@ -45,11 +46,25 @@ const input = (value: number, key = 'resolution:1', visible = true, animate = tr
 const present = (value: HealthDeltaInput, reducedMotion = false) =>
   ({ type: 'present' as const, input: value, reducedMotion });
 
-it('uses the shared square-root curve, minimum and maximum for either delta sign', () => {
-  expect(HEALTH_DELTA_PULSE_CONFIG).toMatchObject({ k: 0.08, min: 1.10, max: 1.50, durationMs: 400 });
-  for (const [delta, peak] of [[0, 1.10], [0.25, 1.10], [1, 1.10], [4, 1.16], [9, 1.24],
-    [16, 1.32], [25, 1.40], [36, 1.48], [40, 1.50], [10000, 1.50], [Number.MAX_VALUE, 1.50]]) {
+it('uses the shared linear curve, minimum and maximum for either delta sign', () => {
+  expect(HEALTH_DELTA_PULSE_CONFIG).toMatchObject({
+    k: 0.04, min: 1.10, max: 2.00, minDurationMs: 400, maxDurationMs: 500,
+  });
+  for (const [delta, peak] of [[0, 1.10], [2, 1.10], [5, 1.20], [10, 1.40], [15, 1.60],
+    [20, 1.80], [25, 2.00], [40, 2.00], [Number.MAX_VALUE, 2.00]]) {
     for (const sign of [1, -1]) expect(computeHealthDeltaPulseScale(sign * delta)).toBeCloseTo(peak);
+  }
+});
+
+it('scales pulse duration linearly from 400ms to 500ms with the clamped peak', () => {
+  for (const [delta, duration] of [[0, 400], [2, 400], [10, 433.333333], [13.75, 450], [25, 500], [40, 500]]) {
+    for (const sign of [1, -1]) expect(computeHealthDeltaPulseDurationMs(sign * delta)).toBeCloseTo(duration);
+  }
+});
+
+it('uses the tuned square-root ship activation curve and cap', () => {
+  for (const [ships, peak] of [[1, 1.20], [4, 1.49], [16, 2.07], [25, 2.36], [50, 2.50]]) {
+    expect(computeActivationScale(ships)).toBeCloseTo(peak);
   }
 });
 
@@ -104,27 +119,27 @@ it('supersedes a queued value without allowing an older exit callback to publish
   expect(reduceHealthDeltaTransition(latest, { type: 'complete', key: 'resolution:3' })).toMatchObject({ value: -8, phase: 'in' });
 });
 
-it('the shared hook holds the previous value for 120ms and settles the entrance after 400ms', () => {
+it('the shared hook holds the previous value for 120ms and settles a maximum entrance after 500ms', () => {
   let current = input(-3, 'stable', true, false);
   const read = () => hooks.read(() => useHealthDeltaTransition(current));
   expect(read().value).toBe(-3);
-  current = input(8, 'hidden', false, false);
+  current = input(25, 'hidden', false, false);
   expect(read()).toMatchObject({ value: -3, visible: true, phase: 'stable' });
   expect(vi.getTimerCount()).toBe(0);
-  current = input(8);
+  current = input(25);
   expect(read()).toMatchObject({ value: -3, phase: 'out' });
   vi.advanceTimersByTime(119);
   expect(read().value).toBe(-3);
   vi.advanceTimersByTime(1);
-  expect(read()).toMatchObject({ value: 8, phase: 'in' });
-  vi.advanceTimersByTime(399);
+  expect(read()).toMatchObject({ value: 25, phase: 'in' });
+  vi.advanceTimersByTime(499);
   expect(read().phase).toBe('in');
   vi.advanceTimersByTime(1);
   expect(read().phase).toBe('stable');
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it.each([-5, 0, 8])('pulses the first live value %s immediately even when its key was captured while hidden', value => {
+it.each([-2, 0, 25])('pulses the first live value %s immediately even when its key was captured while hidden', value => {
   let current = input(0, 'resolution:1', false, false);
   const read = () => hooks.read(() => useHealthDeltaTransition(current));
   expect(read().visible).toBe(false);
@@ -132,7 +147,7 @@ it.each([-5, 0, 8])('pulses the first live value %s immediately even when its ke
   current = input(value);
   expect(read()).toMatchObject({ value, visible: true, phase: 'in', incoming: null });
   expect(vi.getTimerCount()).toBe(1);
-  vi.advanceTimersByTime(399);
+  vi.advanceTimersByTime(computeHealthDeltaPulseDurationMs(value) - 1);
   expect(read().phase).toBe('in');
   vi.advanceTimersByTime(1);
   expect(read().phase).toBe('stable');

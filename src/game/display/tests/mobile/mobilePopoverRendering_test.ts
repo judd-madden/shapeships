@@ -220,7 +220,7 @@ describe('mobile live health ownership', () => {
     expect(pulseRows.map(row => row.props.deltaKey)).toEqual([pulseKey, pulseKey]);
     expect(pulseRows.map(row => row.props.animateDelta)).toEqual([true, true]);
     const peaks = pulseRows.map(row => elements(invoke(row)).find(node => node.props.style?.['--ss-health-delta-pulse-scale'] !== undefined)!.props.style['--ss-health-delta-pulse-scale']);
-    expect(peaks[0]).toBeCloseTo(1.16); expect(peaks[1]).toBeCloseTo(1.40);
+    expect(peaks[0]).toBeCloseTo(1.16); expect(peaks[1]).toBeCloseTo(2.00);
     expect(rail.props.topRow.health).toBe(20); expect(rail.props.bottomRow.health).toBe(22);
     playback.advance((HEALTH_BAR_ANIMATION_CONFIG.settledNumberTweenMs * NORMAL.healthBarDurationScale) / 2);
     rail = read();

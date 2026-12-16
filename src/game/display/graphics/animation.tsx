@@ -330,9 +330,9 @@ const SHIP_ANIM: Partial<Record<ShipDefId, {
  * Compute activation scale based on stack count
  */
 export function computeActivationScale(stackCount: number): number {
-  const base = 0.944;
-  const k = 0.206;
-  const max = 2.4;
+  const base = 0.91;
+  const k = 0.29;
+  const max = 2.5;
 
   const scale = base + k * Math.sqrt(Math.max(0, stackCount));
   return Math.min(scale, max);
