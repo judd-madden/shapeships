@@ -46,6 +46,7 @@ import {
 } from '../winStreak/winStreakPresentation';
 import { HealthBarPair } from '../healthBars/HealthBar';
 import { useHealthDeltaTransition } from '../healthBars/healthDeltaPulse';
+import { getResolvedHealthIdentityKey } from '../../client/gameSession/resolvedHealth';
 import {
   useDesktopHealthBarAxisLength, useDesktopHealthBarLegend, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
@@ -327,6 +328,7 @@ function HealthTrigger({
   showDelta,
   deltaKey,
   animateDelta,
+  settledDelta,
   align,
   hoverKey,
   hoverTrackable,
@@ -343,6 +345,7 @@ function HealthTrigger({
   showDelta: boolean;
   deltaKey: string;
   animateDelta: boolean;
+  settledDelta?: boolean;
   align: 'left' | 'right';
   hoverKey: BoardStatHoverKey;
   hoverTrackable: boolean;
@@ -355,7 +358,8 @@ function HealthTrigger({
 }) {
   const summaryAnchorRef = useRef<HTMLSpanElement | null>(null);
   const isRight = align === 'right';
-  const delta = useHealthDeltaTransition({ value: netDelta, visible: showDelta, key: deltaKey, animate: animateDelta });
+  const delta = useHealthDeltaTransition({ value: netDelta, visible: showDelta, key: deltaKey,
+    animate: animateDelta, settled: settledDelta });
   const deltaText = formatHealthChange(delta.value);
   const previousValues = (
     <span className={cx(
@@ -498,15 +502,20 @@ export function BoardStage({
     gameStats,
     viewer,
   });
-  const capturedDelta = desktopHealthPresentation?.delta;
-  const showDeltas = capturedDelta ? capturedDelta.visible : healthBreakdown.deltaVisible;
+  const settledDelta = !desktopHealthPresentation || (desktopHealthPresentation.deltaSettled === true &&
+    desktopHealthPresentation.numbers.left === vm.myHealth && desktopHealthPresentation.numbers.right === vm.opponentHealth);
+  const capturedDelta = settledDelta ? null : desktopHealthPresentation?.delta;
+  const showDeltas = capturedDelta ? capturedDelta.visible :
+    healthBreakdown.deltaVisible && (!desktopHealthPresentation || settledDelta);
+  const deltaContextKey = desktopHealthPresentation?.scale.identity
+    ? getResolvedHealthIdentityKey(desktopHealthPresentation.scale.identity) : viewer.viewerMode;
   const shouldAnimateDeltas = capturedDelta?.visible === true;
   const myChangeText = capturedDelta
     ? (capturedDelta.visible ? formatHealthChange(capturedDelta.left) : 'pending')
-    : healthBreakdown.my?.changeText ?? 'unavailable';
+    : showDeltas ? healthBreakdown.my?.changeText ?? 'unavailable' : 'pending';
   const opponentChangeText = capturedDelta
     ? (capturedDelta.visible ? formatHealthChange(capturedDelta.right) : 'pending')
-    : healthBreakdown.opponent?.changeText ?? 'unavailable';
+    : showDeltas ? healthBreakdown.opponent?.changeText ?? 'unavailable' : 'pending';
   const myDeltaKey = !showDeltas
     ? 'my:hidden'
     : shouldAnimateDeltas
@@ -613,12 +622,14 @@ export function BoardStage({
         <div className="relative flex w-full shrink-0 items-start justify-center gap-0 min-[120rem]:gap-[4px] [--ss-health-number-width:64px] xl:[--ss-health-number-width:70px] 2xl:[--ss-health-number-width:80px] min-[120rem]:[--ss-health-number-width:100px]" data-name="Health Wrapper">
           <div className="relative flex w-[var(--ss-health-number-width)] shrink-0 flex-col items-end text-right" data-name="P1 Health Group">
             <HealthTrigger
+              key={deltaContextKey}
               health={displayedMyHealth}
               previous={myResolvedBreakdown}
               netDelta={capturedDelta?.left ?? vm.myLastTurnNet}
               showDelta={showDeltas}
               deltaKey={myDeltaKey}
               animateDelta={shouldAnimateDeltas}
+              settledDelta={settledDelta}
               align="right"
               hoverKey="my-health"
               hoverTrackable={healthBreakdown.hoverEligible}
@@ -632,12 +643,14 @@ export function BoardStage({
           </div>
           <div className="relative flex w-[var(--ss-health-number-width)] shrink-0 flex-col items-start text-left" data-name="P2 Health Group">
             <HealthTrigger
+              key={deltaContextKey}
               health={displayedOpponentHealth}
               previous={opponentResolvedBreakdown}
               netDelta={capturedDelta?.right ?? vm.opponentLastTurnNet}
               showDelta={showDeltas}
               deltaKey={opponentDeltaKey}
               animateDelta={shouldAnimateDeltas}
+              settledDelta={settledDelta}
               align="left"
               hoverKey="opponent-health"
               hoverTrackable={healthBreakdown.hoverEligible}

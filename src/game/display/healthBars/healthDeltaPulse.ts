@@ -29,6 +29,8 @@ export interface HealthDeltaInput {
   visible: boolean;
   key: string;
   animate: boolean;
+  /** Only a fallback selected with the settled health numbers may replace a shown value. */
+  settled?: boolean;
 }
 
 export interface HealthDeltaTransition {
@@ -61,9 +63,15 @@ export function reduceHealthDeltaTransition(state: HealthDeltaTransition, action
     return reducedMotion && state.phase !== 'stable'
       ? createHealthDeltaTransition(state.incoming ?? { ...state, animate: false }, true) : state;
   }
-  if (!input.animate || reducedMotion) {
+  if (!input.animate) {
+    // Raw publications are not a release trigger. Source cleanup must also leave
+    // the captured key/timer alone, including during the exit or entrance.
+    if (state.visible && (!input.settled || (state.incoming?.value ?? state.value) === input.value)) return state;
+    return createHealthDeltaTransition(input, true);
+  }
+  if (reducedMotion) {
     return state.visible && state.value === input.value && state.key === input.key && state.phase === 'stable'
-      ? state : { ...createHealthDeltaTransition(input, true), phase: 'stable' };
+      ? state : createHealthDeltaTransition(input, true);
   }
   // A captured key is not an already-shown pill until its visibility is released.
   if (!state.visible) return createHealthDeltaTransition(input, false);
@@ -74,10 +82,11 @@ export function reduceHealthDeltaTransition(state: HealthDeltaTransition, action
 /** One lifecycle and timer owner for both responsive layouts. */
 export function useHealthDeltaTransition(input: HealthDeltaInput) {
   const reducedMotion = usePrefersReducedMotion();
-  const [state, setState] = useState(() => createHealthDeltaTransition(input, reducedMotion));
+  // Mount/reload starts at the current value; subsequent releases own animation.
+  const [state, setState] = useState(() => createHealthDeltaTransition(input, true));
   useLayoutEffect(() => {
     setState(current => reduceHealthDeltaTransition(current, { type: 'present', input, reducedMotion }));
-  }, [input.value, input.visible, input.key, input.animate, reducedMotion]);
+  }, [input.value, input.visible, input.key, input.animate, input.settled, reducedMotion]);
   const completionKey = state.incoming?.key ?? state.key;
   useEffect(() => {
     if (state.phase === 'stable') return;

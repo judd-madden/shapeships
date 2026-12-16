@@ -34,6 +34,8 @@ export interface SessionHealthBarPresentation {
   readonly presentationComplete: boolean;
   readonly outcome: HealthBarOutcomePresentation | null;
   readonly delta: { readonly left: number; readonly right: number; readonly visible: boolean; readonly key: string } | null;
+  /** Raw fallback deltas are safe only with selected settled numbers and no incoming capture. */
+  readonly deltaSettled: boolean;
 }
 
 /** Owned by the mounted live session, independently of playback identity/recovery. */
@@ -102,7 +104,7 @@ export function selectSessionHealthBarPresentation(
     return {
       scale: playback.frame.scales[orientation], left: playback.frame.left, right: playback.frame.right,
       sequence: playback.sequence, scaleProgress: playback.frame.scaleProgress,
-      delta, numbers: playback.numbers!, presentationComplete: playback.presentationCompletion !== null, outcome: null,
+      delta, deltaSettled: false, numbers: playback.numbers!, presentationComplete: playback.presentationCompletion !== null, outcome: null,
     };
   }
   const settled = session.settled;
@@ -111,6 +113,9 @@ export function selectSessionHealthBarPresentation(
     scale, left: settledHealthBarState(settled.left.health, settled.left.previousHealth),
     right: settledHealthBarState(settled.right.health, settled.right.previousHealth),
     sequence: null, scaleProgress: 1, delta,
+    deltaSettled: !(incoming && matchesSession(incoming, session) &&
+      incoming.resolvedTurnNumber >= (session.observedResolvedTurnNumber ?? 0) &&
+      (!snapshot || !matchesSession(snapshot, session) || incoming.resolvedTurnNumber > snapshot.resolvedTurnNumber)),
     numbers: { left: settled.left.health, right: settled.right.health }, presentationComplete: true, outcome: null,
   } : null;
 }

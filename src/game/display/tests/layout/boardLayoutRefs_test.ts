@@ -204,7 +204,10 @@ describe('desktop health and economy presentation', () => {
     expect(trigger(null).animateDelta).toBe(false);
   });
 
-  it('keeps desktop delta aria text on the shown value until the timed swap', () => {
+  it.each([false, true])('keeps desktop pill text, colour and aria until the trigger (reduced motion %s)', reducedMotion => {
+    viewport = { ...viewport, matchMedia: () => ({ matches: reducedMotion,
+      addEventListener: vi.fn(), removeEventListener: vi.fn() }) } as typeof viewport;
+    vi.stubGlobal('window', viewport);
     const tree = read();
     const element = elements(tree.props.healthContent).find(node => node.props.hoverKey === 'my-health')!;
     hooks.unmount(); hooks.reset();
@@ -212,14 +215,46 @@ describe('desktop health and economy presentation', () => {
     const invoke = () => (element.type as (props: any) => ReactElement<any>)(props);
     const readHealth = () => { render(invoke); return render(invoke); };
     expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    props = { ...props, netDelta: 8, settledDelta: false };
+    expect(readHealth().props['aria-label']).toContain('change \u22123.');
+    expect(elements(readHealth()).some(node => node.props.children === '\u22123' &&
+      node.props.style?.backgroundColor === 'var(--shapeships-pastel-red)')).toBe(true);
     props = { ...props, netDelta: 8, showDelta: false, deltaKey: 'my:hidden' };
     expect(readHealth().props['aria-label']).toContain('change \u22123.');
     props = { ...props, showDelta: true, deltaKey: 'my:resolution:2', animateDelta: true };
+    if (reducedMotion) {
+      expect(readHealth().props['aria-label']).toContain('change +8.');
+      expect(vi.getTimerCount()).toBe(0);
+      return;
+    }
     expect(readHealth().props['aria-label']).toContain('change \u22123.');
     vi.advanceTimersByTime(119);
     expect(readHealth().props['aria-label']).toContain('change \u22123.');
     vi.advanceTimersByTime(1);
     expect(readHealth().props['aria-label']).toContain('change +8.');
+    const readPill = () => elements(readHealth()).find(node => node.props.style?.['--ss-health-delta-pulse-scale'] !== undefined)!;
+    const pulseKey = readPill().key;
+    props = { ...props, deltaKey: 'my:stable', animateDelta: false, settledDelta: true };
+    expect(readPill().key).toBe(pulseKey);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it.each([false, true])('freezes desktop fallback publications and scopes the pill owner to game/seat (spectator %s)', isSpectator => {
+    const identity = { gameId: 'g', viewerId: 'a', viewerRole: isSpectator ? 'spectator' : 'player',
+      leftPlayerId: 'a', rightPlayerId: 'b' };
+    const base = { numbers: { left: 20, right: 24 }, scale: { identity, continuityKey: 'ctx',
+      leftCap: { value: 35 }, rightCap: { value: 35 } }, sequence: null, delta: null, deltaSettled: false };
+    const trigger = (presentation = base) => elements(read({ turnNumber: 4, myLastTurnNet: 8 },
+      presentation as unknown as Props['desktopHealthPresentation'], null,
+      { viewer: { isSpectator } as Props['viewer'] }).props.healthContent).find(node => node.props.hoverKey === 'my-health')!;
+    const pending = trigger();
+    expect(pending.props).toMatchObject({ showDelta: false, settledDelta: false, animateDelta: false });
+    expect(trigger({ ...base, deltaSettled: true }).props).toMatchObject({ showDelta: true, settledDelta: true });
+    expect(trigger({ ...base, numbers: { left: 19, right: 24 }, deltaSettled: true }).props.showDelta).toBe(false);
+    expect(trigger({ ...base, scale: { ...base.scale, continuityKey: 'recovery' } }).key).toBe(pending.key);
+    for (const next of [{ ...identity, gameId: 'next' }, { ...identity, viewerId: 'b', leftPlayerId: 'b', rightPlayerId: 'a' }]) {
+      expect(trigger({ ...base, scale: { ...base.scale, identity: next } }).key).not.toBe(pending.key);
+    }
   });
 
   it('shows joining and even-turn metrics only when applicable', () => {

@@ -134,6 +134,30 @@ function setupForOrientation(snapshot: ResolvedHealthSnapshot, orientation: Heal
   return { time, controller, context, live, sync, view, retention };
 }
 
+it.each([
+  ['desktop', 'player'], ['desktop', 'spectator'], ['mobile', 'player'], ['mobile', 'spectator'],
+] as const)('%s %s: fallback deltas wait for selected settled numbers, including recovery without a sequence', (orientation, viewerRole) => {
+  const original = facts();
+  const snapshot = { ...original, identity: { ...original.identity, viewerRole } };
+  const s = setupForOrientation(snapshot, orientation);
+  // Raw/live facts can arrive in the render before the controller captures them.
+  expect(s.view()).toMatchObject({ sequence: null, deltaSettled: false });
+  s.sync(s.live, s.context, false);
+  expect(s.view()?.deltaSettled).toBe(false);
+  s.sync();
+  expect(s.view()).toMatchObject({ deltaSettled: false, delta: { visible: false }, numbers: { left: 30, right: 20 } });
+  s.time.advance(s.controller.getSnapshot().sequence!.durationMs);
+  expect(s.view()).toMatchObject({ deltaSettled: false, delta: { visible: true }, numbers: { left: 30, right: 20 } });
+  const recovered = { ...s.context, continuityKey: 'recovery', settled: { ...s.context.settled!,
+    left: { ...s.context.settled!.left, health: 17 } } };
+  const view = s.view(recovered.settled, recovered)!;
+  expect(view).toMatchObject({ sequence: null, delta: null, deltaSettled: true, numbers: { left: 17, right: 24 } });
+  expect([view.left.health, view.right.health]).toEqual([17, 24]);
+  s.sync(recovered.settled, recovered);
+  expect(s.view(recovered.settled, recovered)).toMatchObject({ deltaSettled: true, numbers: { left: 17, right: 24 } });
+  expect(s.time.pending.size).toBe(0);
+});
+
 function resolution(turn: number, minimum: number, side: 'left' | 'right' = 'left'): ResolvedHealthSnapshot {
   const snapshot = facts(turn);
   const stationary = (playerId: string) => ({ playerId, startHealth: 20, damageTaken: 0, damageStageHealth: 20,
@@ -460,6 +484,7 @@ describe.each(['desktop', 'mobile'] as const)('live %s session health-bar integr
   it('invalidates an unsupported newer resolution even when its settled health equals the prior final', () => {
     const s = setup(); s.sync();
     const newer = { ...s.context, observedResolvedTurnNumber: 4 };
+    expect(s.view(newer.settled, newer)).toMatchObject({ sequence: null, deltaSettled: true, numbers: { left: 10, right: 24 } });
     s.sync(newer.settled, newer);
     expect(s.controller.getSnapshot().sequence).toBeNull();
     expect(s.controller.getSnapshot().completion).toBeNull();

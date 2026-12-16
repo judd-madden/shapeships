@@ -563,8 +563,10 @@ describe('paired mobile inspection', () => {
   });
 });
 
-it('keeps mobile delta text and aria on the previous resolution until the shared swap', () => {
+it.each([false, true])('keeps mobile pill text, colour and aria until the trigger (reduced motion %s)', reducedMotion => {
   vi.useFakeTimers();
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion,
+    addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
   const row = { name: 'Alpha', statusText: '', statusTone: 'neutral' as const, isOnline: true, health: 20, netDelta: -3 };
   const frame = MobileStatusRailFrame({ topRow: row, bottomRow: row, topClock: '', bottomClock: '',
     diceValue: 3, diceAnimateKey: 0 });
@@ -576,13 +578,47 @@ it('keeps mobile delta text and aria on the previous resolution until the shared
     return elements(render(invokeRow)).find(node => node.type === 'button')!;
   };
   expect(readHealth().props['aria-label']).toContain('change \u22123');
+  props = { ...props, row: { ...row, netDelta: 8 } };
+  expect(readHealth().props['aria-label']).toContain('change \u22123');
+  expect(elements(readHealth()).some(node => node.props.children === '\u22123' &&
+    node.props.className?.includes('bg-[var(--shapeships-pastel-red)]'))).toBe(true);
   props = { ...props, row: { ...row, netDelta: 8 }, showDeltas: false, deltaKey: 'hidden' };
   expect(readHealth().props['aria-label']).toContain('change \u22123');
   props = { ...props, showDeltas: true, animateDelta: true, deltaKey: 'resolution:2' };
+  if (reducedMotion) {
+    expect(readHealth().props['aria-label']).toContain('change +8');
+    expect(vi.getTimerCount()).toBe(0);
+    return;
+  }
   expect(readHealth().props['aria-label']).toContain('change \u22123');
   vi.advanceTimersByTime(119);
   expect(readHealth().props['aria-label']).toContain('change \u22123');
   vi.advanceTimersByTime(1);
   expect(readHealth().props['aria-label']).toContain('change +8');
   expect(elements(readHealth()).some(node => node.props.children === '+8')).toBe(true);
+  const readPill = () => elements(readHealth()).find(node => node.props.style?.['--ss-health-delta-pulse-scale'] !== undefined)!;
+  const pulseKey = readPill().key;
+  props = { ...props, deltaKey: 'stable', animateDelta: false, settledDelta: true };
+  expect(readPill().key).toBe(pulseKey);
+  expect(vi.getTimerCount()).toBe(1);
+});
+
+it.each([false, true])('freezes mobile fallback publications and scopes the owner to game/seat (spectator %s)', spectator => {
+  const playback = liveHealth('one', 'two', spectator);
+  const base = { ...playback.view(), sequence: null, delta: null, deltaSettled: false };
+  const input = { healthBarPresentation: base, hudVm: {}, boardVm: { ...board, turnNumber: 4,
+    myHealth: -3, opponentHealth: 24, myLastTurnNet: -25, opponentLastTurnNet: 4 }, leftRailVm: { gameCode: 'g' },
+    thisTurn: null, mobileDiceModifierSlots: { top: null, bottom: null } } as Parameters<typeof MobileStatusRail>[0];
+  const read = (presentation = base) => MobileStatusRail({ ...input, healthBarPresentation: presentation });
+  const pending = read();
+  expect(pending.props).toMatchObject({ showDeltas: false, settledDelta: false, animateDelta: false });
+  const settled = { ...base, numbers: { left: -3, right: 24 }, deltaSettled: true };
+  expect(read(settled).props).toMatchObject({ showDeltas: true, settledDelta: true });
+  expect(read({ ...settled, numbers: { left: 22, right: 20 } }).props.showDeltas).toBe(false);
+  expect(read({ ...base, scale: { ...base.scale, continuityKey: 'recovery' } }).key).toBe(pending.key);
+  for (const identity of [{ ...base.scale.identity, gameId: 'next' },
+    { ...base.scale.identity, viewerId: 'two', leftPlayerId: 'two', rightPlayerId: 'one' }]) {
+    expect(read({ ...base, scale: { ...base.scale, identity } }).key).not.toBe(pending.key);
+  }
+  playback.controller.dispose();
 });

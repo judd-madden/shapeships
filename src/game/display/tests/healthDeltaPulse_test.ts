@@ -103,7 +103,7 @@ it('reduced motion swaps instantly, including when enabled during an exit', () =
 });
 
 it('settled reload/recovery snaps to the current value and rejects stale completions', () => {
-  const recovered = input(12, 'stable', true, false);
+  const recovered = { ...input(12, 'stable', true, false), settled: true };
   expect(createHealthDeltaTransition(recovered, false).phase).toBe('stable');
   const out = reduceHealthDeltaTransition(createHealthDeltaTransition(input(-3), true), present(input(7, 'resolution:2')));
   const stable = reduceHealthDeltaTransition(out, present(recovered));
@@ -167,7 +167,7 @@ it('recovery and unmount cancel the pending swap timer', () => {
   const read = () => hooks.read(() => useHealthDeltaTransition(current));
   read(); current = input(8); read();
   expect(vi.getTimerCount()).toBe(1);
-  current = input(4, 'stable', true, false);
+  current = { ...input(4, 'stable', true, false), settled: true };
   expect(read()).toMatchObject({ value: 4, phase: 'stable' });
   expect(vi.getTimerCount()).toBe(0);
   current = input(8, 'resolution:2'); read();
@@ -188,5 +188,70 @@ it('changing the reduced-motion preference during exit commits the new value imm
   expect(vi.getTimerCount()).toBe(1);
   media.matches = true; onChange();
   expect(read()).toMatchObject({ value: 8, phase: 'stable', incoming: null });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([false, true])('holds a newer raw value before capture, including reduced motion %s', reducedMotion => {
+  const old = createHealthDeltaTransition(input(-3, 'stable', true, false), false);
+  const raw = input(8, 'stable', true, false);
+  expect(reduceHealthDeltaTransition(old, present(raw, reducedMotion))).toBe(old);
+  expect(reduceHealthDeltaTransition(old, present({ ...raw, visible: false }, reducedMotion))).toBe(old);
+  const triggered = reduceHealthDeltaTransition(old, present(input(8), reducedMotion));
+  expect(triggered).toMatchObject(reducedMotion
+    ? { value: 8, phase: 'stable', incoming: null }
+    : { value: -3, phase: 'out', incoming: { value: 8 } });
+});
+
+it.each(['out', 'in', 'stable'] as const)('capture cleanup preserves the %s phase, key and completion timer', phase => {
+  let current = input(-3, 'stable', true, false);
+  const read = () => hooks.read(() => useHealthDeltaTransition(current));
+  read(); current = input(25); read();
+  if (phase !== 'out') { vi.advanceTimersByTime(120); read(); }
+  if (phase === 'stable') { vi.advanceTimersByTime(500); read(); }
+  const captured = read();
+  current = { ...input(25, 'stable', true, false), settled: true };
+  expect(read()).toMatchObject({ value: captured.value, key: captured.key, phase, incoming: captured.incoming });
+  expect(vi.getTimerCount()).toBe(phase === 'stable' ? 0 : 1);
+  if (phase === 'out') {
+    vi.advanceTimersByTime(120);
+    expect(read()).toMatchObject({ value: 25, key: 'resolution:1', phase: 'in' });
+  }
+  if (phase !== 'stable') {
+    vi.advanceTimersByTime(499); expect(read().phase).toBe('in');
+    vi.advanceTimersByTime(1); expect(read().phase).toBe('stable');
+  }
+  expect(read().key).toBe('resolution:1');
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([false, true])('mount/reload shows the current value without animation even with a visible capture (%s)', animate => {
+  const current = input(8, 'resolution:1', true, animate);
+  const read = () => hooks.read(() => useHealthDeltaTransition(current));
+  expect(read()).toMatchObject({ value: 8, visible: true, phase: 'stable', incoming: null });
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('recovery publishes once when selected numbers settle, with no animation or sequence', () => {
+  let current = input(-3, 'stable', true, false);
+  const read = () => hooks.read(() => useHealthDeltaTransition(current));
+  read(); current = input(8, 'stable', true, false);
+  expect(read().value).toBe(-3);
+  current = { ...current, settled: true };
+  const settled = read();
+  expect(settled).toMatchObject({ value: 8, phase: 'stable', incoming: null });
+  expect(read()).toMatchObject(settled);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('a context-keyed owner remount cancels the old pulse and displays the current value immediately', () => {
+  let current = input(-3, 'stable', true, false);
+  const read = () => hooks.read(() => useHealthDeltaTransition(current));
+  read(); current = input(8); read();
+  expect(vi.getTimerCount()).toBe(1);
+  hooks.reset();
+  current = input(-9, 'resolution:other-seat');
+  expect(read()).toMatchObject({ value: -9, phase: 'stable', incoming: null });
+  vi.advanceTimersByTime(1000);
+  expect(read().value).toBe(-9);
   expect(vi.getTimerCount()).toBe(0);
 });

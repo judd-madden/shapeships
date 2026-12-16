@@ -12,6 +12,7 @@ import { ClockWithIncrement } from '../shared/ClockWithIncrement';
 import { formatHealthChange } from '../layout/boardStage/healthBreakdownPresentation';
 import { HealthBar, HealthBarLegend } from '../healthBars/HealthBar';
 import { useHealthDeltaTransition } from '../healthBars/healthDeltaPulse';
+import { getResolvedHealthIdentityKey } from '../../client/gameSession/resolvedHealth';
 import {
   useHealthBarLegend, useMobileHealthBarAxisLength, type SessionHealthBarPresentation,
 } from '../healthBars/useSessionHealthBarPresentation';
@@ -68,6 +69,7 @@ interface MobileStatusRailFrameProps {
   showDeltas?: boolean;
   deltaKey?: string;
   animateDelta?: boolean;
+  settledDelta?: boolean;
   topClock: string;
   bottomClock: string;
   clockIncrementSeconds?: number | null;
@@ -126,7 +128,9 @@ export function MobileStatusRail({
   const statusColumnRef = useRef<HTMLDivElement | null>(null);
   const axisLength = useMobileHealthBarAxisLength(statusColumnRef);
   const legendLabels = useHealthBarLegend(healthBarPresentation, axisLength, 'mobile');
-  const capturedDelta = healthBarPresentation?.delta;
+  const settledDelta = !healthBarPresentation || (healthBarPresentation.deltaSettled === true &&
+    healthBarPresentation.numbers.left === boardVm.myHealth && healthBarPresentation.numbers.right === boardVm.opponentHealth);
+  const capturedDelta = settledDelta ? null : healthBarPresentation?.delta;
   const numberCharacters = (side: 'left' | 'right') => {
     const captured = healthBarPresentation?.sequence?.snapshot[side];
     return captured ? Math.max(String(Math.round(captured.startHealth)).length,
@@ -182,8 +186,8 @@ export function MobileStatusRail({
       ? boardVm.myDisplayedSavedJoiningLines
       : undefined,
   };
-  const showDeltas = capturedDelta ? capturedDelta.visible : healthDeltaVisible ??
-    (boardVm.turnNumber > 1 || boardVm.healthDeltaPresentationKey != null);
+  const showDeltas = capturedDelta ? capturedDelta.visible : (!healthBarPresentation || settledDelta) &&
+    (healthDeltaVisible ?? (boardVm.turnNumber > 1 || boardVm.healthDeltaPresentationKey != null));
   // Keep logical player/cap ownership intact; only the visual row order is reversed.
   const healthBars = (
     <div data-health-pair="mobile" className="pointer-events-none flex h-[46px] gap-[3px] py-[1px] w-full shrink-0 flex-col items-start overflow-visible">
@@ -210,7 +214,8 @@ export function MobileStatusRail({
 
   return (
     <MobileStatusRailFrame
-      key={leftRailVm.gameCode}
+      key={healthBarPresentation?.scale.identity
+        ? getResolvedHealthIdentityKey(healthBarPresentation.scale.identity) : leftRailVm.gameCode}
       topRowRef={topRowRef}
       bottomRowRef={bottomRowRef}
       topRow={opponentStatus}
@@ -218,6 +223,7 @@ export function MobileStatusRail({
       showDeltas={showDeltas}
       deltaKey={!showDeltas ? 'hidden' : capturedDelta?.visible ? 'resolution:' + capturedDelta.key : 'stable'}
       animateDelta={capturedDelta?.visible === true}
+      settledDelta={settledDelta}
       topClock={hudVm.p2Clock}
       bottomClock={hudVm.p1Clock}
       clockIncrementSeconds={hudVm.clockIncrementSeconds}
@@ -248,6 +254,7 @@ export function MobileStatusRailFrame({
   showDeltas = true,
   deltaKey = 'stable',
   animateDelta = false,
+  settledDelta = false,
   topClock,
   bottomClock,
   clockIncrementSeconds = null,
@@ -395,6 +402,7 @@ export function MobileStatusRailFrame({
             showDeltas={showDeltas}
             deltaKey={deltaKey}
             animateDelta={animateDelta}
+            settledDelta={settledDelta}
             popoverExpanded={popoverExpanded}
             onPopoverToggle={onPopoverToggle}
           />
@@ -410,6 +418,7 @@ export function MobileStatusRailFrame({
             showDeltas={showDeltas}
             deltaKey={deltaKey}
             animateDelta={animateDelta}
+            settledDelta={settledDelta}
             popoverExpanded={popoverExpanded}
             onPopoverToggle={onPopoverToggle}
           />
@@ -495,6 +504,7 @@ function MobilePlayerStatusRow({
   showDeltas,
   deltaKey,
   animateDelta,
+  settledDelta,
   popoverExpanded,
   onPopoverToggle,
 }: {
@@ -506,12 +516,13 @@ function MobilePlayerStatusRow({
   showDeltas: boolean;
   deltaKey: string;
   animateDelta: boolean;
+  settledDelta: boolean;
   popoverExpanded: boolean;
   onPopoverToggle?: () => void;
 }) {
   const health = row.health;
   const delta = useHealthDeltaTransition({ value: row.netDelta ?? 0,
-    visible: row.netDelta !== undefined && showDeltas, key: deltaKey, animate: animateDelta });
+    visible: row.netDelta !== undefined && showDeltas, key: deltaKey, animate: animateDelta, settled: settledDelta });
   const netDelta = delta.value;
   const hasHealth = health !== undefined;
   const hasNetDelta = row.netDelta !== undefined;
