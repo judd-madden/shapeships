@@ -61,6 +61,8 @@ const DESKTOP_HEALTH_LAYOUT = Object.freeze({
 const DESKTOP_STATS_LAYOUT = Object.freeze({
   rowGap: 'gap-[1px] min-[1400px]:gap-[2px] min-[1920px]:gap-[4px]',
   bottomMargin: 'mb-[4px] min-[1400px]:mb-[6px] min-[1920px]:mb-[8px] min-[2560px]:mb-[10px]',
+  statsLabelWidth: 'w-[2.75em]',
+  statsColumnGap: 'gap-x-[16px]',
 });
 
 interface BoardStageProps {
@@ -706,7 +708,7 @@ export function BoardStage({
           {/* Rows reserve their label lines so JOINING and ON EVEN appear without a shift. */}
           {/* Row envelopes stay mounted; presentation gates still withhold their contents. */}
           {/* Saved Lines */}
-          <div className="content-stretch flex gap-[10px] items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:1] min-h-[calc(var(--ss-metric-value-height)+1lh)]" data-name="Saved Lines Group">
+          <div className={cx('content-stretch flex items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:1] min-h-[calc(var(--ss-metric-value-height)+1lh)]', DESKTOP_STATS_LAYOUT.statsColumnGap)} data-name="Saved Lines Group">
             {vm.showTurnStartEconomyPresentation ? (<>
             {/* P1 */}
             <div className="content-stretch flex items-start justify-end relative shrink-0 w-[100px] min-[768px]:max-[1599px]:w-[86px]" data-name="P1 Saved Wrapper">
@@ -724,7 +726,7 @@ export function BoardStage({
             </div>
           
             <p
-              className="font-normal leading-[normal] relative shrink-0 text-[11px] min-[1400px]:text-[12px] text-center text-white w-[64px] min-[768px]:max-[1599px]:w-[56px]"
+              className={cx('font-normal leading-[normal] relative shrink-0 text-[11px] min-[1400px]:text-[12px] text-center text-white', DESKTOP_STATS_LAYOUT.statsLabelWidth)}
             >
               Saved
               <br aria-hidden="true" />
@@ -749,7 +751,7 @@ export function BoardStage({
           </div>
 
           {/* Bonus */}
-          <div className="content-stretch flex gap-[10px] items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:2] min-h-[calc(var(--ss-metric-value-height)+2lh)]" data-name="Bonus Group">
+          <div className={cx('content-stretch flex items-start justify-center relative shrink-0 w-full text-[11px] leading-[normal] [--ss-metric-label-lines:2] min-h-[calc(var(--ss-metric-value-height)+2lh)]', DESKTOP_STATS_LAYOUT.statsColumnGap)} data-name="Bonus Group">
             {vm.showTurnStartEconomyPresentation ? (<>
             <div className="content-stretch flex gap-[4px] items-center justify-end relative shrink-0 w-[100px] min-[768px]:max-[1599px]:w-[86px]" data-name="P1 Bonuses">
               <HoverAnchor
@@ -795,7 +797,7 @@ export function BoardStage({
 
             <div className="content-stretch flex items-center justify-center pb-0 pt-[4px] px-0 relative shrink-0">
               <p
-                className="font-normal leading-[normal] relative shrink-0 text-[var(--shapeships-pastel-blue)] text-[11px] min-[1400px]:text-[12px] text-center w-[64px] min-[768px]:max-[1599px]:w-[56px]"
+                className={cx('font-normal leading-[normal] relative shrink-0 text-[var(--shapeships-pastel-blue)] text-[11px] min-[1400px]:text-[12px] pt-[2px] sm:pt-[4px] text-center', DESKTOP_STATS_LAYOUT.statsLabelWidth)}
               >
                 Bonus
               </p>
@@ -847,10 +849,10 @@ export function BoardStage({
             </>) : null}
           </div>
 
-            <div className="hidden min-h-[18px] shrink-0 items-center justify-center gap-[10px] text-[var(--shapeships-pastel-purple)] min-[1400px]:flex" data-name="Fleet Value Group">
+            <div className={cx('hidden min-h-[18px] shrink-0 items-center justify-center text-[var(--shapeships-pastel-purple)] min-[1400px]:flex', DESKTOP_STATS_LAYOUT.statsColumnGap)} data-name="Fleet Value Group">
               {vm.showTurnStartEconomyPresentation && vm.presentedFleetValue ? (<>
               <span className="w-[86px] whitespace-nowrap text-right text-[18px] font-bold leading-none min-[1600px]:w-[100px]">{vm.presentedFleetValue.my}</span>
-              <span className="w-[56px] text-center text-[12px] leading-none min-[1600px]:w-[64px]">Fleet</span>
+              <span className={cx('text-center text-[12px] leading-none', DESKTOP_STATS_LAYOUT.statsLabelWidth)}>Fleet</span>
               <span className="w-[86px] whitespace-nowrap text-left text-[18px] font-bold leading-none min-[1600px]:w-[100px]">{vm.presentedFleetValue.opponent}</span>
               </>) : null}
             </div>
