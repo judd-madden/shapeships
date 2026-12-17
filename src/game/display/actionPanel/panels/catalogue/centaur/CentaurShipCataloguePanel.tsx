@@ -392,7 +392,7 @@ export function CentaurShipCataloguePanel({
             <CatalogueShipSlot
               shipId="KNO"
               graphic={
-                <div className="relative shrink-0" style={{ height: '175.2', width: '85.05px' }}>
+                <div className="relative shrink-0" style={{ height: '175.2px', width: '85.05px' }}>
                   <div className="w-full h-full catalogue-ship-fit">
                   <ArkOfKnowledgeShip />
                     </div>

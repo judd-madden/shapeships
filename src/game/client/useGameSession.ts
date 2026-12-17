@@ -6964,8 +6964,12 @@ useEffect(() => {
   ]);
 
   
-  const p1ClockFormatted = formatPlayerClock(displayLeftPlayer?.id, p1IsReady);
-  const p2ClockFormatted = formatPlayerClock(displayRightPlayer?.id, p2IsReady);
+const p1ClockFormatted = isUntimedAuthoritative
+  ? '\u00a0'
+  : formatPlayerClock(displayLeftPlayer?.id, p1IsReady);
+const p2ClockFormatted = isUntimedAuthoritative
+  ? '\u00a0'
+  : formatPlayerClock(displayRightPlayer?.id, p2IsReady);
   const clockIncrementSeconds = getConfiguredClockIncrementSeconds(rawState);
   const winStreakGame = useWinStreakGame({
     effectiveGameId,

@@ -153,7 +153,7 @@ function BoardStageFrame({
       <div
         className={isChoosingSpecies ? 'hidden' : 'relative col-start-2 row-span-2 row-start-1 min-h-0 min-w-0 cursor-default select-none'}
         aria-hidden={isChoosingSpecies || undefined}
-        inert={isChoosingSpecies || undefined}
+        inert={(isChoosingSpecies ? '' : undefined) as unknown as boolean | undefined}
         data-name="Health and Stats"
       >
         {/* The measured bar region yields first; health/dice spacers then compress. */}
