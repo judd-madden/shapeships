@@ -7,6 +7,7 @@
  */
 
 import type React from 'react';
+import type { BattleTargetSubmissionStatus } from './submittedBattleTargets';
 import type { SpeciesId } from '../../../components/ui/primitives/buttons/SpeciesCardButton';
 import type { ComputerBotSpeciesId, EvolverChoiceId } from './types';
 import { buildPowerAction } from './powerIntents';
@@ -509,6 +510,8 @@ export async function runReadyToggleFlow(args: {
   reconcileAcceptedIntentView?: (result: any, response: Response) => boolean;
   recoverUncertainIntent?: boolean;
 
+  onBattleTargetSubmissionStatus?: (status: BattleTargetSubmissionStatus) => void;
+
   // charge panel context (Prompt 9)
   availableActions: any[] | null;
   getLatestAvailableActions: () => any[] | null;
@@ -555,6 +558,14 @@ export async function runReadyToggleFlow(args: {
 
   // Track only attempted mutations; guards and existing reconciliation add no reads.
   let needsReconciliation = false;
+  let heldBattleReply: { result: any; response: Response } | null = null;
+  let targetedBatchStarted = false;
+  let targetedBatchStatus: BattleTargetSubmissionStatus | null = null;
+  const reportTargetedBatch = (status: BattleTargetSubmissionStatus) => {
+    if (targetedBatchStatus === status) return;
+    targetedBatchStatus = status;
+    args.onBattleTargetSubmissionStatus?.(status);
+  };
   const submitIntent = args.recoverUncertainIntent
     ? async (...parameters: Parameters<typeof sendIntent>): Promise<Response> => {
         needsReconciliation = true;
@@ -949,6 +960,10 @@ export async function runReadyToggleFlow(args: {
         if (actions.length > 0) {
           console.log(`[useGameSession] ${phaseKey}: submitting ACTIONS_SUBMIT count=${actions.length}`);
           
+          const isBattleBatch = phaseKey === 'battle.first_strike' || phaseKey === 'battle.charge_declaration';
+          targetedBatchStarted = isBattleBatch && actions.some(action =>
+            action.targetInstanceId || action.targetInstanceIds?.length > 0);
+          if (targetedBatchStarted) reportTargetedBatch('started');
           const batchResponse = await submitIntent({
             gameId: effectiveGameId,
             intentType: 'ACTIONS_SUBMIT',
@@ -957,6 +972,8 @@ export async function runReadyToggleFlow(args: {
           });
           
           if (!batchResponse.ok) {
+            // Record uncertainty before finally starts its recovery read (also if text() throws).
+            if (targetedBatchStarted) reportTargetedBatch(batchResponse.status === 429 ? 'rejected' : 'uncertain');
             const errorText = await readFailureResponseText(batchResponse);
             console.error('[useGameSession] ACTIONS_SUBMIT failed:', errorText);
             return;
@@ -965,10 +982,14 @@ export async function runReadyToggleFlow(args: {
           const result = await batchResponse.json();
           
           if (!result.ok) {
+            if (targetedBatchStarted) reportTargetedBatch(
+              batchResponse.status === 200 && result.ok === false ? 'rejected' : 'uncertain');
             logIgnoredIntentState('ACTIONS_SUBMIT rejected', result);
             console.error('[useGameSession] ACTIONS_SUBMIT rejected:', result.rejected);
             return;
           }
+          if (isBattleBatch) heldBattleReply = { result, response: batchResponse };
+          if (targetedBatchStarted) reportTargetedBatch('accepted');
           logIgnoredIntentState('ACTIONS_SUBMIT succeeded', result);
           
           const events = result.events || [];
@@ -988,7 +1009,7 @@ export async function runReadyToggleFlow(args: {
             bumpDiceRollSeq(diceCount);
           }
           
-          if (args.reconcileAcceptedIntentView?.(result, batchResponse)) needsReconciliation = false;
+          if (!isBattleBatch && args.reconcileAcceptedIntentView?.(result, batchResponse)) needsReconciliation = false;
           console.log(`✅ [useGameSession] ACTIONS_SUBMIT accepted (${actions.length})`);
         } else {
           console.log('[useGameSession] No actions to submit (all hold or no choices)');
@@ -1037,6 +1058,7 @@ export async function runReadyToggleFlow(args: {
       }
       
       console.log('✅ [useGameSession] DECLARE_READY accepted');
+      heldBattleReply = null;
       await reconcileOrRefresh(readyResult, readyResponse);
       return;
     }
@@ -1272,6 +1294,9 @@ export async function runReadyToggleFlow(args: {
     await reconcileOrRefresh(result, response);
     
   } catch (err: any) {
+    if (targetedBatchStarted && targetedBatchStatus !== 'accepted' && targetedBatchStatus !== 'rejected') {
+      reportTargetedBatch('uncertain');
+    }
     console.error('[useGameSession] onReadyToggle error:', err);
     if (phaseKey === 'build.drawing') {
       // The session reconciles every returned uncertain Drawing result.
@@ -1283,6 +1308,12 @@ export async function runReadyToggleFlow(args: {
       };
     }
   } finally {
+    if (!targetedBatchStarted) reportTargetedBatch('not_attempted');
+    if (heldBattleReply) {
+      // Continuity only: the earlier batch cannot reconcile a later READY failure.
+      args.reconcileAcceptedIntentView?.(heldBattleReply.result, heldBattleReply.response);
+      heldBattleReply = null;
+    }
     // Ordinary BUILD uncertainty is already reconciled by the session caller.
     const callerReconcilesBuild = phaseKey === 'build.drawing' && drawingStage.kind !== 'prelude';
     if (args.recoverUncertainIntent && needsReconciliation && !callerReconcilesBuild) {

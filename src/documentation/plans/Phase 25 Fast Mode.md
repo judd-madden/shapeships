@@ -1054,3 +1054,70 @@ The planning assistant reran the **1216-5 snapshot** on 16 December 2026. These 
 - **Accepted trade-offs** (already in the 25.3/25.4 records): the margin is approximate; a multiplayer toggle made while waiting latches the previous mode once; stale tabs need a reload.
 
 **Next account SQL set: 08.**
+
+## 26.10 record - 17 December 2026
+
+**Pass:** Client, medium; approved with R1-R3. No server, SQL, polling-cadence, ship-effect timing or Ancient-flow changes. No commits, ZIPs or deployment.
+
+**25.1b regression:** READY ingested the intermediate ACTIONS_SUBMIT full view before DECLARE_READY. Charges then offered no actions, clearing the live targeting draft and folding exact target cells back into stacks. The effect baseline captured that merged frame, so resolution pulled the targets back out. The intermediate view also changed the action panel and rail.
+
+**Fix:** First Strike and Charges hold accepted batch replies while preserving their events, intent-result handling, dice counts and logging. Accepted READY reconciles its own view and drops the held reply. Failed/rejected READY applies the held reply through existing context/revision fencing for continuity without clearing needsReconciliation; eligible computer games still make the single finally read. Superseded held views cannot replace newer GETs. Dice-roll batches still ingest immediately; Ancient CHARGE_DECLARATION_SUBMIT remains unchanged.
+
+An in-memory click-time capture holds every ordinary family's exact targets, selected tones and source previews. It matches game, participant, session/load context and phase instance; targets cannot be hovered, focused or edited while captured. Phase changes exclude it during render, leaving the preceding split cells in the existing ship-effect frame and preserving their render keys. Explicit batch rejection or recovered non-landing evidence resumes live editing; accepted actions survive READY failure and retry.
+
+**R1/R2 recovery:** HTTP 200 ok:false and batch 429 are explicit rejections. All other non-2xx responses are uncertain regardless of structured body, including PERSISTENCE_ERROR after an attempted write. Both the non-2xx branch and transport/decoding catch record batch uncertainty before finally begins recovery. The accepted recovery GET must have started after uncertainty, remain current, show the requester not ready, and offer a captured source's targeted action; First Strike must also lack any captured source's staged selection. Release waits until the submission flow settles. Empty Charges actions or a staged First Strike selection retain the capture. A held batch view never proves READY was reconciled.
+
+Untimed computer games have no safety full refresh: the finally read is the expected recovery evidence, including when the action did not land. Multiplayer adds no immediate recovery read; an uncertain capture remains until the next accepted qualifying full view from polling or the applicable 15-second safety refresh. Existing HTTP 429 read exemptions remain intact.
+
+**R3:** Capture writes compare before dispatch, reducer/updater no-ops preserve object identity, repeated uncertainty preserves the original read boundary, and cleanup dispatches only for an actually ineligible stored capture. Node hook tests exercise repeated cleanup and equivalent writes; the owner browser pass must still watch for update-depth errors.
+
+### Supplied per-power evidence before this fix
+
+These are the owner's 16-17 December local-stack observations, not new browser results from this pass (150 ms per DB call, Normal; GUA also Fast and timed 5 + 3).
+
+| Power | Phase / path | Computer game | Multiplayer waiting for opponent |
+| --- | --- | --- | --- |
+| EQU (paired destroy) | Charges; ACTIONS_SUBMIT then DECLARE_READY | 25.1b regression: folds back about 0.8 s; panel/rail flip | Folds back throughout the wait, including 1207 (pre-existing) |
+| Black Hole (SBLA, 2 targets) | Charges/Solar; one CHARGE_DECLARATION_SUBMIT | Fine | Targets stayed during a 3 s wait via presentationSolarCasts; resolution not observed |
+| GUA (single, stacked, two Guardians) | First Strike; staged ACTIONS_SUBMIT then DECLARE_READY | Fine: staged action keeps its target | Not run |
+| DOM (steal 2) | First Strike; same staged path | Fine | Not run |
+| SAC, SPI | First Strike; same staged path | Not run | Not run |
+
+SSIM copies rather than destroys and retains its separate Ancient presentation.
+
+### Offline validation
+
+| Check | Result |
+| --- | --- |
+| npm run typecheck | Passed |
+| npm run test:client, EQU_BROWSER_REPLAY=0 | 2,327 passed, 7 skipped; 98 files passed, 1 skipped |
+| npm run lint | 0 errors / 28 existing warnings |
+| npm run build | Passed; 2,081 modules; existing dynamic/static-import and chunk-size warnings |
+| git diff --check | Passed |
+| File scope | Three client runtime files, five client test files, this record; no src/supabase/, SQL or configuration changes |
+
+Flow tests cover held-view sequencing/fencing, READY rejection and transport recovery, 200/429 versus other status classification, and immediate KNO/Cube ingestion. Pure capture/projection tests cover release conditions, tones, previews, exact identities and equality. Production callback/hook tests cover the only computer recovery read, landed Charges/First Strike, multiplayer deferred recovery, poll-driven live-draft clearing, all First Strike families with two Guardians, accepted-action READY retry/failure, and guarded cleanup. A projector/effect-reconciler frame sequence verifies that no intermediate frame merges the captured target and resolution retains the same render key.
+
+### Line endings
+
+Byte baselines were taken before edits. Every unchanged existing line retains its original bytes and terminator; no whole-file normalization was performed. Counts are CRLF / standalone LF.
+
+| File | Before | After |
+| --- | --- | --- |
+| gameSession/intents.ts | 332 / 960 | 332 / 991 |
+| useGameSession.ts | 7,569 / 1,478 | 7,570 / 1,552 |
+| tests/gameSession/intentFullView_test.ts | 0 / 295 | 0 / 346 |
+| tests/gameSession/intentRecovery_test.ts | 0 / 242 | 0 / 340 |
+| tests/gameSession/fleetPresentation_test.ts | 0 / 1,333 | 0 / 1,366 |
+| gameSession/submittedBattleTargets.ts | New | 0 / 127 |
+| tests/gameSession/submittedBattleTargets_test.ts | New | 0 / 144 |
+| tests/gameSession/submittedBattleTargetsRuntime_test.ts | New | 0 / 254 |
+| Phase 25 Fast Mode.md | 0 / 1,056 | 0 / 1,123 |
+
+### Guest impact, limits and owner follow-up
+
+Guest entry adds no steps, waits or successful-path requests. Captures are presentation-only and disappear on reload: a player reloading while waiting may see targets folded back until resolution, as on 1207. A requester-only accepted-target echo using existing retained charge data is a future server/privacy candidate, outside this pass.
+
+A background poll/head landing in the READY gap can still change the panel and rail, including in timed games, as on 1207. The board is protected independently; multiplayer's designed opponent-waiting panels remain unchanged.
+
+**Not run — handled by the planning assistant and Judd:** Vite/dev server, browser and local-stack play checks. EQU_BROWSER_REPLAY stayed off. Remaining owner checks are the supplied EQU/GUA/DOM/Black Hole Normal/Fast/timed matrix, multiplayer 3-second waits, panel/rail continuity, KNO/Cube settling, forced READY failure, update-depth monitoring, then client-only deployment and live EQU/GUA replay.

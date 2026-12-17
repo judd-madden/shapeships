@@ -66,6 +66,104 @@ function readyArgs() {
   return { args, order };
 }
 
+function targetedArgs(phaseKey = 'battle.charge_declaration') {
+  const ctx = readyArgs();
+  const firstStrike = phaseKey === 'battle.first_strike';
+  Object.assign(ctx.args, {
+    phaseKey, availableActions: [{ kind: firstStrike ? 'destroy_target' : 'paired_destroy_target',
+      actionId: firstStrike ? 'GUA#0' : 'EQU#0', shipDefId: firstStrike ? 'GUA' : 'EQU', sourceInstanceId: 'gua',
+      choices: [{ choiceId: 'destroy' }, { choiceId: 'hold' }], validTargets: [{ instanceId: 'victim' }],
+      validOwnTargets: [{ instanceId: 'own' }], validOpponentTargets: [{ instanceId: 'victim' }], requiredTargetCount: firstStrike ? 1 : 2 }],
+    selectedChoiceIdBySourceInstanceId: { gua: 'destroy' },
+    allocatedDestroyTargetIdsBySourceInstanceId: { gua: firstStrike ? ['victim'] : ['own', 'victim'] },
+    allocatedDestroyTargetIdBySourceInstanceId: { gua: 'victim' }, destroyTargetSatisfiedBySourceInstanceId: { gua: true },
+  });
+  return ctx;
+}
+
+describe('battle batch reply continuity', () => {
+  it.each(['KNO', 'CUB'])('%s dice batch still ingests before READY', async ship => {
+    const { args, order } = readyArgs();
+    args.phaseKey = 'build.dice_roll';
+    args.availableActions = [{ kind: 'choice', actionId: ship + '#0', shipDefId: ship, sourceInstanceId: 'dice',
+      choices: ship === 'CUB' ? [{ choiceId: 'main', projectedAmount: 3 }, { choiceId: 'cube:dice', projectedAmount: 5 }]
+        : [{ choiceId: 'reroll' }, { choiceId: 'hold' }] }];
+    args.selectedChoiceIdBySourceInstanceId = { dice: ship === 'CUB' ? 'main' : 'reroll' };
+    args.submitIntent.mockImplementation(async body => {
+      order.push(body.intentType); return json({ ok: true, stage: body.intentType, events: [] });
+    });
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: result => { order.push(result.stage); return true; } });
+    expect(order).toEqual(['ACTIONS_SUBMIT', 'ACTIONS_SUBMIT', 'DECLARE_READY', 'DECLARE_READY']);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it.each(['battle.charge_declaration', 'battle.first_strike'])('%s holds the batch view and ingests READY once', async phase => {
+    const { args, order } = targetedArgs(phase);
+    const batch = { ok: true, stateViewVersion: 1, state: { stateRevision: 2 }, events: [{ type: 'DICE_ROLLED' }] };
+    const ready = { ok: true, stateViewVersion: 1, state: { stateRevision: 3 }, events: [] };
+    args.submitIntent.mockImplementation(async body => {
+      order.push(body.intentType);
+      return json(body.intentType === 'ACTIONS_SUBMIT' ? batch : ready);
+    });
+    const reconcile = vi.fn(() => { order.push('reconcile'); return true; });
+    const handled = vi.fn();
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile, onIntentResult: handled });
+    expect(order).toEqual(['ACTIONS_SUBMIT', 'DECLARE_READY', 'reconcile']);
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith(ready, expect.any(Response));
+    expect(handled).toHaveBeenCalledTimes(2);
+    expect(args.appendEvents).toHaveBeenCalledTimes(2);
+    expect(args.bumpDiceRollSeq).toHaveBeenCalledExactlyOnceWith(1);
+    expect(args.refreshGameStateOnce).not.toHaveBeenCalled();
+  });
+  it.each(['rejected', 'network', 'json', '400', '404', '409', '503'] as const)('READY %s applies held view and still reads once', async kind => {
+    const { args, order } = targetedArgs();
+    const batch = { ok: true, stateViewVersion: 1, state: { stateRevision: 2 }, events: [] };
+    args.submitIntent.mockResolvedValueOnce(json(batch)).mockImplementationOnce(async () => failure(kind));
+    const reconcile = vi.fn(() => { order.push('held'); return true; });
+    const statuses: string[] = [];
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile,
+      onBattleTargetSubmissionStatus: status => statuses.push(status) });
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith(batch, expect.any(Response));
+    expect(order).toEqual(['held', 'read']);
+    expect(statuses).toEqual(['started', 'accepted']);
+    expect(args.refreshGameStateOnce).toHaveBeenCalledOnce();
+  });
+  it.each(['network', 'timeout', 'json', 'payload', '400', '404', '409', '503'] as const)('batch %s records uncertainty before the recovery read', async kind => {
+    const { args, order } = targetedArgs();
+    args.submitIntent.mockImplementation(async () => failure(kind));
+    await runReadyToggleFlow({ ...args, onBattleTargetSubmissionStatus: status => order.push(status) });
+    expect(order).toEqual(['started', 'uncertain', 'read']);
+    expect(args.submitIntent).toHaveBeenCalledOnce();
+  });
+  it('treats structured PERSISTENCE_ERROR 500 as uncertain, even when text decoding throws', async () => {
+    const { args, order } = targetedArgs();
+    const response = json({ ok: false, rejected: { code: 'PERSISTENCE_ERROR' } }, 500);
+    vi.spyOn(response, 'text').mockRejectedValue(new Error('lost error body'));
+    args.submitIntent.mockResolvedValue(response);
+    await runReadyToggleFlow({ ...args, onBattleTargetSubmissionStatus: status => order.push(status) });
+    expect(order).toEqual(['started', 'uncertain', 'read']);
+  });
+  it.each(['rejected', '429'] as const)('batch %s is explicit rejection', async kind => {
+    const { args, order } = targetedArgs(); args.submitIntent.mockImplementation(async () => failure(kind));
+    await runReadyToggleFlow({ ...args, onBattleTargetSubmissionStatus: status => order.push(status) });
+    expect(order).toEqual(kind === '429' ? ['started', 'rejected'] : ['started', 'rejected', 'read']);
+  });
+  it('multiplayer batch uncertainty adds no read', async () => {
+    const { args, order } = targetedArgs(); args.recoverUncertainIntent = false;
+    args.submitIntent.mockImplementation(async () => failure('network'));
+    await runReadyToggleFlow({ ...args, onBattleTargetSubmissionStatus: status => order.push(status) });
+    expect(order).toEqual(['started', 'uncertain']);
+  });
+  it('a thin successful READY uses one existing read and drops the held batch', async () => {
+    const { args } = targetedArgs();
+    args.submitIntent.mockResolvedValueOnce(json({ ok: true, stateViewVersion: 1 }))
+      .mockResolvedValueOnce(json({ ok: true }));
+    const reconcile = vi.fn(result => result.stateViewVersion === 1);
+    await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile });
+    expect(reconcile).toHaveBeenCalledExactlyOnceWith({ ok: true }, expect.any(Response));
+    expect(args.refreshGameStateOnce).toHaveBeenCalledOnce();
+  });
+});
+
 describe('species reconciliation', () => {
   it.each(failures)('reconciles %s once, except 429', async kind => {
     const { args } = speciesArgs(); args.submitIntent.mockImplementation(async () => failure(kind));
@@ -130,7 +228,7 @@ describe('READY and choice reconciliation', () => {
     const capture = vi.fn(() => { order.push('capture'); });
     await runReadyToggleFlow({ ...args, reconcileAcceptedIntentView: reconcile, onIntentResult: capture });
     expect(args.refreshGameStateOnce).toHaveBeenCalledTimes((path === 'carrier' ? 1 : 0) + (marked ? 0 : 1));
-    expect(reconcile).toHaveBeenCalledTimes(path.startsWith('choice') ? 2 : 1);
+    expect(reconcile).toHaveBeenCalledTimes(1);
     expect(order.indexOf('capture')).toBeLessThan(order.indexOf('reconcile'));
   });
   it('a marked intermediate batch does not reconcile a later failed READY', async () => {

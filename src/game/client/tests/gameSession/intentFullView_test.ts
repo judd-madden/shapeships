@@ -7,6 +7,7 @@ import { buildPhaseHoldSignature } from '../../gameSession/clienteffects/useEndO
 import { SessionRequestError } from '../../gameSession/accountSessionWiring';
 import { getPlayerPreference, setPreference } from '../../preferences/playerPreferences';
 import { claimMissionAcknowledgement, createMissionAutoAckState, normalizeRequesterMissionChallenge } from '../../gameSession/mission/missionChallenge';
+import { runReadyToggleFlow } from '../../gameSession/intents';
 
 const source = readFileSync(new URL('../../useGameSession.ts', import.meta.url), 'utf8');
 const parsed = ts.createSourceFile('production.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -47,6 +48,7 @@ function runtime() {
     loadScope, loadScopeRef: { current: loadScope }, effectiveGameId: 'g', mySessionId: 'p1',
     currentViewerSessionIdRef: { current: 'p1' }, sessionGeneration: { current: 0 }, getSessionGeneration: () => generation,
     rawStateRef: { current: null }, lastAcceptedFullFingerprintRef: { current: null }, lastAcceptedFullSyncAtMsRef: { current: 0 },
+    submittedBattleTargetRecoveryReadRef: { current: null },
     latestStartedGameStateRequestSeqRef: { current: 0 }, latestAppliedGameStateRequestSeqRef: { current: 0 },
     activeGameStateRequestSeqsRef: { current: new Set() }, resumeLockActivationRequestSeqRef: { current: 0 },
     resumeSyncLockedRef: { current: false }, lastImmediateRetrySourceRequestSeqRef: { current: null },
@@ -69,6 +71,55 @@ function runtime() {
 
 beforeEach(() => { for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {}); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+it.each(['current', 'newer GET', 'session', 'viewer'])('held battle reply obeys admission after READY failure: %s', async kind => {
+  const { scope, get, changeSession } = runtime();
+  get(state(1));
+  const refresh = vi.fn(async () => {});
+  let sends = 0;
+  const submit = async () => {
+    if (++sends === 2) {
+      if (kind === 'newer GET') get(state(3));
+      if (kind === 'session') changeSession();
+      if (kind === 'viewer') scope.currentViewerSessionIdRef.current = 'p2';
+      return new Response(JSON.stringify({ ok: false }));
+    }
+    const response = new Response(JSON.stringify(reply(state(2))));
+    scope.intentResponseContextRef.current.set(response, scope.captureFullStateRequestContext());
+    return response;
+  };
+  await runReadyToggleFlow({ phaseKey: 'battle.charge_declaration', effectiveGameId: 'g', turnNumber: 1,
+    isFinished: false, readyEnabled: true, readyDisabledReason: null, resumeSyncLocked: false,
+    myRole: 'player', mySessionId: 'p1',
+    drawingParticipation: 'participant', normalizedDrawingPrelude: { kind: 'not_applicable', reason: 'outside_drawing' },
+    drawingStage: { kind: 'normal' }, currentCarrierActions: null, carrierChoiceIdBySourceInstanceId: {}, requesterPlayerId: 'p1',
+    buildInstanceKey: 'BUILD_1', buildPreviewCounts: {}, buildGroupOrder: [], frigateSelectedTriggers: [],
+    quantumMysticSelectedNumbers: [], evolverChoiceSourceRowIds: [], evolverChoicesByRowId: {},
+    setBuildSubmittedByTurn: vi.fn(), generateNonce: () => 'nonce',
+    getLatestAvailableActions: () => [], getLatestRawState: () => scope.rawStateRef.current,
+    destroyTargetSatisfiedBySourceInstanceId: {},
+    availableActions: [{ kind: 'choice', actionId: 'ANT#0', shipDefId: 'ANT', sourceInstanceId: 'ant',
+      choices: [{ choiceId: 'damage' }] }], selectedChoiceIdBySourceInstanceId: { ant: 'damage' },
+    allocatedDestroyTargetIdsBySourceInstanceId: {}, allocatedDestroyTargetIdBySourceInstanceId: {},
+    submitIntent: submit, appendEvents: vi.fn(), bumpDiceRollSeq: vi.fn(),
+    reconcileAcceptedIntentView: scope.reconcileAcceptedIntentView, refreshGameStateOnce: refresh,
+    recoverUncertainIntent: true,
+  });
+  expect(scope.rawStateRef.current.stateRevision).toBe(kind === 'current' ? 2 : kind === 'newer GET' ? 3 : 1);
+  expect(scope.setRawState).toHaveBeenCalledTimes(kind === 'session' || kind === 'viewer' ? 1 : 2);
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('only admitted GETs replace recovery-read evidence', () => {
+  const { scope, get, action } = runtime();
+  get(state(2));
+  const evidence = scope.submittedBattleTargetRecoveryReadRef.current;
+  expect(evidence).toMatchObject({ requestSeq: 1, state: { stateRevision: 2 } });
+  expect(get(state(1))).toBe(false);
+  expect(scope.submittedBattleTargetRecoveryReadRef.current).toBe(evidence);
+  expect(action(state(3))).toBe(true);
+  expect(scope.submittedBattleTargetRecoveryReadRef.current).toBe(evidence);
+});
 
 describe('shared full-view acceptance', () => {
   it('keeps a newer action when a later-started GET returns stale', () => {

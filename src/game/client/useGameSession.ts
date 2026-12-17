@@ -249,6 +249,11 @@ import {
 } from './gameSession/clienteffects/useEndOfTurnPresentation';
 import { useDestroyTargetingRuntime } from './gameSession/destroyTargeting';
 import {
+  captureSubmittedBattleTargets, matchSubmittedBattleTargets, projectSubmittedBattleTargeting,
+  reduceSubmittedBattleTargets, type SubmittedBattleTargets, type SubmittedBattleTargetAction,
+  type AcceptedBattleTargetRecoveryRead,
+} from './gameSession/submittedBattleTargets';
+import {
   deriveAncientCurrentTurnEstimateMode,
   deriveAncientSolarDisplayEntries,
   isLiveRowAncientSolarPowerId,
@@ -1291,7 +1296,10 @@ export function useGameSession(
             nextClock.serverNowMs <= acceptedClock.serverNowMs) return false;
       }
     }
-    if (meta.source === 'game_state') latestAppliedGameStateRequestSeqRef.current = meta.requestSeq!;
+    if (meta.source === 'game_state') {
+      latestAppliedGameStateRequestSeqRef.current = meta.requestSeq!;
+      submittedBattleTargetRecoveryReadRef.current = { requestSeq: meta.requestSeq!, state: nextState };
+    }
 
     rawStateRef.current = nextState;
     lastAcceptedFullFingerprintRef.current = extractAcceptedFullStateFingerprint(nextState);
@@ -1494,6 +1502,16 @@ export function useGameSession(
   const [readyUxByPhaseInstanceKey, setReadyUxByPhaseInstanceKey] = useState<
     Record<string, ReadyUxState>
   >({});
+  const [submittedBattleTargets, setSubmittedBattleTargets] = useState<SubmittedBattleTargets | null>(null);
+  const submittedBattleTargetsRef = useRef<SubmittedBattleTargets | null>(null);
+  const submittedBattleTargetSequenceRef = useRef(0);
+  const submittedBattleTargetRecoveryReadRef = useRef<AcceptedBattleTargetRecoveryRead | null>(null);
+  function updateSubmittedBattleTargets(action: SubmittedBattleTargetAction): void {
+    const next = reduceSubmittedBattleTargets(submittedBattleTargetsRef.current, action);
+    if (next === submittedBattleTargetsRef.current) return;
+    submittedBattleTargetsRef.current = next;
+    setSubmittedBattleTargets(previous => previous === next ? previous : next);
+  }
   
   // Client-only dice roll sequence counter (increments on each DICE_ROLLED event)
   const [, setDiceRollSeq] = useState(0);
@@ -2466,6 +2484,19 @@ export function useGameSession(
         ? `${turnNumber}::${phaseKey}::kno${knoRerollPassIndex}`
         : `${turnNumber}::${phaseKey}`;
   const deferredHandoffPhaseEntryKey = `${effectiveGameId ?? 'nogame'}::${phaseInstanceKey}`;
+  const submittedBattleTargetIdentity = {
+    gameId: effectiveGameId, participantId: meReadyKey ?? me?.id ?? null,
+    sessionId: mySessionId, phaseInstanceKey, isPlayer: myRole === 'player',
+  };
+  // Match during render: resolution must already use the prior split effect frame.
+  const activeSubmittedBattleTargets = matchSubmittedBattleTargets(
+    submittedBattleTargets, submittedBattleTargetIdentity, rawState, submittedBattleTargetRecoveryReadRef.current,
+  );
+  useEffect(() => {
+    if (submittedBattleTargets && !activeSubmittedBattleTargets) {
+      updateSubmittedBattleTargets({ type: 'release', id: submittedBattleTargets.id });
+    }
+  }, [submittedBattleTargets, activeSubmittedBattleTargets]);
   
   // ============================================================================
   // SHIP CHOICE SELECTION STATE (for charge panels)
@@ -4712,7 +4743,9 @@ useEffect(() => {
     ? ancientBlackHoleBoardTargeting
     : ancientSimulacrumSelectorActive
       ? ancientSimulacrumBoardTargeting
-      : boardDestroyTargeting;
+      : activeSubmittedBattleTargets
+        ? projectSubmittedBattleTargeting(activeSubmittedBattleTargets, { my: myFleetWithPreview, opponent: opponentFleetRendered })
+        : boardDestroyTargeting;
   
   // ============================================================================
   // FLEET ORDER HOOK (UI-only stable ordering, append-only)
@@ -5730,7 +5763,7 @@ useEffect(() => {
       })
     : [];
   const exactTargetPresentationEntryByInstanceId = new Map(
-    (me?.role === 'player' ? ordinaryExactTargetPresentationEntries : []).map(
+    (me?.role === 'player' ? activeSubmittedBattleTargets?.exactTargets ?? ordinaryExactTargetPresentationEntries : []).map(
       (entry) => [entry.instanceId, entry] as const
     )
   );
@@ -7539,6 +7572,35 @@ useEffect(() => {
         readyEnabled &&
         !readyDisabledReason;
       
+      const selectedChoicesForSubmission = { ...shipChoiceSelectionByInstanceId };
+      const allocatedTargetsForSubmission = Object.fromEntries(
+        Object.entries(allocatedDestroyTargetIdsBySourceInstanceId).map(([id, targets]) => [id, [...targets]]),
+      );
+      const allocatedTargetForSubmission = { ...allocatedDestroyTargetIdBySourceInstanceId };
+      const submittedTargetContext = captureFullStateRequestContext();
+      let submittedTargetCaptureId: number | null = null;
+      if (willAttemptSend && !ancientAttemptForSubmission && submittedTargetContext.isCurrent() &&
+          (phaseKey === 'battle.first_strike' || phaseKey === 'battle.charge_declaration')) {
+        const existing = matchSubmittedBattleTargets(submittedBattleTargetsRef.current, submittedBattleTargetIdentity,
+          rawStateRef.current, submittedBattleTargetRecoveryReadRef.current);
+        if (existing?.inFlight) return;
+        if (existing) {
+          submittedTargetCaptureId = existing.id;
+          updateSubmittedBattleTargets({ type: 'begin', id: existing.id });
+        } else {
+          const capture = captureSubmittedBattleTargets({
+            id: ++submittedBattleTargetSequenceRef.current, identity: submittedBattleTargetIdentity,
+            isCurrent: submittedTargetContext.isCurrent,
+            allocatedTargetIdsBySourceInstanceId: allocatedTargetsForSubmission,
+            exactTargets: ordinaryExactTargetPresentationEntries, targeting: projectedBoardDestroyTargeting,
+            fleet: { my: presentedLocalFleet, opponent: presentedOpponentFleet },
+          });
+          if (capture) {
+            submittedTargetCaptureId = capture.id;
+            updateSubmittedBattleTargets({ type: 'capture', capture });
+          }
+        }
+      }
       if (willAttemptSend) {
         // Automatic entry is not an explicit Ready click, but still uses the same sending UX.
         setReadyUxByPhaseInstanceKey(prev => ({
@@ -7612,9 +7674,15 @@ useEffect(() => {
           availableActions: Array.isArray(availableActions) ? availableActions : null,
           getLatestAvailableActions,
           getLatestRawState: () => rawStateRef.current,
-          selectedChoiceIdBySourceInstanceId: shipChoiceSelectionByInstanceId,
-          allocatedDestroyTargetIdsBySourceInstanceId,
-          allocatedDestroyTargetIdBySourceInstanceId,
+          selectedChoiceIdBySourceInstanceId: selectedChoicesForSubmission,
+          allocatedDestroyTargetIdsBySourceInstanceId: allocatedTargetsForSubmission,
+          allocatedDestroyTargetIdBySourceInstanceId: allocatedTargetForSubmission,
+          onBattleTargetSubmissionStatus: status => {
+            if (submittedTargetCaptureId !== null && submittedTargetContext.isCurrent()) {
+              updateSubmittedBattleTargets({ type: 'status', id: submittedTargetCaptureId, status,
+                requestSeq: latestStartedGameStateRequestSeqRef.current });
+            }
+          },
           destroyTargetSatisfiedBySourceInstanceId,
           ancientChargeDeclarationAttempt: ancientAttemptForSubmission,
           onAncientDeclarationExplicitRejection: () => {
@@ -7703,6 +7771,9 @@ useEffect(() => {
           }
         }
       } finally {
+        if (submittedTargetCaptureId !== null && submittedTargetContext.isCurrent()) {
+          updateSubmittedBattleTargets({ type: 'settled', id: submittedTargetCaptureId });
+        }
         if (drawingPreludeSubmissionGuardRef.current === guardedDrawingPreludeKey) {
           drawingPreludeSubmissionGuardRef.current = null;
         }
@@ -8315,6 +8386,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
     },
 
     onSelectShipChoiceForInstance: (sourceInstanceId: string, choiceId: string) => {
+      if (activeSubmittedBattleTargets?.sourceInstanceIds.includes(sourceInstanceId)) return;
       if (
         activeAncientChargeDeclarationAttempt ||
         activeAncientChargeDeclarationWorkflow?.stage === 'powers' ||
@@ -8548,6 +8620,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
       ) {
         return;
       }
+      if (activeSubmittedBattleTargets) return;
       handleDestroyTargetingBoardBackgroundMouseDown();
     },
 
@@ -8577,6 +8650,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
         );
         return;
       }
+      if (activeSubmittedBattleTargets) return;
       handleDestroyTargetStackHoverChange(side, stackKey);
     },
 
@@ -8698,6 +8772,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
       ) {
         return;
       }
+      if (activeSubmittedBattleTargets) return;
       handleDestroyTargetStackMouseDown(side, stackKey);
     },
   };

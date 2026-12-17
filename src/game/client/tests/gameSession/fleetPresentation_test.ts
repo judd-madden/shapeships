@@ -18,6 +18,7 @@ import {
 import { getShipActivationCueBatches, type ResolvedActivationOutcome, type ShipActivationCueBatch } from '../../gameSession/selectors';
 import { createShipEffectPresentationState, reconcileShipEffects, settleShipEffect, impactShipEffect,
   expireShipEffects, observeShipEffectSync } from '../../gameSession/clienteffects/useShipEffectPresentation';
+import { captureSubmittedBattleTargets, matchSubmittedBattleTargets, projectSubmittedBattleTargeting } from '../../gameSession/submittedBattleTargets';
 
 interface FleetSummary {
   shipDefId: string;
@@ -81,6 +82,38 @@ function effectInput(batches: ShipActivationCueBatch[] = []): Parameters<typeof 
   return { context: 'game:viewer', enabled: true, batches, previous: { my: [], opponent: [summary] },
     fleet: { my: [], opponent: [summary] }, voidFleet: { my: [], opponent: [] }, leftPlayerId: 'p1', rightPlayerId: 'p2' };
 }
+
+Deno.test('submitted exact target never merges during the intermediate view or resolution handoff', () => {
+  const input = effectInput();
+  const fleet = input.fleet.opponent;
+  const identity = { gameId: 'g', participantId: 'p1', sessionId: 'p1', phaseInstanceKey: '3::battle.first_strike', isPlayer: true };
+  const entries = [{ instanceId: 'victim', side: 'opponent' as const, selectedTone: 'red' as const, previewShipDefId: 'GUA' as const }];
+  const project = (targets: typeof entries, targeting = {}, retained: Parameters<typeof projectExactTargetFleetPresentation>[0]['retainedTargets'] = []) =>
+    projectExactTargetFleetPresentation({ side: 'opponent', fleet, renderOrder: fleet.map(ship => ship.renderKey),
+      exactTargets: targets, targetStatesByStackKey: targeting, previewShipDefIdByStackKey: {}, retainedTargets: retained });
+  const targeted = project(entries);
+  const capture = captureSubmittedBattleTargets({ id: 1, identity, isCurrent: () => true,
+    allocatedTargetIdsBySourceInstanceId: { source: ['victim'] }, exactTargets: entries,
+    fleet: { my: [], opponent: targeted.fleet }, targeting: { activeSourceInstanceId: 'source',
+      targetStatesBySide: { my: {}, opponent: targeted.targetStatesByStackKey }, previewShipDefIdBySide: { my: {}, opponent: {} } } })!;
+  const intermediateView = { gameId: 'g', requester: { playerId: 'p1', availableActions: [] } };
+  const active = matchSubmittedBattleTargets(capture, identity, intermediateView, null)!;
+  const frozen = projectSubmittedBattleTargeting(active, { my: [], opponent: fleet });
+  const intermediate = project(active.exactTargets as typeof entries, frozen.targetStatesBySide.opponent);
+  let effects = reconcileShipEffects(createShipEffectPresentationState(), { ...input, previous: { my: [], opponent: targeted.fleet } }, 0);
+  effects = reconcileShipEffects(effects, { ...input, previous: { my: [], opponent: intermediate.fleet } }, 100);
+  assertEquals(matchSubmittedBattleTargets(capture, { ...identity, phaseInstanceKey: '3::battle.charge_declaration' }, {}, null), null,
+    'resolution render releases without waiting for an effect');
+  effects = reconcileShipEffects(effects, { ...input, previous: { my: [], opponent: intermediate.fleet },
+    batches: [effectBatch([resolved()])] }, 200);
+  const resolution = project([], {}, effects.groups.flatMap(group => group.targets));
+  for (const frame of [targeted, intermediate, resolution]) {
+    const victim = frame.fleet.find(ship => ship.memberInstanceIds.includes('victim'))!;
+    assertEquals([victim.count, victim.renderKey], [1, 'presentation__target__render_victim'], 'same exact cell in every frame');
+    assertEquals(new Set(frame.fleet.map(ship => ship.renderKey)).size, frame.fleet.length, 'no duplicate keys');
+  }
+  assertEquals(effects.groups[0].targets[0].summary.renderKey, 'presentation__target__render_victim', 'effect retains captured key');
+});
 
 Deno.test('public outcome-only batches survive normalization without trusting private outcomes', () => {
   const good = resolved();
