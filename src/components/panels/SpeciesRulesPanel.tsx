@@ -23,7 +23,7 @@ import {
 } from '../../game/data/ancientSiphonRules';
 
 type RulesTab = 'core' | 'human' | 'xenite' | 'centaur' | 'ancient' | 'timings';
-type SpeciesName = 'Human' | 'Xenite' | 'Centaur' | 'Ancient';
+export type SpeciesName = 'Human' | 'Xenite' | 'Centaur' | 'Ancient';
 type EnergyCostTextClass =
   | 'text-shapeships-red'
   | 'text-shapeships-green'
@@ -338,20 +338,6 @@ const SPECIES_NAVIGATION: Record<SpeciesName, { next: RulesTab; label: string }>
   Ancient: { next: 'timings', label: 'Turn Phases' },
 };
 
-export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProps) {
-  // Filter ships by species
-  const speciesShips = SHIP_DEFINITIONS.filter((ship) => ship.species === species);
-
-  // Categorize ships
-  // Separate 'Basic - Evolved' ships (Oxite, Asterite) from regular basic ships
-  const basicShipsOnly = speciesShips.filter((ship) => ship.shipType === 'Basic');
-  const evolvedShips = speciesShips.filter((ship) => ship.shipType === 'Basic - Evolved');
-  const upgradedShips = speciesShips.filter((ship) => ship.shipType === 'Upgraded');
-  const solarPowers = speciesShips.filter((ship) => ship.shipType === 'Solar Power');
-
-  // Navigation
-  const navigation = SPECIES_NAVIGATION[species];
-
   // Species-specific metadata (hardcoded)
   const speciesMetadata: Record<string, { origin: string; tagline: string }> = {
     Human: {
@@ -372,6 +358,7 @@ export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProp
     },
   };
 
+export function SpeciesRulesHeader({ species, showTagline = true }: { species: SpeciesName; showTagline?: boolean }) {
   // Helper functions to get species origin and tagline
   function getSpeciesOrigin(currentSpecies: SpeciesName): string {
     return speciesMetadata[currentSpecies]?.origin || '';
@@ -394,8 +381,6 @@ export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProp
   };
 
   return (
-    <div className="content-stretch flex flex-col gap-[24px] sm:gap-[48px] items-start relative shrink-0 w-full">
-      {/* Page Header */}
       <div className="content-stretch relative flex size-full flex-col items-start justify-between gap-[16px] text-white md:flex-row md:items-end" data-name="Rules Header">
         <div className="content-stretch relative flex flex-wrap items-center gap-x-[20px] gap-y-[8px]" data-name="Species">
           <p className="font-black leading-[normal] relative shrink-0 text-[24px] sm:text-[36px]">
@@ -408,18 +393,29 @@ export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProp
             </span>
           </p>
         </div>
+        {showTagline && (
         <p className="font-normal leading-[16.5px] relative shrink-0 text-[12px] w-full max-w-[255px] whitespace-pre-line sm:text-[16px] sm:leading-[22px] md:text-right">
           {getSpeciesTagline(species)}
         </p>
+        )}
       </div>
+  );
+}
 
-      {species === 'Ancient' && (
+export function AncientEnergyNote() {
+  return (
         <p className="font-normal leading-[20px] relative w-full text-[13.5px] text-white sm:text-[18px] sm:leading-[26px]">
           <span className="font-bold">Energy</span> is a resource unique to the Ancient species. Each of the three Cores generates a different colour of Energy, which is used to cast Solar Powers. You may cast multiple Solar Powers in a turn if you have enough Energy. Energy cannot be saved between turns.
         </p>
-      )}
+  );
+}
 
-      {/* BASIC SHIPS */}
+export function BasicShipsSection({ species }: { species: SpeciesName }) {
+  const speciesShips = SHIP_DEFINITIONS.filter((ship) => ship.species === species);
+  const basicShipsOnly = speciesShips.filter((ship) => ship.shipType === 'Basic');
+  const evolvedShips = speciesShips.filter((ship) => ship.shipType === 'Basic - Evolved');
+
+  return (
       <div className="bg-black content-stretch flex flex-col items-start relative shrink-0 w-full">
         <div className="absolute border-[var(--shapeships-grey-70)] border-t-[5px] border-l-[3px] border-r-[3px] border-b-[3px] border-solid inset-[-3px] pointer-events-none  rounded-[10px]" />
         <SectionHeader title="Basic Ships" />
@@ -436,8 +432,16 @@ export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProp
           );
         })}
       </div>
+  );
+}
 
-      {/* UPGRADED SHIPS or SOLAR POWERS */}
+export function UpgradedOrSolarSection({ species }: { species: SpeciesName }) {
+  const speciesShips = SHIP_DEFINITIONS.filter((ship) => ship.species === species);
+  const upgradedShips = speciesShips.filter((ship) => ship.shipType === 'Upgraded');
+  const solarPowers = speciesShips.filter((ship) => ship.shipType === 'Solar Power');
+
+  return (
+    <>
       {species === 'Ancient' ? (
         solarPowers.length > 0 && (
           <div className="bg-black content-stretch flex flex-col items-start relative shrink-0 w-full  rounded-[10px]">
@@ -465,6 +469,19 @@ export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProp
           </div>
         )
       )}
+    </>
+  );
+}
+
+export function SpeciesRulesPanel({ species, onNavigate }: SpeciesRulesPanelProps) {
+  const navigation = SPECIES_NAVIGATION[species];
+
+  return (
+    <div className="content-stretch flex flex-col gap-[24px] sm:gap-[48px] items-start relative shrink-0 w-full">
+      <SpeciesRulesHeader species={species} />
+      {species === 'Ancient' && <AncientEnergyNote />}
+      <BasicShipsSection species={species} />
+      <UpgradedOrSolarSection species={species} />
 
       {/* Next: [Species] Button */}
       <div className="content-stretch relative flex shrink-0 flex-col items-start">

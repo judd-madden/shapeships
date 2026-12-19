@@ -48,6 +48,7 @@ interface ActionPanelFrameProps {
   onReturnToMainMenu: () => void;
   showChallengeAction?: boolean;
   onOpenChallenge?: () => void;
+  onOpenShipPowers?: () => void;
   simulacrumSpecies?: SpeciesId;
   siphonInspectionOpen?: boolean;
   onOpenSiphonInspection?: () => void;
@@ -75,6 +76,7 @@ export function ActionPanelFrame({
   onReturnToMainMenu,
   showChallengeAction = false,
   onOpenChallenge,
+  onOpenShipPowers,
   simulacrumSpecies = 'human',
   siphonInspectionOpen = false,
   onOpenSiphonInspection,
@@ -369,6 +371,8 @@ export function ActionPanelFrame({
           title={vm.menu.title}
           subtitle={vm.menu.subtitle}
           isSpectator={vm.menu.isSpectator}
+          canOpenShipPowers={vm.menu.shipPowersSpecies != null && onOpenShipPowers != null}
+          onOpenShipPowers={onOpenShipPowers}
           canOfferDraw={vm.menu.canOfferDraw}
           canResign={vm.menu.canResign}
           canAbortGame={vm.menu.canAbortGame === true}

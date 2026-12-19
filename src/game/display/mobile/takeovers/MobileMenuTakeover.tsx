@@ -16,6 +16,7 @@ interface MobileMenuTakeoverProps {
   winStreak: GameSessionViewModel['winStreak'];
   showChallengeAction: boolean;
   onOpenChallenge: () => void;
+  onOpenShipPowers: () => void;
   onClose: () => void;
   onReturnToMainMenu: () => void;
   soundEnabled: boolean;
@@ -63,6 +64,7 @@ export function MobileMenuTakeover({
   winStreak,
   showChallengeAction,
   onOpenChallenge,
+  onOpenShipPowers,
   onClose,
   onReturnToMainMenu,
   soundEnabled,
@@ -109,6 +111,13 @@ export function MobileMenuTakeover({
           </div>
 
           <div className="mt-[20px] flex w-full flex-col items-center gap-[14px]">
+            <GameMenuButton
+              className="h-[54px] w-[260px] max-w-full"
+              disabled={vm.shipPowersSpecies == null}
+              onClick={onOpenShipPowers}
+            >
+              All Ship Powers
+            </GameMenuButton>
             {vm.isSpectator ? (
               <GameMenuButton
                 className="h-[54px] w-[260px] max-w-full"

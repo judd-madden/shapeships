@@ -1581,6 +1581,12 @@ export function mapGameSessionVm(args: {
         canOfferDraw,
         canResign,
         canAbortGame,
+        shipPowersSpecies: !isFinished &&
+          !phaseKey.startsWith('setup.') &&
+          displayLeftSpeciesId != null &&
+          displayRightSpeciesId != null
+            ? { left: displayLeftSpeciesId, right: displayRightSpeciesId }
+            : null,
       },
       terminalPresentationPending: isFinished && (healthResolutionPresentationActive || terminalHealthBarPresentationPending || terminalShipEffectPresentationPending),
       endOfGame: isFinished ? {

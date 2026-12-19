@@ -51,6 +51,7 @@ interface MainStageProps {
   onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
   onReturnToMainMenu: () => void;
+  onOpenShipPowers: () => void;
 }
 
 type PostgameSurface =
@@ -78,7 +79,8 @@ export function MainStage({
   fastModeEnabled,
   onSoundEnabledChange,
   onFastModeEnabledChange,
-  onReturnToMainMenu
+  onReturnToMainMenu,
+  onOpenShipPowers
 }: MainStageProps) {
   const mainStageRef = useRef<HTMLDivElement | null>(null);
   const actionPanelFrameRef = useRef<HTMLDivElement | null>(null);
@@ -485,6 +487,7 @@ export function MainStage({
             onReturnToMainMenu={onReturnToMainMenu}
             showChallengeAction={canShowMissionChallengeAction}
             onOpenChallenge={handleOpenMissionChallenge}
+            onOpenShipPowers={onOpenShipPowers}
             simulacrumSpecies={simulacrumSpecies}
             siphonInspectionOpen={isSiphonInspectionOpen}
             onOpenSiphonInspection={handleOpenSiphonInspection}

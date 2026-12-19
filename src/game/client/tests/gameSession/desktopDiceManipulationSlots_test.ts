@@ -126,6 +126,57 @@ function ids(slots: ReturnType<typeof helpers>) {
   };
 }
 
+describe('menu.shipPowersSpecies', () => {
+  const species = (overrides: Partial<MapperArgs> = {}) =>
+    mapGameSessionVm(mapperArgs(overrides)).actionPanel.menu.shipPowersSpecies;
+
+  it.each(['setup.species_selection', 'setup.waiting', 'setup.other'])('is unavailable during %s', (phaseKey) => {
+    expect(species({ phaseKey })).toBeNull();
+  });
+
+  it.each([
+    [null, 'ancient'], ['human', null], [null, null],
+  ] as const)('does not use board fallbacks for unknown display species (%s, %s)', (left, right) => {
+    expect(species({ displayLeftSpeciesId: left, displayRightSpeciesId: right })).toBeNull();
+  });
+
+  it('uses p1-player display ordering', () => {
+    expect(species()).toEqual({ left: 'human', right: 'ancient' });
+  });
+
+  it('uses the p2 viewer on the left', () => {
+    expect(species({
+      viewer: { viewerMode: 'p2_player', isSpectator: false, isPlayerViewer: true, p1Name: p1.name, p2Name: p2.name },
+      me: p2, opponent: p1, displayLeftPlayer: p2, displayRightPlayer: p1,
+      displayLeftSpeciesId: 'ancient', displayRightSpeciesId: 'human',
+    })).toEqual({ left: 'ancient', right: 'human' });
+  });
+
+  it('uses p1 on the left for spectators', () => {
+    expect(species({
+      viewer: { viewerMode: 'spectator', isSpectator: true, isPlayerViewer: false, p1Name: p1.name, p2Name: p2.name },
+      me: null, opponent: null, displayLeftPlayer: p1, displayRightPlayer: p2,
+    })).toEqual({ left: 'human', right: 'ancient' });
+  });
+
+  it('is null as soon as finished, including while terminal presentation retains Menu', () => {
+    const vm = mapGameSessionVm(mapperArgs({
+      isFinished: true, resultReason: 'decisive', winnerPlayerId: 'p1',
+      terminalHealthBarPresentationPending: true,
+      tabs: [{ tabId: 'tab.menu', label: 'Menu', visible: true, targetPanelId: 'ap.menu.root' }],
+    }));
+    expect(vm.actionPanel.activePanelId).toBe('ap.menu.root');
+    expect(vm.actionPanel.terminalPresentationPending).toBe(true);
+    expect(vm.actionPanel.endOfGame).toBeDefined();
+    expect(vm.actionPanel.menu.shipPowersSpecies).toBeNull();
+  });
+
+  it('remains available across ordinary phases and health presentation in unfinished games', () => {
+    expect(species({ phaseKey: 'battle.end_of_turn_resolution', healthResolutionPresentationActive: true }))
+      .toEqual({ left: 'human', right: 'ancient' });
+  });
+});
+
 describe('terminal health-bar handoff isolation', () => {
   it('waits only for ship-effect result presentation while preserving canonical finish data', () => {
     const args = mapperArgs({ isFinished: true, resultReason: 'decisive', winnerPlayerId: 'p1',

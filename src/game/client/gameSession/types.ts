@@ -1016,6 +1016,7 @@ export interface ActionPanelViewModel {
     canOfferDraw: boolean;
     canResign: boolean;
     canAbortGame?: boolean;
+    shipPowersSpecies?: { left: SpeciesId; right: SpeciesId } | null;
   };
   endOfGame?: {
     bannerText: string;

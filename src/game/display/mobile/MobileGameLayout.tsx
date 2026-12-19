@@ -40,6 +40,7 @@ import { MobileChatTakeover } from './takeovers/MobileChatTakeover';
 import { MobileEndGameStatsTakeover } from './takeovers/MobileEndGameStatsTakeover';
 import { MobileEndOfGameMenuTakeover } from './takeovers/MobileEndOfGameMenuTakeover';
 import { MobileMenuTakeover } from './takeovers/MobileMenuTakeover';
+import { MobileShipPowersTakeover } from './takeovers/MobileShipPowersTakeover';
 import type { MainPhaseControl } from '../shared/mainPhaseControl';
 import { MissionChallengeOverlay } from '../mission/MissionChallengeOverlay';
 import {
@@ -144,6 +145,9 @@ export function MobileGameLayout({
   const isBattleReveal = actionPanelVm.menu.phaseKey === 'battle.reveal';
   const [activeTakeover, setActiveTakeover] = useState<ActiveTakeover>(null);
   const [isGameStatsOpen, setIsGameStatsOpen] = useState(false);
+  const [isShipPowersOpen, setIsShipPowersOpen] = useState(false);
+  const shipPowersGameIdRef = useRef<string | null>(null);
+  const shipPowersSpecies = actionPanelVm.menu.shipPowersSpecies;
   const [activeMobileBottomPanel, setActiveMobileBottomPanel] =
     useState<ActiveMobileBottomPanel>('normal');
   const [activeShipModalId, setActiveShipModalId] = useState<ShipDefId | null>(null);
@@ -535,6 +539,28 @@ export function MobileGameLayout({
     actionPanelVm.endOfGame != null &&
     isGameStatsOpen &&
     gameStats != null;
+  const shouldShowShipPowersTakeover =
+    activeTakeover === 'menu' &&
+    !isGameOver &&
+    isShipPowersOpen &&
+    shipPowersGameIdRef.current === gameId &&
+    shipPowersSpecies != null;
+
+  function handleOpenShipPowers() {
+    if (activeTakeover === 'menu' && !isGameOver && shipPowersSpecies != null && !isShipPowersOpen) {
+      shipPowersGameIdRef.current = gameId;
+      setIsShipPowersOpen(true);
+    }
+  }
+
+  useEffect(() => {
+    if (isShipPowersOpen && (
+      activeTakeover !== 'menu' || isGameOver || shipPowersSpecies == null || shipPowersGameIdRef.current !== gameId
+    )) {
+      setIsShipPowersOpen((current) => current ? false : current);
+    }
+  }, [activeTakeover, gameId, isGameOver, isShipPowersOpen, shipPowersSpecies != null]);
+
   const mobileActions: GameSessionActions = {
     ...actions,
     onReadyToggle: () => {
@@ -980,6 +1006,12 @@ export function MobileGameLayout({
                 onRematch={actions.onRematch}
                 onDownloadBattleLog={actions.onDownloadBattleLog}
               />
+            ) : shouldShowShipPowersTakeover && shipPowersSpecies ? (
+              <MobileShipPowersTakeover
+                key={`${gameId}:${shipPowersSpecies.left}:${shipPowersSpecies.right}`}
+                species={shipPowersSpecies}
+                onClose={() => setIsShipPowersOpen((current) => current ? false : current)}
+              />
             ) : (
               <MobileMenuTakeover
                 vm={actionPanelVm.menu}
@@ -989,6 +1021,7 @@ export function MobileGameLayout({
                 actions={actions}
                 showChallengeAction={canShowMissionChallengeAction}
                 onOpenChallenge={handleOpenMissionChallenge}
+                onOpenShipPowers={handleOpenShipPowers}
                 onClose={handleReturnToBoard}
                 onReturnToMainMenu={onReturnToMainMenu}
                 soundEnabled={soundEnabled}

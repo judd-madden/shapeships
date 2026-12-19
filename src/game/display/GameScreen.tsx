@@ -30,6 +30,7 @@ import { useMobileGameLayout } from './mobile/useMobileGameLayout';
 import { useMatchupIntroPresentation } from './matchup/useMatchupIntroPresentation';
 import type { ResolvedHealthCompletionIdentity } from '../client/gameSession/types';
 import { useSessionHealthBarPresentation } from './healthBars/useSessionHealthBarPresentation';
+import { ShipPowersOverlay } from './shipPowers/ShipPowersOverlay';
 import type { ReactUpdateDiagnostic } from '../client/gameSession/clienteffects/useEndOfTurnPresentation';
 
 const FIRST_TURN_BUILD_HELPER_FADE_MS = 150;
@@ -190,6 +191,9 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
   const soundEnabled = usePlayerPreference('soundEnabled');
   const fastModeEnabled = usePlayerPreference('fastModeEnabled');
   const isMobileGameLayout = useMobileGameLayout();
+  const desktopRowRef = useRef<HTMLDivElement | null>(null);
+  const shipPowersGameIdRef = useRef<string | null>(null);
+  const [isShipPowersOpen, setIsShipPowersOpen] = useState(false);
   const [healthBarCompletion, setHealthBarCompletion] = useState<ResolvedHealthCompletionIdentity | null>(null);
   const { vm, actions, loadFailure, retryInitialLoad } = useGameSession(gameId, playerName, {
     onReactDiagnostic,
@@ -205,6 +209,22 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
       role: 'spectator', left: vm.displayLeftSpeciesId ?? null, right: vm.displayRightSpeciesId ?? null,
     } : null);
   const isFinished = Boolean(vm.actionPanel.endOfGame);
+  const shipPowersSpecies = vm.actionPanel.menu.shipPowersSpecies;
+  const canOpenShipPowers = !isMobileGameLayout && !isFinished && shipPowersSpecies != null;
+
+  useEffect(() => {
+    if (isShipPowersOpen && (!canOpenShipPowers || shipPowersGameIdRef.current !== gameId)) {
+      setIsShipPowersOpen((current) => current ? false : current);
+    }
+  }, [canOpenShipPowers, gameId, isShipPowersOpen]);
+
+  function handleOpenShipPowers() {
+    if (canOpenShipPowers && !isShipPowersOpen) {
+      shipPowersGameIdRef.current = gameId;
+      setIsShipPowersOpen(true);
+    }
+  }
+
   const presentedMatchupIntro = useMatchupIntroPresentation({
     gameId,
     authoritativeMatchupIntro: vm.matchupIntro,
@@ -393,7 +413,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
           />
         </div>
       ) : (
-        <div className="relative z-10 w-full h-full min-h-0 flex items-stretch gap-5 px-[30px] min-[768px]:max-[1599px]:gap-3 min-[768px]:max-[1599px]:px-[16px]">
+        <div ref={desktopRowRef} className="relative z-10 w-full h-full min-h-0 flex items-stretch gap-5 px-[30px] min-[768px]:max-[1599px]:gap-3 min-[768px]:max-[1599px]:px-[16px]">
           {/* Left Rail - fixed width */}
           <LeftRail
             vm={vm.leftRail}
@@ -436,6 +456,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             onSoundEnabledChange={setSoundEnabled}
             onFastModeEnabledChange={setFastModeEnabled}
             onReturnToMainMenu={handleReturnToMainMenu}
+            onOpenShipPowers={handleOpenShipPowers}
           />
 
           {/* Global Ship Hover Layer (PASS 2) - Portal target for catalogue hover cards */}
@@ -443,6 +464,13 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             id="ship-hover-layer"
             className="fixed inset-0 z-[60] pointer-events-none"
           />
+          {isShipPowersOpen && canOpenShipPowers && shipPowersSpecies && shipPowersGameIdRef.current === gameId ? (
+            <ShipPowersOverlay
+              species={shipPowersSpecies}
+              rowRef={desktopRowRef}
+              onClose={() => setIsShipPowersOpen((current) => current ? false : current)}
+            />
+          ) : null}
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ interface MobileTakeoverShellProps {
   children: React.ReactNode;
   rightHeaderContent?: React.ReactNode;
   bodyClassName?: string;
+  bodyRef?: React.Ref<HTMLDivElement>;
   bodyScroll?: boolean;
   heightMode?: 'fill' | 'content';
   panelClassName?: string;
@@ -22,6 +23,7 @@ export function MobileTakeoverShell({
   children,
   rightHeaderContent,
   bodyClassName,
+  bodyRef,
   bodyScroll = true,
   heightMode = 'fill',
   panelClassName,
@@ -60,6 +62,7 @@ export function MobileTakeoverShell({
           </div>
         </div>
         <div
+          ref={bodyRef}
           className={cx(
             'min-h-0 flex-1',
             bodyScroll ? 'overflow-y-auto' : 'overflow-hidden',

@@ -14,6 +14,8 @@ interface MenuActionPanelProps {
   title: string;     // "Shapeships Game: {me} v {opponent}"
   subtitle: string;  // "In Progress. Turn {n}."
   isSpectator: boolean;
+  canOpenShipPowers: boolean;
+  onOpenShipPowers?: () => void;
   canOfferDraw: boolean;
   canResign: boolean;
   canAbortGame: boolean;
@@ -33,6 +35,8 @@ export function MenuActionPanel({
   title,
   subtitle,
   isSpectator,
+  canOpenShipPowers,
+  onOpenShipPowers,
   canOfferDraw,
   canResign,
   canAbortGame,
@@ -75,9 +79,14 @@ export function MenuActionPanel({
 
         <div className="content-stretch relative mt-[20px] flex w-full shrink-0 items-center justify-center gap-[20px] pt-[8px]">
           {isSpectator ? (
-            <GameMenuButton onClick={onReturnToMainMenu}>
-              Back to Main Menu
-            </GameMenuButton>
+            <>
+              <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
+                All Ship Powers
+              </GameMenuButton>
+              <GameMenuButton onClick={onReturnToMainMenu}>
+                Back to Main Menu
+              </GameMenuButton>
+            </>
           ) : (
             <>
               {showChallengeAction ? (
@@ -91,7 +100,10 @@ export function MenuActionPanel({
                   </span>
                 </GameMenuButton>
               ) : null}
-              
+              <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
+                All Ship Powers
+              </GameMenuButton>
+
               <GameMenuButton
                 disabled={!canOfferDraw}
                 requiresConfirm={true}
