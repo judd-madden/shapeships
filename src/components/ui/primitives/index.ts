@@ -48,6 +48,7 @@ export { VisibilityOffIcon } from './icons/VisibilityOffIcon';
 export { HomeIcon } from './icons/HomeIcon';
 export { BarChartIcon } from './icons/BarChartIcon';
 export { DiscordIcon } from './icons/DiscordIcon';
+export { ZoomInIcon } from './icons/ZoomInIcon';
 
 // Dice
 export { Dice } from './dice/Dice';

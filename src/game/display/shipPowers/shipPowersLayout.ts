@@ -37,23 +37,6 @@ export function computeShipPowersTop({ rowTop, slot, hud }: {
   return Number.isFinite(top) && top >= 0 ? top : null;
 }
 
-export interface ShipPowersPointerPress {
-  clientX: number;
-  clientY: number;
-  startedOnScrollbar: boolean;
-  movedBeyondThreshold?: boolean;
-}
-
-export function shouldCloseShipPowersOnClick(
-  press: ShipPowersPointerPress | null,
-  click: { clientX: number; clientY: number },
-): boolean {
-  return press !== null &&
-    !press.startedOnScrollbar &&
-    !press.movedBeyondThreshold &&
-    Math.hypot(click.clientX - press.clientX, click.clientY - press.clientY) <= 5;
-}
-
 export interface ShipPowersLayout {
   scale: number;
   layoutWidth: number;

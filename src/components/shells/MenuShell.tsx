@@ -9,7 +9,8 @@
  * If player is missing, it returns null (parent handles state management).
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { MenuOverlayContext } from '../ui/overlay/menuOverlayHost';
 import { RulesPanel } from '../panels/RulesPanel';
 import { LorePanel } from '../panels/lore/LorePanel';
 import { CreatePrivateGamePanel, type CreatePrivateGameSettings } from '../panels/CreatePrivateGamePanel';
@@ -74,6 +75,52 @@ export function MenuShell({
   const [isLoreUnread, setIsLoreUnread] = useState(() => readLoreUnread());
   const onEnterPlayComputerRef = useRef(winStreakActions.onEnterPlayComputer);
   onEnterPlayComputerRef.current = winStreakActions.onEnterPlayComputer;
+  const columnRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
+  const [overlayTop, setOverlayTop] = useState<number | null>(null);
+  const [isOverlayOpen, setOverlayOpen] = useState(false);
+  const hasPlayer = Boolean(player?.name);
+  const overlayContext = useMemo(() => ({
+    host: overlayTop === null ? null : overlayHost,
+    open: isOverlayOpen,
+    setOpen: setOverlayOpen,
+  }), [overlayHost, overlayTop, isOverlayOpen]);
+
+  useLayoutEffect(() => {
+    const column = columnRef.current;
+    const profile = profileRef.current;
+    if (!column || !profile) return;
+    const measure = () => {
+      const top = profile.getBoundingClientRect().top - column.getBoundingClientRect().top;
+      const next = Number.isFinite(top) && top >= 0 ? top : null;
+      setOverlayTop((previous) => previous === next ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(column);
+    observer.observe(profile);
+    if (column.firstElementChild) observer.observe(column.firstElementChild);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [hasPlayer]);
+
+  useLayoutEffect(() => {
+    const elements = [profileRef.current, mainRef.current];
+    elements.forEach((element) => {
+      element?.classList.toggle('opacity-35', isOverlayOpen);
+      // React 18 does not serialize a boolean inert prop.
+      element?.toggleAttribute('inert', isOverlayOpen);
+    });
+    return () => elements.forEach((element) => {
+      element?.classList.remove('opacity-35');
+      element?.removeAttribute('inert');
+    });
+  }, [hasPlayer, isOverlayOpen]);
 
   useEffect(() => {
     if (activePanel !== 'lore') return;
@@ -133,15 +180,18 @@ export function MenuShell({
   };
 
   return (
+    <MenuOverlayContext.Provider value={overlayContext}>
     <div className="content-stretch relative flex size-full flex-col items-center px-[5%] pb-[calc(120px_+_env(safe-area-inset-bottom))] pt-[20px] md:pt-[40px] 2xl:pt-[60px]">
       {/* End Welcome's mobile centring space at the nav, before the outer scroll clearance. */}
-      <div className={`relative flex w-full max-w-[1430px] shrink-0 flex-col items-center ${activePanel === 'welcome' ? 'max-md:min-h-[calc(100vh_-_20px_-_86px_-_env(safe-area-inset-bottom))] max-md:supports-[height:100svh]:min-h-[calc(100svh_-_20px_-_86px_-_env(safe-area-inset-bottom))]' : ''}`}>
+      <div ref={columnRef} className={`relative flex w-full max-w-[1430px] shrink-0 flex-col items-center ${activePanel === 'welcome' ? 'max-md:min-h-[calc(100vh_-_20px_-_86px_-_env(safe-area-inset-bottom))] max-md:supports-[height:100svh]:min-h-[calc(100svh_-_20px_-_86px_-_env(safe-area-inset-bottom))]' : ''}`}>
         <MenuHeader />
-        <MenuProfileRail identity={identity} onChangeName={onExit} onLogout={onLogout} onClaimName={() => setActivePanel('claimName')} claimNameOpen={activePanel === 'claimName'} />
+        <MenuProfileRail profileRef={profileRef} identity={identity} onChangeName={onExit} onLogout={onLogout} onClaimName={() => setActivePanel('claimName')} claimNameOpen={activePanel === 'claimName'} />
         <MenuBottomNav activePanel={activePanel} isLoreUnread={isLoreUnread} onSelect={setActivePanel} />
+        <div ref={setOverlayHost} className="absolute inset-x-0 z-40 overflow-visible"
+          style={{ top: overlayTop ?? 0, visibility: overlayTop === null ? 'hidden' : undefined }} />
 
         {/* Main Wrapper */}
-        <div className={`content-stretch relative mt-[20px] flex w-full shrink-0 flex-col items-start gap-[32px] pr-0 md:mt-[32px] min-[1025px]:flex-row min-[1025px]:gap-[28px] xl:mt-[64px] xl:gap-[50px] ${activePanel === 'welcome' ? 'max-md:flex-1 max-md:pb-[20px]' : ''}`}>
+        <div ref={mainRef} className={`content-stretch relative mt-[20px] flex w-full shrink-0 flex-col items-start gap-[32px] pr-0 md:mt-[32px] min-[1025px]:flex-row min-[1025px]:gap-[28px] xl:mt-[64px] xl:gap-[50px] ${activePanel === 'welcome' ? 'max-md:flex-1 max-md:pb-[20px]' : ''}`}>
           <MenuNavigation activePanel={activePanel} isLoreUnread={isLoreUnread} onSelect={setActivePanel} />
 
           {/* Menu Screen Content */}
@@ -237,5 +287,6 @@ export function MenuShell({
         </div>
       </div>
     </div>
+    </MenuOverlayContext.Provider>
   );
 }

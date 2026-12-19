@@ -3,9 +3,9 @@ import {
   computeShipPowersLayout,
   computeShipPowersTop,
   isShipPowersButtonShown,
-  shouldCloseShipPowersOnClick,
   SPECIES_NAMES,
 } from '../../shipPowers/shipPowersLayout';
+import { shouldCloseOverlayOnClick as shouldCloseShipPowersOnClick } from '../../../../components/ui/overlay/overlayClickToClose';
 
 test.each([1229, 1389, 1521, 1844, 2000, 2144, 2496])('fits available width %s with equal spaces', (available) => {
   const layout = computeShipPowersLayout(available)!;

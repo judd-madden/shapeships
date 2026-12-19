@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { ZoomInIcon } from '../../ui/primitives/icons/ZoomInIcon';
 import starfield from '../../../graphics/lore/mission-findings-starfield.webp';
 import type { MissionFinding } from './loreContent';
 import {
@@ -25,14 +26,22 @@ const twinkles = [
   [69, 22, 6, -3], [88, 35, 8, -5],
 ] as const;
 
-export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard, findings }: {
+export function unscaleMissionMapCardHeight(height: number, measureScale = 1): number {
+  return height / measureScale;
+}
+
+export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard, findings, onZoom, measureScale = 1 }: {
   completedFindingIds: ReadonlySet<string>;
   loreWidth: number;
   findings: readonly MissionFinding[];
   renderCard: (finding: MissionFinding) => ReactNode;
+  onZoom?: (trigger: HTMLButtonElement) => void;
+  measureScale?: number;
 }) {
+  const gridId = 'mission-findings-grid-' + useId();
   const stageRef = useRef<HTMLDivElement>(null);
   const cardsRef = useRef<HTMLDivElement>(null);
+  const zoomButtonRef = useRef<HTMLButtonElement>(null);
   const [measurements, setMeasurements] = useState<{ width: number; heights: Record<string, number> }>({ width: 358, heights: {} });
   const layout = createMissionMapLayout(measurements.width, loreWidth, measurements.heights);
 
@@ -44,7 +53,7 @@ export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard,
       const width = stage.clientWidth;
       const heights: Record<string, number> = {};
       cards.querySelectorAll<HTMLElement>('[data-map-card]').forEach((element) => {
-        heights[element.dataset.mapCard!] = element.getBoundingClientRect().height;
+        heights[element.dataset.mapCard!] = unscaleMissionMapCardHeight(element.getBoundingClientRect().height, measureScale);
       });
       setMeasurements((previous) => width > 0 && (
         previous.width !== width || Object.keys(heights).some((id) => previous.heights[id] !== heights[id])
@@ -55,11 +64,18 @@ export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard,
     observer.observe(stage);
     cards.querySelectorAll<HTMLElement>('[data-map-card]').forEach((element) => observer.observe(element));
     return () => observer.disconnect();
-  }, [loreWidth]);
+  }, [loreWidth, measureScale]);
 
+  const heading = <h3 className="text-[14px] leading-[16px] font-bold  text-shapeships-white @min-[640px]/findings:text-[16px] @min-[720px]/findings:text-[18px] @min-[720px]/findings:leading-[20px]">MILKY WAY <span className='text-shapeships-grey-70'>/</span> ORION ARM <span className='text-shapeships-grey-70'>/</span> 2814</h3>;
   const unknownUnlocked = completedFindingIds.has('ancient-mysteries-xenite');
+  const handleMapClick = () => {
+    if (onZoom && zoomButtonRef.current && window.matchMedia('(min-width: 1280px)').matches) {
+      onZoom(zoomButtonRef.current);
+    }
+  };
   return (
-    <div className="relative w-full min-w-0" data-mission-map-layout={layout.desktop ? 'desktop' : 'narrow'}>
+    <div className={'relative w-full min-w-0' + (onZoom ? ' group/mission-map xl:cursor-zoom-in' : '')}
+      onClick={onZoom ? handleMapClick : undefined} data-mission-map-layout={layout.desktop ? 'desktop' : 'narrow'}>
       <style>{`
         @keyframes mission-finding-twinkle { 0%,100% { opacity:.08 } 50% { opacity:.4 } }
         .mission-finding-twinkle { animation:mission-finding-twinkle var(--twinkle-duration) ease-in-out var(--twinkle-delay) infinite; }
@@ -72,11 +88,11 @@ export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard,
         </div>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={layout.width} height={layout.height}>
           <defs>
-            <pattern id="mission-findings-grid" width={layout.gridSize} height={layout.gridSize} patternUnits="userSpaceOnUse">
+            <pattern id={gridId} width={layout.gridSize} height={layout.gridSize} patternUnits="userSpaceOnUse">
               <path d={'M ' + layout.gridSize + ' 0 H 0 V ' + layout.gridSize} fill="none" stroke="var(--shapeships-grey-20)" strokeOpacity=".1" strokeWidth="1" />
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill="url(#mission-findings-grid)" />
+          <rect width="100%" height="100%" fill={'url(#' + gridId + ')'} />
           {layout.desktop && mapSystems.map((system) => {
             const card = layout.cards[system.findingId];
             if (!card) return null;
@@ -102,7 +118,13 @@ export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard,
           </g>
         </svg>
         <div className="absolute left-[10px] right-[10px] top-[12px] flex flex-col gap-[4px] @min-[640px]/findings:left-[14px] @min-[640px]/findings:right-[14px] @min-[720px]/findings:top-[20px] @min-[1040px]/findings:flex-row @min-[1040px]/findings:items-center @min-[1040px]/findings:justify-between">
-          <h3 className="text-[14px] leading-[16px] font-bold  text-shapeships-white @min-[640px]/findings:text-[16px] @min-[720px]/findings:text-[18px] @min-[720px]/findings:leading-[20px]">MILKY WAY <span className='text-shapeships-grey-70'>/</span> ORION ARM <span className='text-shapeships-grey-70'>/</span> 2814</h3>
+          {onZoom ? <div className="contents xl:flex xl:items-center">
+            <button ref={zoomButtonRef} type="button" aria-label="Zoom in on map"
+              className="hidden xl:inline-flex size-[32px] shrink-0 items-center justify-center mr-[10px] -my-[8px] @min-[720px]/findings:-my-[6px] rounded-[8px] text-[var(--shapeships-white)] opacity-75 transition-opacity hover:opacity-100 xl:group-hover/mission-map:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--shapeships-white)]">
+              <ZoomInIcon className="!size-[32px]" />
+            </button>
+            {heading}
+          </div> : heading}
           <p className="text-[11px] leading-[16px] text-shapeships-grey-50 @min-[640px]/findings:text-[13px] @min-[720px]/findings:text-right">
             <span className="@min-[720px]/findings:hidden">Light-years from Sol (ly) / compressed scale</span>
             <span className="hidden items-center gap-[8px] @min-[720px]/findings:inline-flex">
@@ -122,11 +144,11 @@ export function MissionFindingsMap({ completedFindingIds, loreWidth, renderCard,
           <span>Toward Galactic Center</span><ChevronRight aria-hidden="true" className="h-[16px] w-[16px] @min-[720px]/findings:h-[24px] @min-[720px]/findings:w-[24px]" />
         </div>
       </div>
-      <div ref={cardsRef} className="mt-[16px] flex flex-col gap-[12px] @min-[640px]/findings:mt-[20px] @min-[640px]/findings:gap-[16px] @min-[720px]/findings:absolute @min-[720px]/findings:inset-0 @min-[720px]/findings:mt-0 @min-[720px]/findings:block">
+      <div ref={cardsRef} className={'mt-[16px] flex flex-col gap-[12px] @min-[640px]/findings:mt-[20px] @min-[640px]/findings:gap-[16px] @min-[720px]/findings:absolute @min-[720px]/findings:inset-0 @min-[720px]/findings:mt-0 @min-[720px]/findings:block' + (onZoom ? ' xl:pointer-events-none' : '')}>
         {systemCardOrder.map((id) => {
           const finding = findings.find((item) => item.id === id)!;
           const card = layout.desktop ? layout.cards[id] : undefined;
-          return <div key={id} data-map-card={id} className="@min-[720px]/findings:absolute" style={card ? { left: card.x + 2, top: card.y + 2, width: card.width } : undefined}>{renderCard(finding)}</div>;
+          return <div key={id} data-map-card={id} className={'@min-[720px]/findings:absolute' + (onZoom ? ' xl:pointer-events-auto' : '')} style={card ? { left: card.x + 2, top: card.y + 2, width: card.width } : undefined}>{renderCard(finding)}</div>;
         })}
       </div>
     </div>

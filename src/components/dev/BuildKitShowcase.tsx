@@ -32,6 +32,7 @@ import {
   HomeIcon,
   BarChartIcon,
   DiscordIcon,
+  ZoomInIcon,
   Dice
 } from '../ui/primitives';
 import { ClockIcon } from '../ui/primitives/icons/ClockIcon';
@@ -244,6 +245,10 @@ export function BuildKitShowcase() {
             <div>
               <p className="text-sm text-[#888888] mb-2">Online Status</p>
               <OnlineStatusIcon />
+            </div>
+            <div>
+              <p className="text-sm text-[#888888] mb-2">Zoom In</p>
+              <ZoomInIcon />
             </div>
           </div>
           <div className="flex flex-wrap gap-8">

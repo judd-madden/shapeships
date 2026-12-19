@@ -1,10 +1,13 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { LockKeyhole } from 'lucide-react';
 import { useMissionProgress } from '../../../game/client/gameSession/mission/useMissionProgress';
 import { GameMenuButton } from '../../ui/primitives/buttons/GameMenuButton';
 import { isMissionFindingUnlocked } from '../../../game/client/gameSession/mission/missionFindingUnlocks';
 import { missionFindings, type MissionFinding, type SpeciesLoreId } from './loreContent';
 import { MissionFindingsMap } from './MissionFindingsMap';
+import { MissionFindingsMapOverlay, type MissionMapZoomSession } from './MissionFindingsMapOverlay';
+import { MenuOverlayContext } from '../../ui/overlay/menuOverlayHost';
 import { contentPlaceholder, locationsPlaceholder, matchupsPlaceholder, topicPlaceholder } from './missionFindingPlaceholder';
 
 const matchupsTextClassName = 'text-[12px] leading-[16px] font-bold text-shapeships-grey-50 @min-[640px]/findings:text-[13px]';
@@ -131,6 +134,24 @@ export function MissionFindingsView({ completedFindingIds,
 }: { completedFindingIds: ReadonlySet<string>; savingMessage?: string; footer?: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loreWidth, setLoreWidth] = useState(390);
+  const menuOverlay = useContext(MenuOverlayContext);
+  const host = menuOverlay?.host ?? null;
+  const setMenuOverlayOpen = menuOverlay?.setOpen;
+  const [zoomSession, setZoomSession] = useState<MissionMapZoomSession | null>(null);
+  const closeZoom = useCallback(() => {
+    setZoomSession(null);
+    setMenuOverlayOpen?.(false);
+  }, [setMenuOverlayOpen]);
+  const openZoom = (trigger: HTMLButtonElement) => {
+    if (!host || menuOverlay?.open || !window.matchMedia('(min-width: 1280px)').matches) return;
+    setZoomSession({ scrollY: window.scrollY, trigger });
+    setMenuOverlayOpen?.(true);
+  };
+
+  useLayoutEffect(() => () => setMenuOverlayOpen?.(false), [setMenuOverlayOpen]);
+  useLayoutEffect(() => {
+    if (!host && zoomSession) closeZoom();
+  }, [host, zoomSession, closeZoom]);
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -156,7 +177,8 @@ export function MissionFindingsView({ completedFindingIds,
         </p>
       </header>
       <div className="mt-[16px] @min-[720px]/findings:mt-[32px] @min-[1040px]/findings:mt-[40px]">
-        <MissionFindingsMap findings={missionFindings} completedFindingIds={completedFindingIds} loreWidth={loreWidth} renderCard={renderCard} />
+        <MissionFindingsMap findings={missionFindings} completedFindingIds={completedFindingIds} loreWidth={loreWidth} renderCard={renderCard}
+          onZoom={host ? openZoom : undefined} />
       </div>
       <section className="mt-[24px]">
         <h3 className="text-[11px] leading-[16px] font-bold tracking-[1px] text-shapeships-grey-20 @min-[640px]/findings:text-[12px]">CROSS-SYSTEM FINDINGS</h3>
@@ -165,5 +187,7 @@ export function MissionFindingsView({ completedFindingIds,
         </div>
       </section>
       {footer}
+      {host && zoomSession && createPortal(<MissionFindingsMapOverlay session={zoomSession} onClose={closeZoom}
+        findings={missionFindings} completedFindingIds={completedFindingIds} renderCard={renderCard} />, host)}
   </div>;
 }

@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentType } from 'react';
+import { useId, useState, type ComponentType, type Ref } from 'react';
 import { usePlayerPreference } from '../../../game/client/preferences/usePlayerPreference';
 import { setPreference } from '../../../game/client/preferences/playerPreferences';
 import { BarChartIcon } from '../../ui/primitives/icons/BarChartIcon';
@@ -82,6 +82,7 @@ function RailAction({
 }
 
 interface MenuProfileRailProps {
+  profileRef?: Ref<HTMLElement>;
   identity: MenuIdentity;
   onChangeName: () => void;
   onLogout: () => void;
@@ -89,14 +90,14 @@ interface MenuProfileRailProps {
   claimNameOpen?: boolean;
 }
 
-export function MenuProfileRail({ identity, onChangeName, onLogout, onClaimName, claimNameOpen = false }: MenuProfileRailProps) {
+export function MenuProfileRail({ identity, onChangeName, onLogout, onClaimName, claimNameOpen = false, profileRef }: MenuProfileRailProps) {
   const musicEnabled = usePlayerPreference('musicEnabled');
   const soundEnabled = usePlayerPreference('soundEnabled');
   const claimed = identity.status === 'claimed';
 
   return (
-    <section aria-label="Player profile" className="w-full rounded-[8px] border-2 border-shapeships-grey-70 bg-black">
-      <div className="relative flex flex-col rounded-[6px] bg-shapeships-grey-90/40 xl:min-h-[108px] xl:flex-row xl:items-center">
+    <section ref={profileRef} aria-label="Player profile" className="w-full rounded-[8px] border-2 border-shapeships-grey-70 bg-black">
+      <div className="relative flex flex-col rounded-[10px] bg-shapeships-grey-90/40 xl:min-h-[108px] xl:flex-row xl:items-center">
         <div className="relative flex min-h-[54px] min-w-0 items-center gap-[8px] px-[20px] py-[12px] md:min-h-[94px] md:gap-[16px] md:px-[40px] md:py-[24px] xl:self-stretch xl:py-0 xl:pr-[84px]">
           <div aria-hidden="true" className="absolute inset-0 rounded-t-[6px] bg-black xl:rounded-l-[6px] xl:rounded-tr-none xl:[clip-path:polygon(0_0,100%_0,calc(100%_-_60px)_100%,0_100%)]" />
           <div className="relative flex min-w-0 items-center gap-[8px] md:gap-[16px]">
