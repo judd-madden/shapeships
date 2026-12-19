@@ -25,7 +25,7 @@ const menu: ActionPanelViewModel['menu'] = {
   shipPowersSpecies: { left: 'human', right: 'xenite' },
 };
 const desktopProps: ComponentProps<typeof MenuActionPanel> = {
-  ...preferences, ...menu, canAbortGame: false, canOpenShipPowers: true,
+  ...preferences, ...menu, canAbortGame: false, canOpenShipPowers: true, showShipPowers: true,
   onOpenShipPowers: noop, showChallengeAction: true, onOpenChallenge: noop,
   onOfferDraw: noop, onResignGame: noop, onAbortGame: noop, onReturnToMainMenu: noop,
 };
@@ -39,6 +39,36 @@ const mobileProps: ComponentProps<typeof MobileMenuTakeover> = {
   showChallengeAction: true, onOpenChallenge: noop, onOpenShipPowers: noop,
   onClose: noop, onReturnToMainMenu: noop, onToggleSound: noop, onToggleFastMode: noop,
 };
+
+function menuVm(overrides: Partial<ActionPanelViewModel['menu']> = {}): ActionPanelViewModel {
+  return {
+    activePanelId: 'ap.menu.root', tabs: [], menu: { ...menu, ...overrides },
+    ancientAutocastEnabled: false, availableActions: [], selectedChoiceIdBySourceInstanceId: {},
+    buildCatalogue: {
+      context: 'reference_only', unavailableExplanation: null, canAddShipById: {},
+      displayCostByShipId: {}, eligibilityByShipId: {}, catalogueChallengeIndicator: null,
+    },
+  };
+}
+
+test.each(['setup.species_selection', 'setup.loading'])('all %s menus omit powers and retain their previous action order', (phaseKey) => {
+  for (const isSpectator of [false, true]) {
+    for (const shipPowersSpecies of [menu.shipPowersSpecies, null]) {
+      const vm = menuVm({ phaseKey, isSpectator, shipPowersSpecies });
+      const desktop = renderToStaticMarkup(createElement(ActionPanelFrame, {
+        ...preferences, vm, actions, onReturnToMainMenu: noop, onOpenShipPowers: noop,
+        showChallengeAction: true, onOpenChallenge: noop,
+      }));
+      const mobile = renderToStaticMarkup(createElement(MobileMenuTakeover, { ...mobileProps, vm: vm.menu }));
+      expect(desktop).not.toContain('All Ship Powers');
+      expect(mobile).not.toContain('All Ship Powers');
+      const desktopOrder = isSpectator ? ['Back to Main Menu'] : ['Mission', 'Offer Draw', 'Resign Game'];
+      const mobileOrder = isSpectator ? ['Close', 'Back to Main Menu'] : ['Close', 'Offer Draw', 'Resign Game', 'Mission'];
+      expect(buttons(desktop).map(label).slice(0, desktopOrder.length)).toEqual(desktopOrder);
+      expect(buttons(mobile).map(label).slice(0, mobileOrder.length)).toEqual(mobileOrder);
+    }
+  }
+});
 
 test.each([false, true])('desktop menu order and default powers-button dimensions (spectator: %s)', (isSpectator) => {
   const markup = renderToStaticMarkup(createElement(MenuActionPanel, { ...desktopProps, isSpectator }));
@@ -74,14 +104,7 @@ test.each([false, true])('mobile menu puts powers first without reordering exist
 
 test.each([null, undefined, { left: 'human', right: 'xenite' }] as const)(
   'ActionPanelFrame requires both species and an opener (%j)', (shipPowersSpecies) => {
-    const vm: ActionPanelViewModel = {
-      activePanelId: 'ap.menu.root', tabs: [], menu: { ...menu, shipPowersSpecies },
-      ancientAutocastEnabled: false, availableActions: [], selectedChoiceIdBySourceInstanceId: {},
-      buildCatalogue: {
-        context: 'reference_only', unavailableExplanation: null, canAddShipById: {},
-        displayCostByShipId: {}, eligibilityByShipId: {}, catalogueChallengeIndicator: null,
-      },
-    };
+    const vm = menuVm({ shipPowersSpecies });
     for (const onOpenShipPowers of [undefined, noop]) {
       const markup = renderToStaticMarkup(createElement(ActionPanelFrame, {
         ...preferences, vm, actions, onReturnToMainMenu: noop, onOpenShipPowers,

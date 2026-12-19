@@ -228,7 +228,7 @@ export function LeftRail({
       </div>
 
       {/* The sister-panel slot owns the rail's primary flexible height. */}
-      <div ref={battleLogSlotRef} className="basis-0 flex-1 min-h-[120px]" aria-hidden="true" />
+      <div ref={battleLogSlotRef} className="basis-0 flex-1 min-h-[120px]" aria-hidden="true" data-name="Left Rail Panel Slot" />
 
       <div className="-mt-1 shrink-0 min-[768px]:max-[1599px]:mt-0">
         <TurnPhaseIndicator vm={turnPhases} presentation={turnPhasePresentation} />

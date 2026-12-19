@@ -4,6 +4,7 @@ import { usePlayerPreference } from '../../../client/preferences/usePlayerPrefer
 import { getPlayerPreference, setPreference } from '../../../client/preferences/playerPreferences';
 import { ChallengeIcon } from '../../../../components/ui/primitives/icons/ChallengeIcon';
 import { MobileTakeoverShell } from './MobileTakeoverShell';
+import { isShipPowersButtonShown } from '../../shipPowers/shipPowersLayout';
 import { TurnPhaseList } from '../../shared/TurnPhaseList';
 import { WinStreakPanelContent } from '../../winStreak/WinStreakContent';
 import { canSubmitInGameWinStreakReset, getInGameWinStreakResetAction, shouldShowWinStreakContent } from '../../winStreak/winStreakPresentation';
@@ -111,13 +112,15 @@ export function MobileMenuTakeover({
           </div>
 
           <div className="mt-[20px] flex w-full flex-col items-center gap-[14px]">
-            <GameMenuButton
-              className="h-[54px] w-[260px] max-w-full"
-              disabled={vm.shipPowersSpecies == null}
-              onClick={onOpenShipPowers}
-            >
-              All Ship Powers
-            </GameMenuButton>
+            {isShipPowersButtonShown(vm.phaseKey) && (
+              <GameMenuButton
+                className="h-[54px] w-[260px] max-w-full"
+                disabled={vm.shipPowersSpecies == null}
+                onClick={onOpenShipPowers}
+              >
+                All Ship Powers
+              </GameMenuButton>
+            )}
             {vm.isSpectator ? (
               <GameMenuButton
                 className="h-[54px] w-[260px] max-w-full"

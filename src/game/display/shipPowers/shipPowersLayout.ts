@@ -15,6 +15,45 @@ export const COLUMN_DESIGN_WIDTH = 850;
 export const COLUMN_MAX_WIDTH = 1000;
 export const MIN_SPACE = 48;
 
+export function isShipPowersButtonShown(phaseKey?: string): boolean {
+  return typeof phaseKey === 'string' && !phaseKey.startsWith('setup.');
+}
+
+export function computeShipPowersTop({ rowTop, slot, hud }: {
+  rowTop: number;
+  slot: { top: number; height: number } | null;
+  hud: { top: number; firstTrackHeight: number } | null;
+}): number | null {
+  if (!Number.isFinite(rowTop)) return null;
+  if (slot && (!Number.isFinite(slot.height) || slot.height < 0)) return null;
+
+  let top: number;
+  if (slot && slot.height > 0) {
+    top = slot.top - rowTop + 4;
+  } else {
+    if (!hud || !Number.isFinite(hud.firstTrackHeight) || hud.firstTrackHeight <= 0) return null;
+    top = hud.top - rowTop + hud.firstTrackHeight + 8;
+  }
+  return Number.isFinite(top) && top >= 0 ? top : null;
+}
+
+export interface ShipPowersPointerPress {
+  clientX: number;
+  clientY: number;
+  startedOnScrollbar: boolean;
+  movedBeyondThreshold?: boolean;
+}
+
+export function shouldCloseShipPowersOnClick(
+  press: ShipPowersPointerPress | null,
+  click: { clientX: number; clientY: number },
+): boolean {
+  return press !== null &&
+    !press.startedOnScrollbar &&
+    !press.movedBeyondThreshold &&
+    Math.hypot(click.clientX - press.clientX, click.clientY - press.clientY) <= 5;
+}
+
 export interface ShipPowersLayout {
   scale: number;
   layoutWidth: number;

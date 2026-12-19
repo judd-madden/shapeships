@@ -8,9 +8,12 @@ import {
 import { CloseIcon } from '../../../components/ui/primitives/icons/CloseIcon';
 import {
   computeShipPowersLayout,
+  computeShipPowersTop,
+  shouldCloseShipPowersOnClick,
   SPECIES_NAMES,
   type ShipPowersLayout,
   type ShipPowersSpecies,
+  type ShipPowersPointerPress,
 } from './shipPowersLayout';
 
 interface ShipPowersContentProps {
@@ -79,6 +82,7 @@ export function ShipPowersOverlay({ species, rowRef, onClose }: ShipPowersOverla
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const didFocusCloseRef = useRef(false);
+  const onCloseRef = useRef(onClose);
   const measurementsRef = useRef<Measurements>({ top: null, availableWidth: null });
   const [measurements, setMeasurements] = useState(measurementsRef.current);
   const layout = measurements.availableWidth === null
@@ -107,9 +111,15 @@ export function ShipPowersOverlay({ species, rowRef, onClose }: ShipPowersOverla
         ? /^(\d+(?:\.\d+)?)px(?:\s|$)/.exec(getComputedStyle(board).gridTemplateRows)
         : null;
       const trackHeight = firstTrack ? Number(firstTrack[1]) : null;
-      const top = board && trackHeight !== null && trackHeight > 0
-        ? board.getBoundingClientRect().top - row!.getBoundingClientRect().top + trackHeight + 8
-        : null;
+      const slot = row!.querySelector<HTMLElement>('[data-name="Left Rail Panel Slot"]');
+      const slotRect = slot?.getBoundingClientRect();
+      const top = computeShipPowersTop({
+        rowTop: row!.getBoundingClientRect().top,
+        slot: slotRect ? { top: slotRect.top, height: slotRect.height } : null,
+        hud: board && trackHeight !== null
+          ? { top: board.getBoundingClientRect().top, firstTrackHeight: trackHeight }
+          : null,
+      });
       const width = Math.floor(body!.clientWidth);
       const next: Measurements = {
         top: top !== null && Number.isFinite(top) ? top : null,
@@ -131,6 +141,8 @@ export function ShipPowersOverlay({ species, rowRef, onClose }: ShipPowersOverla
     observer?.observe(body);
     const board = row.querySelector<HTMLElement>('[data-name="Board Stage"]');
     if (board) observer?.observe(board);
+    const slot = row.querySelector<HTMLElement>('[data-name="Left Rail Panel Slot"]');
+    if (slot) observer?.observe(slot);
     window.addEventListener('resize', measure);
     return () => {
       observer?.disconnect();
@@ -144,6 +156,62 @@ export function ShipPowersOverlay({ species, rowRef, onClose }: ShipPowersOverla
       closeRef.current?.focus({ preventScroll: true });
     }
   }, [isMeasured]);
+
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    // A click is eligible only after a pointerdown observed during this open lifetime.
+    let press: (ShipPowersPointerPress & { pointerId: number }) | null = null;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (event.button !== 0) {
+        press = null;
+        return;
+      }
+      const body = bodyRef.current;
+      const rect = body?.getBoundingClientRect();
+      const isWithinBody = rect && event.clientX >= rect.left && event.clientX < rect.right &&
+        event.clientY >= rect.top && event.clientY < rect.bottom;
+      press = {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        pointerId: event.pointerId,
+        startedOnScrollbar: Boolean(body && rect && isWithinBody &&
+          event.clientX >= rect.left + body.clientLeft + body.clientWidth),
+      };
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+      if (press && press.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 5) {
+        // Returning to the starting point must not turn a drag into a click.
+        press.movedBeyondThreshold = true;
+      }
+    }
+
+    function handlePointerCancel(event: PointerEvent) {
+      if (press?.pointerId === event.pointerId) press = null;
+    }
+
+    function handleClick(event: MouseEvent) {
+      const shouldClose = shouldCloseShipPowersOnClick(press, event);
+      press = null;
+      if (shouldClose) onCloseRef.current();
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('pointermove', handlePointerMove, true);
+    document.addEventListener('pointercancel', handlePointerCancel, true);
+    document.addEventListener('click', handleClick, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('pointermove', handlePointerMove, true);
+      document.removeEventListener('pointercancel', handlePointerCancel, true);
+      document.removeEventListener('click', handleClick, true);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

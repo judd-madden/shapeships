@@ -14,6 +14,7 @@ interface MenuActionPanelProps {
   title: string;     // "Shapeships Game: {me} v {opponent}"
   subtitle: string;  // "In Progress. Turn {n}."
   isSpectator: boolean;
+  showShipPowers: boolean;
   canOpenShipPowers: boolean;
   onOpenShipPowers?: () => void;
   canOfferDraw: boolean;
@@ -35,6 +36,7 @@ export function MenuActionPanel({
   title,
   subtitle,
   isSpectator,
+  showShipPowers,
   canOpenShipPowers,
   onOpenShipPowers,
   canOfferDraw,
@@ -80,9 +82,11 @@ export function MenuActionPanel({
         <div className="content-stretch relative mt-[20px] flex w-full shrink-0 items-center justify-center gap-[20px] pt-[8px]">
           {isSpectator ? (
             <>
-              <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
-                All Ship Powers
-              </GameMenuButton>
+              {showShipPowers && (
+                <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
+                  All Ship Powers
+                </GameMenuButton>
+              )}
               <GameMenuButton onClick={onReturnToMainMenu}>
                 Back to Main Menu
               </GameMenuButton>
@@ -100,9 +104,11 @@ export function MenuActionPanel({
                   </span>
                 </GameMenuButton>
               ) : null}
-              <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
-                All Ship Powers
-              </GameMenuButton>
+              {showShipPowers && (
+                <GameMenuButton disabled={!canOpenShipPowers || !onOpenShipPowers} onClick={onOpenShipPowers}>
+                  All Ship Powers
+                </GameMenuButton>
+              )}
 
               <GameMenuButton
                 disabled={!canOfferDraw}

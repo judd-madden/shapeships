@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
@@ -10,18 +9,10 @@ import {
   UpgradedOrSolarSection,
 } from '../../../../components/panels/SpeciesRulesPanel';
 
-// Captured from the unchanged Rules pages immediately before this extraction.
-const originalMarkupHashes = {
-  Human: '7d9a8918102245e339c3d0ac6569c720ea60165d0f0d58e536866c7053b3307d',
-  Xenite: '1a894162eb0f4133fea80fb04acb26a22ab05b00b493105ae0db6e25c1a727bd',
-  Centaur: '8b7e1da2293af7387ccb0f514f2ac5e095b064e6a01072cfde167712cccbbc2f',
-  Ancient: '179a887e17303728605691cfafecbd08ae18ad7edb66107a4d22a59ffb25f594',
-};
 const nextLabels = { Human: 'Xenite', Xenite: 'Centaur', Centaur: 'Ancient', Ancient: 'Turn Phases' };
 
-test.each(['Human', 'Xenite', 'Centaur', 'Ancient'] as const)('%s Rules markup remains identical after extraction', (species) => {
+test.each(['Human', 'Xenite', 'Centaur', 'Ancient'] as const)('%s Rules markup equals its pieces composed in order', (species) => {
   const markup = renderToStaticMarkup(createElement(SpeciesRulesPanel, { species }));
-  expect(createHash('sha256').update(markup).digest('hex')).toBe(originalMarkupHashes[species]);
   expect(markup).toContain('whitespace-pre-line');
   expect(markup).toContain(`Next: ${nextLabels[species]}`);
 
@@ -40,4 +31,21 @@ test.each(['Human', 'Xenite', 'Centaur', 'Ancient'] as const)('%s Rules markup r
     }, 'Next: ', nextLabels[species]))),
   ));
   expect(markup).toBe(composed);
+});
+
+test.each(['Human', 'Xenite', 'Centaur', 'Ancient'] as const)('%s sections draw and clip their own ring without transparent rows', (species) => {
+  const markup = renderToStaticMarkup(createElement(SpeciesRulesPanel, { species }));
+  expect(markup).not.toContain('inset-[-3px]');
+  const sectionTags = markup.match(/<div class="bg-\[var\(--shapeships-grey-70\)\] content-stretch flex flex-col items-start relative shrink-0[^"]*">/g)!;
+  expect(sectionTags).toHaveLength(2);
+  for (const tag of sectionTags) {
+    for (const token of ['border-[3px]', 'border-solid', 'border-[var(--shapeships-grey-70)]', 'rounded-[10px]', 'overflow-hidden', '-m-[3px]', 'w-[calc(100%+6px)]']) {
+      expect(tag).toContain(token);
+    }
+  }
+  for (const Section of [BasicShipsSection, UpgradedOrSolarSection]) {
+    const section = renderToStaticMarkup(createElement(Section, { species }));
+    expect(section).toContain('class="relative shrink-0 w-full bg-black"');
+    expect(section).not.toContain('class="relative shrink-0 w-full "');
+  }
 });

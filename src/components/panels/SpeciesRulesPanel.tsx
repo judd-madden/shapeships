@@ -191,7 +191,7 @@ function ShipRow({
   const powerTagLabels = getShipPowerTagLabels(ship.powers);
 
   return (
-    <div className={`relative shrink-0 w-full ${isAlternate ? 'bg-[var(--shapeships-grey-90)]' : ''}`}>
+    <div className={`relative shrink-0 w-full ${isAlternate ? 'bg-[var(--shapeships-grey-90)]' : 'bg-black'}`}>
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch relative grid w-full grid-cols-[100px_minmax(0,1fr)] items-start gap-[0px] pl-[0px] pr-[16px] py-[16px] sm:gap-[20px] sm:px-[24px] lg:flex lg:flex-row lg:gap-[20px] xl:gap-[12px] xl:py-[30px] xl:pr-[30px]">
           {/* Ship Graphic */}
@@ -416,8 +416,7 @@ export function BasicShipsSection({ species }: { species: SpeciesName }) {
   const evolvedShips = speciesShips.filter((ship) => ship.shipType === 'Basic - Evolved');
 
   return (
-      <div className="bg-black content-stretch flex flex-col items-start relative shrink-0 w-full">
-        <div className="absolute border-[var(--shapeships-grey-70)] border-t-[5px] border-l-[3px] border-r-[3px] border-b-[3px] border-solid inset-[-3px] pointer-events-none  rounded-[10px]" />
+      <div className="bg-[var(--shapeships-grey-70)] content-stretch flex flex-col items-start relative shrink-0 -m-[3px] w-[calc(100%+6px)] border-[3px] border-solid border-[var(--shapeships-grey-70)] rounded-[10px] overflow-hidden">
         <SectionHeader title="Basic Ships" />
         {basicShipsOnly.map((ship, index) => {
           // CSV-driven: Pass evolved ships to Evolver row (ship ID 'EVO')
@@ -444,8 +443,7 @@ export function UpgradedOrSolarSection({ species }: { species: SpeciesName }) {
     <>
       {species === 'Ancient' ? (
         solarPowers.length > 0 && (
-          <div className="bg-black content-stretch flex flex-col items-start relative shrink-0 w-full  rounded-[10px]">
-            <div className="absolute border-[var(--shapeships-grey-70)] border-t-[5px] border-l-[3px] border-r-[3px] border-b-[3px] border-solid inset-[-3px] pointer-events-none rounded-[10px]" />
+          <div className="bg-[var(--shapeships-grey-70)] content-stretch flex flex-col items-start relative shrink-0 -m-[3px] w-[calc(100%+6px)]  rounded-[10px] border-[3px] border-solid border-[var(--shapeships-grey-70)] overflow-hidden">
             <SectionHeader
               title="Solar Powers"
               note="Each requires the Energy shown to be cast."
@@ -457,8 +455,7 @@ export function UpgradedOrSolarSection({ species }: { species: SpeciesName }) {
         )
       ) : (
         upgradedShips.length > 0 && (
-          <div className="bg-black content-stretch flex flex-col items-start relative shrink-0 w-full ">
-            <div className="absolute border-[var(--shapeships-grey-70)] border-t-[5px] border-l-[3px] border-r-[3px] border-b-[3px] border-solid inset-[-3px] pointer-events-none rounded-[10px]" />
+          <div className="bg-[var(--shapeships-grey-70)] content-stretch flex flex-col items-start relative shrink-0 -m-[3px] w-[calc(100%+6px)] border-[3px] border-solid border-[var(--shapeships-grey-70)] rounded-[10px] overflow-hidden ">
             <SectionHeader
               title="Upgraded Ships"
               note={species === 'Xenite' ? 'Xenites within upgraded ships cannot be Evolved and do NOT count for Mantis and Hell Hornet powers.' : undefined}

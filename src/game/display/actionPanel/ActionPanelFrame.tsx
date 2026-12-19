@@ -17,6 +17,7 @@ import {
 } from './panels/catalogue/ancient/AncientShipCataloguePanel';
 import { AncientEnergyDisplay } from './panels/catalogue/ancient/AncientEnergyDisplay';
 import { MenuActionPanel } from './panels/MenuActionPanel';
+import { isShipPowersButtonShown } from '../shipPowers/shipPowersLayout';
 import { EndOfGameActionPanel } from './panels/EndOfGameActionPanel';
 import { getShipChoicePanelSpec } from './panels/ShipChoiceRegistry';
 import { ShipChoicesPanel } from './panels/ShipChoicesPanel';
@@ -371,6 +372,7 @@ export function ActionPanelFrame({
           title={vm.menu.title}
           subtitle={vm.menu.subtitle}
           isSpectator={vm.menu.isSpectator}
+          showShipPowers={isShipPowersButtonShown(vm.menu.phaseKey)}
           canOpenShipPowers={vm.menu.shipPowersSpecies != null && onOpenShipPowers != null}
           onOpenShipPowers={onOpenShipPowers}
           canOfferDraw={vm.menu.canOfferDraw}
