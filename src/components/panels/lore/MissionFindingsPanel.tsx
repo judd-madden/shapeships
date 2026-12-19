@@ -5,6 +5,14 @@ import { GameMenuButton } from '../../ui/primitives/buttons/GameMenuButton';
 import { isMissionFindingUnlocked } from '../../../game/client/gameSession/mission/missionFindingUnlocks';
 import { missionFindings, type MissionFinding, type SpeciesLoreId } from './loreContent';
 import { MissionFindingsMap } from './MissionFindingsMap';
+import { contentPlaceholder, locationsPlaceholder, matchupsPlaceholder, topicPlaceholder } from './missionFindingPlaceholder';
+
+const matchupsTextClassName = 'text-[12px] leading-[16px] font-bold text-shapeships-grey-50 @min-[640px]/findings:text-[13px]';
+const contentTextClassName = 'text-[14px] leading-[20px] font-normal [&_p]:[font-size:inherit] [&_p]:[line-height:inherit] @min-[340px]/findings:text-[15px] @min-[640px]/findings:text-[16px] @min-[640px]/findings:leading-[24px] @min-[720px]/findings:text-[14px] @min-[720px]/findings:leading-[16px]';
+const titleTextClassName = 'text-[16px] leading-[20px] font-bold text-shapeships-white @min-[340px]/findings:text-[17px] @min-[640px]/findings:text-[18px] @min-[640px]/findings:leading-[24px] ';
+const crossSystemTitleClassName = '@min-[720px]/findings:text-[18px] @min-[720px]/findings:leading-[20px] @min-[720px]/findings:font-black';
+const locationsTextClassName = 'text-[11px] leading-[16px] font-medium @min-[340px]/findings:text-[12px] @min-[720px]/findings:text-[11px] @min-[720px]/findings:leading-[12px] @min-[720px]/findings:uppercase';
+const placeholderStyle = { color: 'var(--shapeships-grey-50)', opacity: 0.7, filter: 'blur(0.385em)' };
 
 const speciesText: Record<SpeciesLoreId, string> = {
   human: 'text-shapeships-pastel-blue',
@@ -14,7 +22,7 @@ const speciesText: Record<SpeciesLoreId, string> = {
 };
 
 function Matchups({ finding }: { finding: MissionFinding }) {
-  return <p className="text-[12px] leading-[16px] font-bold text-shapeships-grey-50 @min-[640px]/findings:text-[13px]">
+  return <p className={matchupsTextClassName}>
     {finding.matchups.map((species, index) => <Fragment key={index}>
       {index > 0 && ' + '}
       {species.map((id, speciesIndex) => <Fragment key={speciesIndex}>
@@ -25,42 +33,67 @@ function Matchups({ finding }: { finding: MissionFinding }) {
   </p>;
 }
 
+/** The padded clip allows blur bleed above and beside the authored text, never below it. */
+function FindingPlaceholder({ kind, className, children, inline = false }: {
+  kind: string; className: string; children: ReactNode; inline?: boolean;
+}) {
+  const Element = inline ? 'span' : 'div';
+  return <Element aria-hidden="true" data-finding-placeholder={kind}
+    className={'pointer-events-none select-none absolute visible overflow-hidden ' + className}
+    style={{ inset: '-0.5em -0.5em 0', padding: '0.5em 0.5em 0' }}>
+    {children}
+  </Element>;
+}
+
 /** Hidden authored text determines the exact wrapped height in both states. */
-function FindingText({ unlocked, children, short = false }: {
-  unlocked: boolean; children: ReactNode; short?: boolean;
+function FindingText({ unlocked, children, placeholder, className, kind }: {
+  unlocked: boolean; children: ReactNode; placeholder: ReactNode; className: string; kind: string;
 }) {
   return <div className="relative min-w-0">
     <div className={unlocked ? undefined : 'invisible'} aria-hidden={unlocked ? undefined : true}>{children}</div>
-    {!unlocked && <div aria-hidden="true" className={'pointer-events-none absolute inset-0 overflow-hidden ' + (short ? 'max-w-[48%]' : '')}>
-      <div className="absolute inset-x-[1px] inset-y-[3px] opacity-60 blur-[3px]" style={{ backgroundImage: 'repeating-linear-gradient(to bottom, var(--shapeships-grey-70) 0px, var(--shapeships-grey-70) 5px, transparent 5px, transparent var(--finding-line))' }} />
-    </div>}
+    {!unlocked && <FindingPlaceholder kind={kind} className={className}>{placeholder}</FindingPlaceholder>}
   </div>;
 }
 
 export function MissionFindingCard({ finding, unlocked }: { finding: MissionFinding; unlocked: boolean }) {
   const crossSystem = !!finding.locations;
+  const index = missionFindings.findIndex((entry) => entry.id === finding.id);
+  const titleClassName = titleTextClassName + (crossSystem ? crossSystemTitleClassName : '');
   return <article data-finding-id={finding.id} data-finding-unlocked={unlocked}
-    aria-label={finding.topic + (unlocked ? ', unlocked' : ', locked')}
+    aria-label={crossSystem && !unlocked ? 'Cross-system finding, locked' : finding.topic + (unlocked ? ', unlocked' : ', locked')}
     className="relative min-w-0 rounded-[12px] border-2 border-shapeships-grey-70 bg-shapeships-black/95 p-[12px] text-shapeships-grey-20 [--finding-line:20px] @min-[340px]/findings:p-[16px] @min-[640px]/findings:[--finding-line:24px] @min-[720px]/findings:rounded-[8px] @min-[720px]/findings:p-[12px] @min-[720px]/findings:[--finding-line:16px]">
     <div className={(crossSystem ? '' : '@min-[720px]/findings:hidden ') + 'mb-[4px]'}>
       <div className="flex items-start justify-between gap-[8px]">
-        <div className={'flex min-w-0 flex-wrap items-baseline gap-x-[8px] ' + (crossSystem && !unlocked ? '@min-[720px]/findings:invisible' : '')}>
-          <h3 className={'text-[16px] leading-[20px] font-bold text-shapeships-white @min-[340px]/findings:text-[17px] @min-[640px]/findings:text-[18px] @min-[640px]/findings:leading-[24px] ' + (crossSystem ? '@min-[720px]/findings:text-[18px] @min-[720px]/findings:leading-[20px] @min-[720px]/findings:font-black' : '')}>{finding.topic}</h3>
+        <div className={'flex min-w-0 flex-wrap items-baseline gap-x-[8px] ' + (crossSystem ? 'relative ' + (!unlocked ? 'invisible' : '') : '')}
+          aria-hidden={crossSystem && !unlocked ? true : undefined}>
+          <h3 className={titleClassName}>{finding.topic}</h3>
           {finding.distanceLabel && <span className="text-[12px] leading-[16px] font-medium @min-[340px]/findings:text-[13px]">{finding.distanceLabel}</span>}
+          {crossSystem && !unlocked && <FindingPlaceholder kind="topic" className={titleClassName}>
+            <div className={titleClassName} style={placeholderStyle}>{topicPlaceholder(finding, index)}</div>
+          </FindingPlaceholder>}
         </div>
         <span aria-hidden="true" className="h-[20px] w-[64px] shrink-0 @min-[720px]/findings:hidden" />
       </div>
-      {crossSystem && <p className={'mt-[4px] text-[11px] leading-[16px] font-medium @min-[340px]/findings:text-[12px] @min-[720px]/findings:text-[11px] @min-[720px]/findings:leading-[12px] @min-[720px]/findings:uppercase ' + (!unlocked ? '@min-[720px]/findings:invisible' : '')}>
+      {crossSystem && <p className={'mt-[4px] ' + locationsTextClassName + ' relative ' + (!unlocked ? 'invisible' : '')}
+        aria-hidden={!unlocked ? true : undefined}>
         {finding.locations!.map((location, index) => <Fragment key={location.name}>
           {index > 0 && ' / '}{location.name}
           {location.distanceLabel && <span className="@min-[720px]/findings:hidden"> ({location.distanceLabel})</span>}
         </Fragment>)}
+        {!unlocked && <FindingPlaceholder kind="locations" className={locationsTextClassName} inline>
+          <span className={'block ' + locationsTextClassName} style={placeholderStyle}>{locationsPlaceholder(finding, index)}</span>
+        </FindingPlaceholder>}
       </p>}
     </div>
-    {crossSystem && !unlocked && <div aria-hidden="true" className="absolute left-[12px] top-[16px] hidden h-[24px] w-[45%] opacity-60 blur-[3px] @min-[720px]/findings:block" style={{ background: 'repeating-linear-gradient(to bottom, var(--shapeships-grey-70) 0 5px, transparent 5px 16px)' }} />}
     <div className="flex flex-col gap-[4px]">
-      <FindingText unlocked={unlocked} short><Matchups finding={finding} /></FindingText>
-      <FindingText unlocked={unlocked}><div className="text-[14px] leading-[20px] font-normal [&_p]:[font-size:inherit] [&_p]:[line-height:inherit] @min-[340px]/findings:text-[15px] @min-[640px]/findings:text-[16px] @min-[640px]/findings:leading-[24px] @min-[720px]/findings:text-[14px] @min-[720px]/findings:leading-[16px]">{finding.content}</div></FindingText>
+      <FindingText unlocked={unlocked} kind="matchups" className={matchupsTextClassName}
+        placeholder={<p className={matchupsTextClassName} style={placeholderStyle}>{matchupsPlaceholder(finding, index)}</p>}>
+        <Matchups finding={finding} />
+      </FindingText>
+      <FindingText unlocked={unlocked} kind="content" className={contentTextClassName}
+        placeholder={<div className={contentTextClassName} style={placeholderStyle}><p>{contentPlaceholder(finding, index)}</p></div>}>
+        <div className={contentTextClassName}>{finding.content}</div>
+      </FindingText>
     </div>
     {!unlocked && <span className="absolute right-[12px] top-[12px] inline-flex items-center gap-[4px] rounded-[4px] border border-shapeships-grey-70 bg-shapeships-grey-90 px-[6px] py-[2px] text-[10px] leading-[12px] font-bold text-shapeships-grey-20 @min-[340px]/findings:right-[16px] @min-[340px]/findings:top-[16px] @min-[640px]/findings:text-[11px] @min-[720px]/findings:right-[10px] @min-[720px]/findings:top-[10px] @min-[720px]/findings:text-[10px]">
       <LockKeyhole aria-hidden="true" className="h-[10px] w-[10px]" />LOCKED
