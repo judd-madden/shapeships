@@ -56,4 +56,35 @@ describe('hover text label placement', () => {
     const result = getHoverTextLabelPosition({ ...anchor, top, bottom }, card, viewport, placement);
     expect(result.top).toBe(expectedTop);
   });
+
+  it.each([
+    { placement: 'left' as const, expectedLeft: 280 - gap - 160 },
+    { placement: 'right' as const, expectedLeft: 320 + gap },
+  ])('centres a $placement label beside the anchor', ({ placement, expectedLeft }) => {
+    const result = getHoverTextLabelPosition(
+      { ...anchor, left: 280 }, card, { width: 600, height: 800 }, placement, 'bottom'
+    );
+    expect(result.placement).toBe(placement);
+    expect(result.left).toBeCloseTo(expectedLeft);
+    expect(result.top + card.height / 2).toBeCloseTo(310);
+    expect(result.tailOffset).toBeCloseTo(18 - 1.76);
+  });
+
+  it.each([
+    { placement: 'left' as const, left: 100, fallback: 'top' as const },
+    { placement: 'left' as const, left: 100, fallback: 'bottom' as const },
+    { placement: 'right' as const, left: 260, fallback: 'top' as const },
+  ])('uses the $fallback fallback when a $placement label does not fit', ({ placement, left, fallback }) => {
+    const moved = { ...anchor, left };
+    expect(getHoverTextLabelPosition(moved, card, viewport, placement, fallback))
+      .toEqual(getHoverTextLabelPosition(moved, card, viewport, fallback));
+  });
+
+  it('clamps a side label vertically and keeps its tail on the anchor', () => {
+    const result = getHoverTextLabelPosition(
+      { left: 180, width: 40, top: 6, bottom: 26 }, card, { width: 600, height: 800 }, 'right'
+    );
+    expect(result.top).toBe(12);
+    expect(result.tailOffset).toBeCloseTo(12 - 1.76);
+  });
 });

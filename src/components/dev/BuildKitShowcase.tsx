@@ -51,8 +51,6 @@ import { GameMenuButton } from '../ui/primitives/buttons/GameMenuButton';
 import { InChatButton } from '../ui/primitives/buttons/InChatButton';
 import { ChatSendButton } from '../ui/primitives/buttons/ChatSendButton';
 import { WelcomeSpeciesIllustration } from '../../graphics/welcome/WelcomeSpeciesIllustration';
-import { WelcomeBuildFleetIllustration } from '../../graphics/welcome/WelcomeBuildFleetIllustration';
-import { WelcomeWinIllustration } from '../../graphics/welcome/WelcomeWinIllustration';
 
 const menuIconExamples = [
   { label: 'Exit to App', Icon: ExitToAppIcon, stateClassName: 'text-white' },
@@ -277,14 +275,6 @@ export function BuildKitShowcase() {
             <div>
               <p className="text-sm text-[#888888] mb-2">Choose Species</p>
               <WelcomeSpeciesIllustration className="w-[165px] h-[165px]" />
-            </div>
-            <div>
-              <p className="text-sm text-[#888888] mb-2">Build Fleet</p>
-              <WelcomeBuildFleetIllustration className="w-[171px] h-[153px]" />
-            </div>
-            <div>
-              <p className="text-sm text-[#888888] mb-2">Win</p>
-              <WelcomeWinIllustration className="w-[172px] h-[153px]" />
             </div>
           </div>
         </section>

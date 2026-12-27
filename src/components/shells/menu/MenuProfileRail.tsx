@@ -1,5 +1,6 @@
-import { useId, useState, type ComponentType, type Ref } from 'react';
+import { type ComponentType, type Ref } from 'react';
 import { useAudioChannel } from '../../../game/client/audio/useAudioChannel';
+import { HoverTextLabel } from '../../../game/display/shared/HoverTextLabel';
 import { AudioVolumeControl } from '../../ui/primitives/controls/AudioVolumeControl';
 import { BarChartIcon } from '../../ui/primitives/icons/BarChartIcon';
 import { ExitToAppIcon } from '../../ui/primitives/icons/ExitToAppIcon';
@@ -20,63 +21,31 @@ interface RailActionProps {
   tooltip?: string;
 }
 
-function canShowTooltip() {
-  return typeof window !== 'undefined' && window.matchMedia(
-    '(min-width: 1025px) and (hover: hover) and (pointer: fine)',
-  ).matches;
-}
-
 function RailAction({
   label, icon: Icon, color = 'text-shapeships-white', onClick, pressed, inactive, tooltip,
 }: RailActionProps) {
-  const tooltipId = useId();
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const showTooltip = Boolean(tooltip && (hovered || focused));
-
   return (
     <div className="relative flex min-w-0 items-center justify-center">
-      <button
-        type="button"
-        aria-pressed={pressed}
-        aria-disabled={inactive || undefined}
-        aria-describedby={showTooltip ? tooltipId : undefined}
-        onClick={inactive ? undefined : onClick}
-        onPointerEnter={(event) => {
-          if (tooltip && event.pointerType !== 'touch' && canShowTooltip()) setHovered(true);
-        }}
-        onPointerLeave={() => setHovered(false)}
-        onPointerDown={(event) => {
-          if (event.pointerType === 'touch') {
-            setHovered(false);
-            setFocused(false);
-          }
-        }}
-        onFocus={(event) => {
-          if (tooltip && canShowTooltip() && event.currentTarget.matches(':focus-visible')) setFocused(true);
-        }}
-        onBlur={() => setFocused(false)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            setHovered(false);
-            setFocused(false);
-          }
-        }}
-        className={`flex w-min flex-col items-center justify-center gap-[4px] text-center text-[14px] font-normal leading-[1.15] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-shapeships-pastel-purple min-[400px]:max-xl:w-auto min-[400px]:max-xl:whitespace-nowrap md:text-[16px] xl:w-auto xl:flex-row xl:gap-[6px] xl:text-[18px] ${inactive ? 'cursor-default' : 'cursor-pointer'} ${color}`}
-      >
-        <Icon className="size-[20px] shrink-0 md:size-[24px]" />
-        <span>{label}</span>
-      </button>
-      {showTooltip && (
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className="pointer-events-none absolute left-1/2 top-full z-30 mt-[20px] hidden w-max max-w-[min(460px,calc(100vw-32px))] -translate-x-1/2 rounded-[10px] border border-shapeships-grey-70 bg-shapeships-grey-90 px-[20px] py-[16px] text-[16px] font-normal leading-normal text-shapeships-white min-[1025px]:[@media(hover:hover)_and_(pointer:fine)]:block"
-        >
-          <span aria-hidden="true" className="absolute left-1/2 top-[-13px] size-[24px] -translate-x-1/2 rotate-45 border-l border-t border-shapeships-grey-70 bg-shapeships-grey-90" />
-          <span className="relative">{tooltip}</span>
-        </div>
-      )}
+      {/* Always wrapped, so the button keeps focus when its tooltip is removed. */}
+      <HoverTextLabel
+        text={tooltip}
+        disabled={!tooltip}
+        size="roomy"
+        placement="bottom"
+        renderTrigger={(triggerProps) => (
+          <button
+            {...triggerProps}
+            type="button"
+            aria-pressed={pressed}
+            aria-disabled={inactive || undefined}
+            onClick={inactive ? undefined : onClick}
+            className={`flex w-min flex-col items-center justify-center gap-[4px] text-center text-[14px] font-normal leading-[1.15] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-shapeships-pastel-purple min-[400px]:max-xl:w-auto min-[400px]:max-xl:whitespace-nowrap md:text-[16px] xl:w-auto xl:flex-row xl:gap-[6px] xl:text-[18px] ${inactive ? 'cursor-default' : 'cursor-pointer'} ${color}`}
+          >
+            <Icon className="size-[20px] shrink-0 md:size-[24px]" />
+            <span>{label}</span>
+          </button>
+        )}
+      />
     </div>
   );
 }

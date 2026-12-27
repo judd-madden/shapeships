@@ -287,6 +287,8 @@ export function MenuShell({
         </div>
       </div>
     </div>
+    {/* Same id as GameScreen's layer: shared hover labels draw here. The two never mount together. */}
+    <div id="ship-hover-layer" className="pointer-events-none fixed inset-0 z-[60]" />
     </MenuOverlayContext.Provider>
   );
 }

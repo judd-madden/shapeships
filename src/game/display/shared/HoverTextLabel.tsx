@@ -5,46 +5,92 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
+  type HTMLAttributes,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { HoverPanelFrame } from './HoverPanelFrame';
 import { useHoverPanelPresence } from './useHoverPanelPresence';
 
-type HoverTextLabelPlacement = 'top' | 'bottom';
+type VerticalPlacement = 'top' | 'bottom';
+type HoverTextLabelPlacement = VerticalPlacement | 'left' | 'right';
 
 interface HoverTextLabelPosition {
   left: number;
   top: number;
   tailOffset: number;
+  /** The side actually used, after any fallback. */
+  placement: HoverTextLabelPlacement;
 }
 
-interface HoverTextLabelTriggerProps extends Pick<ButtonHTMLAttributes<HTMLButtonElement>,
+interface HoverTextLabelTriggerProps<T extends HTMLElement> extends Pick<HTMLAttributes<T>,
   'aria-describedby' | 'onPointerEnter' | 'onPointerLeave' | 'onPointerDown' |
   'onFocus' | 'onBlur' | 'onClickCapture'
 > {
-  ref: RefObject<HTMLButtonElement | null>;
+  ref: RefObject<T | null>;
 }
 
-interface HoverTextLabelProps {
-  text: string;
+interface HoverTextLabelProps<T extends HTMLElement> {
+  text: ReactNode;
   placement: HoverTextLabelPlacement;
-  renderTrigger: (props: HoverTextLabelTriggerProps) => ReactElement;
+  /** Used when a left or right label doesn't fit the viewport. */
+  fallbackPlacement?: VerticalPlacement;
+  /** Compact suits short in-game labels; roomy suits menu explanations. */
+  size?: 'compact' | 'roomy';
+  /** Keeps the trigger mounted but never shows the label. */
+  disabled?: boolean;
+  renderTrigger: (props: HoverTextLabelTriggerProps<T>) => ReactElement;
 }
 
 const VIEWPORT_PADDING_PX = 12;
 const HOVER_GAP_PX = 8;
 const TAIL_PROTRUSION_PX = 12 / Math.sqrt(2);
 const MIN_TAIL_INSET_PX = 12;
+// HoverPanelFrame draws its left and right tails this far below the offset it is given.
+const SIDE_TAIL_CORRECTION_PX = 1.76;
+
+const SIZE_CLASSES = {
+  compact: 'max-w-[calc(100vw-24px)] px-3 py-1.5',
+  roomy: 'max-w-[min(460px,calc(100vw-24px))] px-[16px] py-[10px] text-left',
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(min, max), Math.max(min, value));
+}
 
 export function getHoverTextLabelPosition(
   anchor: Pick<DOMRect, 'left' | 'width' | 'top' | 'bottom'>,
   card: { width: number; height: number },
   viewport: { width: number; height: number },
-  placement: HoverTextLabelPlacement
+  placement: HoverTextLabelPlacement,
+  fallbackPlacement: VerticalPlacement = 'top'
 ): HoverTextLabelPosition {
+  if (placement === 'left' || placement === 'right') {
+    const left = placement === 'left'
+      ? anchor.left - HOVER_GAP_PX - TAIL_PROTRUSION_PX - card.width
+      : anchor.left + anchor.width + HOVER_GAP_PX + TAIL_PROTRUSION_PX;
+    const fits = left >= VIEWPORT_PADDING_PX &&
+      left + card.width <= viewport.width - VIEWPORT_PADDING_PX;
+    if (!fits) {
+      return getHoverTextLabelPosition(anchor, card, viewport, fallbackPlacement);
+    }
+
+    const anchorCenterY = (anchor.top + anchor.bottom) / 2;
+    const top = clamp(
+      anchorCenterY - card.height / 2,
+      VIEWPORT_PADDING_PX,
+      viewport.height - VIEWPORT_PADDING_PX - card.height
+    );
+    const tailOffset = clamp(
+      anchorCenterY - top,
+      MIN_TAIL_INSET_PX,
+      card.height - MIN_TAIL_INSET_PX
+    ) - SIDE_TAIL_CORRECTION_PX;
+    return { left, top, tailOffset, placement };
+  }
+
   const anchorCenterX = anchor.left + anchor.width / 2;
   const left = Math.min(
     Math.max(VIEWPORT_PADDING_PX, viewport.width - VIEWPORT_PADDING_PX - card.width),
@@ -62,12 +108,19 @@ export function getHoverTextLabelPosition(
     Math.max(MIN_TAIL_INSET_PX, anchorCenterX - left)
   );
 
-  return { left, top, tailOffset };
+  return { left, top, tailOffset, placement };
 }
 
-export function HoverTextLabel({ text, placement, renderTrigger }: HoverTextLabelProps) {
+export function HoverTextLabel<T extends HTMLElement = HTMLButtonElement>({
+  text,
+  placement,
+  fallbackPlacement = 'top',
+  size = 'compact',
+  disabled = false,
+  renderTrigger,
+}: HoverTextLabelProps<T>) {
   const tooltipId = useId();
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const triggerRef = useRef<T | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const lastInputWasTouchRef = useRef(false);
   const [touchSuppressed, setTouchSuppressed] = useState(false);
@@ -77,12 +130,14 @@ export function HoverTextLabel({ text, placement, renderTrigger }: HoverTextLabe
   const portalTarget = typeof document === 'undefined'
     ? null
     : document.getElementById('ship-hover-layer');
-  const hasTooltip = presentValue !== null && !touchSuppressed && portalTarget !== null;
+  const hasTooltip = !disabled && presentValue !== null && !touchSuppressed && portalTarget !== null;
+  const resolvedPlacement = position?.placement ?? placement;
 
   const dismiss = () => setActiveAnchor(null);
-  const show = (button: HTMLButtonElement) => {
+  const show = (trigger: T) => {
+    if (disabled) return;
     setTouchSuppressed(false);
-    setActiveAnchor(button.getBoundingClientRect());
+    setActiveAnchor(trigger.getBoundingClientRect());
   };
 
   useEffect(() => {
@@ -107,14 +162,17 @@ export function HoverTextLabel({ text, placement, renderTrigger }: HoverTextLabe
     const next = getHoverTextLabelPosition(
       trigger.getBoundingClientRect(),
       card.getBoundingClientRect(),
-      { width: window.innerWidth, height: window.innerHeight },
-      placement
+      // clientWidth leaves out the menu page's scrollbar.
+      { width: document.documentElement.clientWidth, height: window.innerHeight },
+      placement,
+      fallbackPlacement
     );
     setPosition((current) => current !== null &&
-      current.left === next.left && current.top === next.top && current.tailOffset === next.tailOffset
+      current.left === next.left && current.top === next.top && current.tailOffset === next.tailOffset &&
+      current.placement === next.placement
       ? current
       : next);
-  }, [placement]);
+  }, [placement, fallbackPlacement]);
 
   // Re-read the anchor after parent layout changes, including caption wrapping.
   useLayoutEffect(() => {
@@ -181,11 +239,11 @@ export function HoverTextLabel({ text, placement, renderTrigger }: HoverTextLabe
             ref={cardRef}
             id={tooltipId}
             role="tooltip"
-            placement={placement}
-            motionDirection={placement}
+            placement={resolvedPlacement}
+            motionDirection={resolvedPlacement}
             motionState={motionState}
             tailOffset={position?.tailOffset ?? '50%'}
-            className="w-max max-w-[calc(100vw-24px)] px-3 py-1.5 text-[16px] font-normal leading-normal text-[var(--shapeships-white)]"
+            className={`w-max text-[16px] font-normal leading-normal text-[var(--shapeships-white)] ${SIZE_CLASSES[size]}`}
           >
             {text}
           </HoverPanelFrame>
