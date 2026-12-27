@@ -4,14 +4,15 @@ interface VolumeSliderProps {
   value: number;
   label: string;
   onValueChange: (value: number) => void;
-  onGestureStart: () => void;
+  onGestureStart: (source: 'pointer' | 'key') => void;
   onGestureEnd: () => void;
   onGestureCancel: () => void;
+  onCommit?: (source: 'pointer' | 'key') => void;
   className?: string;
 }
 
 export function VolumeSlider({
-  value, label, onValueChange, onGestureStart, onGestureEnd, onGestureCancel, className = '',
+  value, label, onValueChange, onGestureStart, onGestureEnd, onGestureCancel, onCommit, className = '',
 }: VolumeSliderProps) {
   return (
     <input
@@ -24,14 +25,14 @@ export function VolumeSlider({
       aria-valuetext={value === 0 ? 'Off' : `${value}%`}
       style={{ '--volume-fill': `calc(11px + (100% - 22px) * ${value} / 100)` } as CSSProperties}
       onInput={(event) => onValueChange(Number(event.currentTarget.value))}
-      onPointerDown={onGestureStart}
-      onPointerUp={onGestureEnd}
+      onPointerDown={() => onGestureStart('pointer')}
+      onPointerUp={() => { onCommit?.('pointer'); onGestureEnd(); }}
       onPointerCancel={onGestureCancel}
       onLostPointerCapture={onGestureEnd}
       onBlur={onGestureEnd}
-      onKeyUp={onGestureEnd}
+      onKeyUp={() => { onCommit?.('key'); onGestureEnd(); }}
       onKeyDown={(event) => {
-        if (!event.repeat) onGestureStart();
+        if (!event.repeat) onGestureStart('key');
         if (event.ctrlKey || event.altKey || event.metaKey) return;
         const delta = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 5
           : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -5 : 0;

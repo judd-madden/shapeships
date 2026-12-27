@@ -139,6 +139,7 @@ export function MenuProfileRail({ identity, onChangeName, onLogout, onClaimName,
                   key={label} label={label} enabled={channel.enabled} value={channel.value}
                   onToggle={channel.toggle} onValueChange={channel.setValue}
                   onGestureStart={channel.beginGesture} onGestureEnd={channel.endGesture} onGestureCancel={channel.cancelGesture}
+                  onCommit={channel.commitGesture}
                   iconClassName="size-[20px] md:size-[24px]" gapClassName="gap-[6px]"
                   labelClassName="text-[14px] font-normal leading-none md:text-[16px] xl:text-[18px]"
                   sliderClassName="h-[28px] w-[121px] sm:w-[104px]"

@@ -170,6 +170,7 @@ export function MobileMenuTakeover({
                     key={label} label={label} enabled={channel.enabled} value={channel.value}
                     onToggle={channel.toggle} onValueChange={channel.setValue}
                     onGestureStart={channel.beginGesture} onGestureEnd={channel.endGesture} onGestureCancel={channel.cancelGesture}
+                    onCommit={channel.commitGesture}
                     iconClassName="size-[24px]" gapClassName="gap-[7px]"
                     labelClassName="text-[18px] font-normal leading-none" sliderClassName="h-[36px] w-[104px]"
                   />

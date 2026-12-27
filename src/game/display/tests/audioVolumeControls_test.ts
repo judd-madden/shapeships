@@ -119,3 +119,46 @@ it('keeps the icon and label inside one toggle above the range', () => {
   expect(markup.indexOf('</button>')).toBeLessThan(markup.indexOf('type="range"'));
   expect(markup).toContain('aria-pressed="true"'); expect(markup).toContain('Sound volume');
 });
+
+it('commits pointer and key releases before ending, while blur and lost capture only end', () => {
+  const events: string[] = [];
+  const slider = VolumeSlider({ value: 60, label: 'Sound volume', onValueChange: noop,
+    onGestureStart: (source) => events.push(`start:${source}`),
+    onGestureEnd: () => events.push('end'), onGestureCancel: () => events.push('cancel'),
+    onCommit: (source) => events.push(`commit:${source}`) });
+  slider.props.onPointerDown(); slider.props.onPointerUp(); slider.props.onLostPointerCapture();
+  expect(events).toEqual(['start:pointer', 'commit:pointer', 'end', 'end']);
+  events.length = 0;
+  slider.props.onKeyDown({ key: 'ArrowRight', currentTarget: { value: '60' }, repeat: false, preventDefault: noop });
+  slider.props.onKeyDown({ key: 'ArrowRight', currentTarget: { value: '65' }, repeat: true, preventDefault: noop });
+  slider.props.onKeyUp();
+  expect(events).toEqual(['start:key', 'commit:key', 'end']);
+  events.length = 0; slider.props.onBlur(); slider.props.onPointerCancel(); slider.props.onLostPointerCapture();
+  expect(events).toEqual(['end', 'cancel', 'end']);
+});
+
+it('forwards the commit callback through AudioVolumeControl', () => {
+  const onCommit = vi.fn();
+  const control = AudioVolumeControl({ label: 'Sound', value: 60, enabled: true,
+    onToggle: noop, onValueChange: noop, onGestureStart: noop, onGestureEnd: noop, onGestureCancel: noop, onCommit,
+    iconClassName: 'size-[24px]', labelClassName: 'text-[18px]', gapClassName: 'gap-[6px]', sliderClassName: 'h-[28px] w-[150px]' });
+  const range = control.props.children[1];
+  range.props.onCommit('pointer'); expect(onCommit).toHaveBeenCalledExactlyOnceWith('pointer');
+});
+
+it.each([35, 60, 0])('previews Sound on pointer release through the primitive at %i, once after lost capture', (value) => {
+  const levels = createAudioLevelsStore({ storage: null, eventTarget: null }); levels.setLevel('sound', 60);
+  const preferences = createPlayerPreferencesStore({ storage: null, eventTarget: null });
+  const preview = { prepare: vi.fn(), stop: vi.fn(), play: vi.fn() };
+  const actions = createAudioChannelActions('sound', { levels, preferences, slidersAvailable: true, preview });
+  const slider = VolumeSlider({ value: 60, label: 'Sound volume', onValueChange: actions.setValue,
+    onGestureStart: actions.beginGesture, onGestureEnd: actions.endGesture,
+    onGestureCancel: actions.cancelGesture, onCommit: actions.commitGesture });
+  slider.props.onPointerUp(); expect(preview.play).not.toHaveBeenCalled();
+  slider.props.onPointerDown(); slider.props.onInput({ currentTarget: { value: String(value) } });
+  expect(preview.play).not.toHaveBeenCalled();
+  slider.props.onPointerUp(); slider.props.onLostPointerCapture();
+  if (value === 0) expect(preview.play).not.toHaveBeenCalled();
+  else expect(preview.play).toHaveBeenCalledExactlyOnceWith(value);
+  levels.dispose(); preferences.dispose();
+});
