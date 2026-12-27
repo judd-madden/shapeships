@@ -41,6 +41,9 @@ export function getShipPowerPresentation(
   };
 }
 
+// The definitions keep the internal timing name; players see this one.
+const PHASE_LABEL_OVERRIDES: Readonly<Record<string, string>> = { DRAWING: 'BUILDING' };
+
 export function getShipPhaseLabel(
   powers: readonly Pick<ShipPowerPresentationInput, 'subphase'>[],
 ): string {
@@ -60,7 +63,7 @@ export function getShipPhaseLabel(
 
     if (!seen.has(normalized)) {
       seen.add(normalized);
-      labels.push(normalized);
+      labels.push(PHASE_LABEL_OVERRIDES[normalized] ?? normalized);
     }
   }
 

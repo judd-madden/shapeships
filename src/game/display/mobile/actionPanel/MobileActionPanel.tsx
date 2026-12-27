@@ -255,7 +255,7 @@ export function MobileActionPanel({
 
     return renderWithHealthOverlay(
       <MobileActionPanelWrapper
-        ariaLabel="Mobile Frigate drawing panel"
+        ariaLabel="Mobile Frigate building panel"
         showScrollHint={frigateCount > 1}
         scrollHintResetKey={`${vm.activePanelId}:${frigateCount}`}
       >
@@ -275,7 +275,7 @@ export function MobileActionPanel({
 
     return renderWithHealthOverlay(
       <MobileActionPanelWrapper
-        ariaLabel="Mobile Evolver drawing panel"
+        ariaLabel="Mobile Evolver building panel"
         showScrollHint={evolverRows.length > 1}
         scrollHintResetKey={`${vm.activePanelId}:${evolverRows.length}`}
       >
@@ -294,7 +294,7 @@ export function MobileActionPanel({
 
     return renderWithHealthOverlay(
       <MobileActionPanelWrapper
-        ariaLabel="Mobile Quantum Mystic drawing panel"
+        ariaLabel="Mobile Quantum Mystic building panel"
         showScrollHint={quantumMysticCount > 1}
         scrollHintResetKey={`${vm.activePanelId}:${quantumMysticCount}`}
       >

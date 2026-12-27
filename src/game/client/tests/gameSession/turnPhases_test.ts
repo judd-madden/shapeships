@@ -63,7 +63,7 @@ Deno.test('seven canonical phases map to the fixed five milestones', () => {
       isFinished: false,
       healthResolutionPresentationActive: false,
     }).milestones.map((milestone) => milestone.label),
-    ['Dice Roll', 'Drawing', 'First Strike', 'Charges', 'Turn Resolution'],
+    ['Dice Roll', 'Building', 'First Strike', 'Charges', 'Turn Resolution'],
   );
 
   assertEqual(

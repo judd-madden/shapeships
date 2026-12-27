@@ -57,7 +57,7 @@ interface StaticTurnPhase {
 const STATIC_TURN_PHASES: readonly StaticTurnPhase[] = [
   { label: 'Dice Roll', greyedOut: false, icon: 'dice-roll' },
   { label: 'Line Generation', greyedOut: true },
-  { label: 'Drawing', greyedOut: false, icon: 'drawing' },
+  { label: 'Building', greyedOut: false, icon: 'drawing' },
   { label: 'Reveal', greyedOut: true },
   { label: 'First Strike', greyedOut: false, icon: 'first-strike' },
   { label: 'Charges', greyedOut: false, icon: 'charges' },
@@ -185,8 +185,8 @@ export function CoreRulesPanel({ onNavigate }: CoreRulesPanelProps) {
             <ul className="list-disc space-y-[16px] pl-[18px] marker:text-white">
               <li>At the start of each turn, the dice is rolled. All players gain <span className="font-bold">LINES</span> equal to the dice roll, plus any bonuses.</li>
               <li><span className="font-bold">LINES</span> make Shapeships, which are defined shapes that have powers.</li>
-              <li>Players draw simultaneously, then reveal simultaneously.</li>
-              <li>You must draw completed ships. You may save lines over multiple turns.</li>
+              <li>Players build simultaneously, then reveal simultaneously.</li>
+              <li>You must build complete ships. You may save lines over multiple turns.</li>
               <li>During each phase, players may use their Shapeship <span className="font-bold">POWERS</span> if they have any available.</li>
               <li>At the end of each turn, each player's <span className="font-bold">HEALTH</span> will update.</li>
               <li>If either player's health is 0 or less at the end of the turn, the game is over.</li>
@@ -323,7 +323,7 @@ export function CoreRulesPanel({ onNavigate }: CoreRulesPanelProps) {
           <p className="mb-[12.18px]">
             <span className="font-normal">You can </span>
             <span className="font-bold">combine</span>
-            <span className="font-normal"> Basic Ships into Upgraded Ships. This is done by drawing 'joining lines'.</span>
+            <span className="font-normal"> Basic Ships into Upgraded Ships. This is done by adding 'joining lines'.</span>
           </p>
           <p className="font-normal mb-[12.18px]">
             The Upgraded Ship's powers are active the turn it is completed, and its component Basic Ships' powers are no longer active.
@@ -368,7 +368,7 @@ export function CoreRulesPanel({ onNavigate }: CoreRulesPanelProps) {
             <div className="[&>div>span]:rounded-[6px]! [&>div>span]:px-[12px]! [&>div>span]:py-[7.5px]! [&>div>span]:text-[15px]! sm:[&>div>span]:text-[18px]!">
     <ShipPowerTagBadgeRow labels={['MAKES SHIPS']} />
   </div>
-            <p className="mt-[9.75px]">Some powers make ships. The listed phase shows when those ships are made. Ships made before or during Drawing can be used for upgrades during that Drawing phase.</p>
+            <p className="mt-[9.75px]">Some powers make ships. The listed phase shows when those ships are made. Ships made before or during Building can be used for upgrades during that Building phase.</p>
           </div>
           <div>
             <div className="[&>div>span]:rounded-[6px]! [&>div>span]:px-[12px]! [&>div>span]:py-[7.5px]! [&>div>span]:text-[15px]! sm:[&>div>span]:text-[18px]!">

@@ -11,7 +11,7 @@ const MILESTONE_SPECS: ReadonlyArray<{
   isMandatory: boolean;
 }> = [
   { id: 'dice_roll', label: 'Dice Roll', isMandatory: true },
-  { id: 'drawing', label: 'Drawing', isMandatory: true },
+  { id: 'drawing', label: 'Building', isMandatory: true },
   { id: 'first_strike', label: 'First Strike', isMandatory: false },
   { id: 'charges', label: 'Charges / Solar Powers', isMandatory: false },
   { id: 'turn_resolution', label: 'Turn Resolution', isMandatory: true },

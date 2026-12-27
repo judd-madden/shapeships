@@ -150,7 +150,7 @@ Deno.test('player-facing phase presentation follows authoritative interaction st
       heldDrawingProjection: null,
     }),
     {
-      title: 'Drawing',
+      title: 'Building',
       titleSuffix: null,
       subheading: '\u00A0',
     },
@@ -183,7 +183,7 @@ Deno.test('player-facing phase presentation follows authoritative interaction st
     {
       title: '3',
       titleSuffix: 'lines saved +2 joining',
-      subheading: 'Opponent drawing...',
+      subheading: 'Opponent building...',
     },
   );
   assertEquals(
@@ -192,9 +192,9 @@ Deno.test('player-facing phase presentation follows authoritative interaction st
       drawingStageKind: 'submitted',
     }),
     {
-      title: 'Drawing',
+      title: 'Building',
       titleSuffix: null,
-      subheading: 'Opponent drawing...',
+      subheading: 'Opponent building...',
     },
   );
 

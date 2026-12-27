@@ -8874,7 +8874,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
         context: 'bootstrap',
         milestones: [
           { id: 'dice_roll', label: 'Dice Roll', isMandatory: true, isAvailable: false, hasOccurred: false },
-          { id: 'drawing', label: 'Drawing', isMandatory: true, isAvailable: false, hasOccurred: false },
+          { id: 'drawing', label: 'Building', isMandatory: true, isAvailable: false, hasOccurred: false },
           { id: 'first_strike', label: 'First Strike', isMandatory: false, isAvailable: false, hasOccurred: false },
           { id: 'charges', label: 'Charges / Solar Powers', isMandatory: false, isAvailable: false, hasOccurred: false },
           { id: 'turn_resolution', label: 'Turn Resolution', isMandatory: true, isAvailable: false, hasOccurred: false },

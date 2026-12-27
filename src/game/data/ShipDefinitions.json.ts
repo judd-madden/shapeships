@@ -797,7 +797,7 @@ export const SHIP_DEFINITIONS_JSON = [
       }
     ],
     "energyCost": null,
-    "extraRules": "Damage count does NOT include Xenites made by any Queen. It includes drawn ships, upgraded ships, and ships made by Bug Breeders and Zeniths.",
+    "extraRules": "Damage count does NOT include Xenites made by any Queen. It includes ships you build, upgraded ships, and ships made by Bug Breeders and Zeniths.",
     "stackCaption": "X damage",
     "colour": "Cyan",
     "numberOfGraphics": 1

@@ -441,7 +441,7 @@ export function ActionPanelFrame({
               onSelectTrigger={actions.onSelectFrigateTrigger}
             />
           </div>
-          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Drawing</div>
+          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Building</div>
         </div>
       </div>
     );
@@ -458,7 +458,7 @@ export function ActionPanelFrame({
               onSelectChoice={actions.onSelectEvolverChoice}
             />
           </div>
-          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Drawing</div>
+          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Building</div>
         </div>
       </div>
     );
@@ -476,7 +476,7 @@ export function ActionPanelFrame({
               onSelectNumber={actions.onSelectQuantumMysticNumber}
             />
           </div>
-          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Drawing</div>
+          <div className="absolute top-[20px] right-[50px] text-[var(--shapeships-pastel-red)]">^ Return to Building</div>
         </div>
       </div>
     );

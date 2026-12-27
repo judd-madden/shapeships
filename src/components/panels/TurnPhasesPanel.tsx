@@ -92,8 +92,8 @@ const PHASES: PhaseDefinition[] = [
       Ancient: ['Quantum Mystic'],
     },
     body: [
-      <>Players draw ships and/or save lines.</>,
-      <>Some <span className="font-medium">MAKES SHIPS</span> powers occur at the start of Drawing, but not on the turn they are built.</>,
+      <>Players build ships and/or save lines.</>,
+      <>Some <span className="font-medium">MAKES SHIPS</span> powers occur at the start of Building, but not on the turn they are built.</>,
     ],
   },
   {
@@ -176,7 +176,7 @@ function PhaseHeading({ phase, large = false }: { phase: PhaseDefinition; large?
       <h2 className={`min-w-0 text-[20px] font-bold leading-[20px] ${titleClass}`}>
         {phase.id === 'dice-roll' && 'Dice Roll'}
         {phase.id === 'line-generation' && 'Line Generation'}
-        {phase.id === 'drawing' && 'Drawing'}
+        {phase.id === 'drawing' && 'Building'}
         {phase.id === 'reveal' && 'Reveal'}
         {phase.id === 'first-strike' && 'First Strike'}
         {phase.id === 'charges' && (

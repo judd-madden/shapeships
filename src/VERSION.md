@@ -15,7 +15,7 @@ Fleets remain visible while current-turn choices stay private. Players read the 
 - The server rolls shared dice, generates each player's available lines, and resolves any start-of-Drawing work.
 - In Drawing, players build permanent fleet pieces, save resources, and complete upgrades or other species-specific development; interactive Drawing preludes are requester-local while both players can progress independently.
 - Each player submits a hidden Drawing plan through atomic `BUILD_SUBMIT`; the server keeps it private until both plans are ready to resolve.
-- The player-facing sequence is Dice Roll, Line Generation, Drawing, Reveal, First Strike, Charges / Solar Powers, and Turn Resolution.
+- The player-facing sequence is Dice Roll, Line Generation, Building, Reveal, First Strike, Charges / Solar Powers, and Turn Resolution. Building is the player-facing name for the internal Drawing phase (`build.drawing`).
 - Damage and healing resolve simultaneously during Turn Resolution before the server checks victory and advances the match.
 
 ## Play Modes

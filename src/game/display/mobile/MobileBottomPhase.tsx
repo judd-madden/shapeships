@@ -27,7 +27,7 @@ export function MobileBottomPhase({ vm, mainPhaseControl, onUndoActions }: Mobil
         </p>
         {vm.canUndoActions ? (
           <HoverTextLabel
-            text="Reset your actions from this Drawing phase"
+            text="Reset your actions from this Building phase"
             placement="top"
             renderTrigger={(triggerProps) => (
               <button

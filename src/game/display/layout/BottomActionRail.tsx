@@ -42,7 +42,7 @@ export function BottomActionRail({ vm, actions, mainPhaseControl }: BottomAction
           >
             <AnimatedEllipsisText text={vm.subphaseSubheading} />{vm.canUndoActions && (
               <HoverTextLabel
-                text="Reset your actions from this Drawing phase"
+                text="Reset your actions from this Building phase"
                 placement="bottom"
                 renderTrigger={(triggerProps) => (
                   <button

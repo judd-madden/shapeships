@@ -17,7 +17,7 @@ const SUBPHASE_LABEL_OVERRIDES: Record<string, string> = {
   'setup.species_selection': 'Species Selection',
   'build.dice_roll': 'Dice Roll',
   'build.line_generation': 'Line Generation',
-  'build.drawing': 'Drawing',
+  'build.drawing': 'Building',
   'battle.reveal': 'Reveal',
   'battle.first_strike': 'First Strike',
   'battle.charge_declaration': 'Charges',
@@ -33,7 +33,7 @@ export type RuntimePhaseRow = {
 export const RUNTIME_PHASE_ROWS: readonly RuntimePhaseRow[] = [
   { key: 'build.dice_roll', label: '1 Dice Roll & Dice Manipulation', group: 'build' },
   { key: 'build.line_generation', label: '2 Line Generation', group: 'build' },
-  { key: 'build.drawing', label: '3 Drawing', group: 'build' },
+  { key: 'build.drawing', label: '3 Building', group: 'build' },
   { key: 'battle.reveal', label: '4 Reveal', group: 'battle' },
   { key: 'battle.first_strike', label: '5 First Strike', group: 'battle' },
   { key: 'battle.charge_declaration', label: '6 Charges / Solar Powers', group: 'battle' },
@@ -147,7 +147,7 @@ export function derivePhasePresentation(args: {
 
   if (args.isSpectator) {
     return args.phaseKey === 'build.drawing'
-      ? { title: 'Drawing', titleSuffix: null, subheading: 'Players are drawing ships' }
+      ? { title: 'Building', titleSuffix: null, subheading: 'Players are building ships' }
       : {
           title: getSubphaseLabelFromPhaseKey(args.phaseKey),
           titleSuffix: null,
@@ -173,9 +173,9 @@ export function derivePhasePresentation(args: {
         ? {
             title: String(committed.ordinary),
             titleSuffix: withJoining('lines saved', committed.joining),
-            subheading: 'Opponent drawing...',
+            subheading: 'Opponent building...',
           }
-        : { title: 'Drawing', titleSuffix: null, subheading: 'Opponent drawing...' };
+        : { title: 'Building', titleSuffix: null, subheading: 'Opponent building...' };
     }
 
     const isActiveDrawingStage =
@@ -191,7 +191,7 @@ export function derivePhasePresentation(args: {
                 ? 'You have powers available'
                 : 'Spend lines to build ships',
           }
-        : { title: 'Drawing', titleSuffix: null, subheading: blank };
+        : { title: 'Building', titleSuffix: null, subheading: blank };
     }
 
     const economy = args.drawingEconomy;
@@ -206,7 +206,7 @@ export function derivePhasePresentation(args: {
       };
     }
 
-    return { title: 'Drawing', titleSuffix: null, subheading: blank };
+    return { title: 'Building', titleSuffix: null, subheading: blank };
   }
 
   if (args.phaseKey === 'battle.first_strike' || args.phaseKey === 'battle.charge_declaration') {

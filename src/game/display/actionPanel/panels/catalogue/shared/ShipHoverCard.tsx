@@ -202,7 +202,7 @@ function EligibilityFooter({
         <p
           className="font-medium leading-[12px] relative shrink-0 text-[var(--shapeships-grey-50)] text-[15px] text-nowrap"
         >
-          Build in Drawing Phase
+          Available in Building Phase
         </p>
       );
     }

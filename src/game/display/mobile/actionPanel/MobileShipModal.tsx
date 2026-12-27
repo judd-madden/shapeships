@@ -254,7 +254,7 @@ function MobileShipModalFooter({
         return null;
       }
 
-      return <UnavailableText>Build in Drawing Phase</UnavailableText>;
+      return <UnavailableText>Available in Building Phase</UnavailableText>;
     }
 
     if (eligibility.state === 'RULE_RESTRICTED') {
