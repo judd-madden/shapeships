@@ -289,7 +289,7 @@ export function ChooseSpeciesStage({
             <SpeciesCardButton
               speciesId="human"
               title="HUMAN"
-              blurbLines={['Metal. Explosions. Expansion.', 'Onward and upward.']}
+              blurbLines={['Use geometric ships to conquer your opponent.']}
               backgroundClassName="bg-[var(--shapeships-pastel-blue)]"
               icon={<BlackCarrierIcon className="w-[58px] h-[50px]" color="black" />}
               selected={vm.selectedSpecies === 'human'}
@@ -299,7 +299,7 @@ export function ChooseSpeciesStage({
             <SpeciesCardButton
               speciesId="xenite"
               title="XENITE"
-              blurbLines={['Swarm. Queen. Hive.', 'Always growing.']}
+              blurbLines={['Use letter-based ships to swarm your opponent.']}
               backgroundClassName="bg-[var(--shapeships-pastel-green)]"
               icon={<BlackXeniteIcon className="w-[42px] h-[42px]" color="black" />}
               selected={vm.selectedSpecies === 'xenite'}
@@ -309,7 +309,7 @@ export function ChooseSpeciesStage({
             <SpeciesCardButton
               speciesId="centaur"
               title="CENTAUR"
-              blurbLines={['Power. Timing. Domination.', 'Cull the weak.']}
+              blurbLines={['Use circular ships to crush your opponent.']}
               backgroundClassName="bg-[var(--shapeships-pastel-red)]"
               icon={<BlackShipOfWisdomIcon className="w-[59px] h-[59px]" color="black" />}
               selected={vm.selectedSpecies === 'centaur'}
@@ -319,7 +319,7 @@ export function ChooseSpeciesStage({
             <SpeciesCardButton
               speciesId="ancient"
               title="ANCIENT"
-              blurbLines={['Energy. Solar Powers.', 'Ever present.']}
+              blurbLines={['Use glyphs and Solar Powers to silence your opponent.']}
               backgroundClassName="bg-[var(--shapeships-pastel-purple)]"
               icon={<BlackMercuryCoreIcon className="w-[32px] h-[61px]" color="black" />}
               selected={vm.selectedSpecies === 'ancient'}
