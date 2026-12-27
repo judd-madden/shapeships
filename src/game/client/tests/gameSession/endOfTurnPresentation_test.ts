@@ -3,6 +3,8 @@ declare const Deno: { test(name: string, fn: () => void | Promise<void>): void }
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useShipEffectPresentation } from '../../gameSession/clienteffects/useShipEffectPresentation';
 import { useGameSound } from '../../audio/useGameSound';
+import { getAudioLevelsStore, levelToGain } from '../../preferences/audioLevels';
+import { getPlayerPreferencesStore } from '../../preferences/playerPreferences';
 import { usePollingEffect } from '../../gameSession/clienteffects/useNetworkingEffects';
 import type { ShipEffectAudioVm } from '../../gameSession/types';
 
@@ -53,6 +55,8 @@ beforeEach(() => {
   vi.stubGlobal('window', { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout,
     addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal('Audio', AudioDouble);
+  getAudioLevelsStore().setLevel('sound', 100);
+  getPlayerPreferencesStore().setPreference('soundEnabled', true);
 });
 afterEach(() => { effectsHarness.reset(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -61,6 +65,39 @@ function fastAudioInput() {
     diceSoundSchedule: null as import('../../gameSession/clienteffects/turnPhasePresentationTiming').TurnDiceSoundSchedule | null };
 }
 const fastAudioSchedule = () => ({ key: 'g::turn::2', cueAtMs: 620, rollAtMs: 900, settledAtMs: 1400 });
+it('applies the current Sound gain at actual cue playback and updates a playing cue without rendering', async () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
+  read(); input.diceSoundSchedule = fastAudioSchedule(); read();
+  getAudioLevelsStore().setLevel('sound', 60);
+  audioInstances[0].play.mockImplementationOnce(() => {
+    expect(audioInstances[0].volume).toBeCloseTo(levelToGain(60)); return Promise.resolve();
+  });
+  await vi.advanceTimersByTimeAsync(620);
+  getAudioLevelsStore().setLevel('sound', 30);
+  expect(audioInstances[0].volume).toBeCloseTo(levelToGain(30));
+  expect(audioInstances[0].play).toHaveBeenCalledOnce();
+  getPlayerPreferencesStore().setPreference('soundEnabled', false);
+  getAudioLevelsStore().setLevel('sound', 100);
+  expect(audioInstances[0].volume).toBeCloseTo(levelToGain(30));
+});
+it('restores the newest gain after an awaited first-interaction unlock', async () => {
+  getAudioLevelsStore().setLevel('sound', 60);
+  effectsHarness.render(() => useGameSound(fastAudioInput()));
+  let resolve!: () => void;
+  audioInstances[0].play.mockReturnValueOnce(new Promise<void>((yes) => { resolve = yes; }));
+  const interaction = vi.mocked(window.addEventListener).mock.calls.find(([type]) => type === 'pointerdown')![1] as () => void;
+  interaction(); expect(audioInstances[0].muted).toBe(true); expect(audioInstances[0].volume).toBe(0);
+  getAudioLevelsStore().setLevel('sound', 35); resolve(); await Promise.resolve();
+  expect(audioInstances[0].muted).toBe(false);
+  expect(audioInstances[0].volume).toBeCloseTo(levelToGain(35));
+});
+it('does not update inactive cues and removes the level subscription during cleanup', () => {
+  const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input)); read();
+  input.active = false; read(); const volume = audioInstances[0].volume;
+  getAudioLevelsStore().setLevel('sound', 30); expect(audioInstances[0].volume).toBe(volume);
+  input.active = true; read(); effectsHarness.reset();
+  getAudioLevelsStore().setLevel('sound', 50); expect(audioInstances[0].volume).toBe(volume);
+});
 it('R2 suppresses publication only after the scheduled Fast cue actually starts', async () => {
   const input = fastAudioInput(); const read = () => effectsHarness.render(() => useGameSound(input));
   read(); input.diceSoundSchedule = fastAudioSchedule(); read();

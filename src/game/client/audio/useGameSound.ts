@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { getSoundManifestEntry, type SoundCueId } from './soundManifest';
+import { getAudioLevelsStore, levelToGain } from '../preferences/audioLevels';
+import { getPlayerPreference } from '../preferences/playerPreferences';
 import type { TurnDiceSoundSchedule } from '../gameSession/clienteffects/turnPhasePresentationTiming';
 import type { ShipEffectAudioVm } from '../gameSession/types';
 
@@ -37,6 +39,19 @@ export function useGameSound({
   const playingOwnerByCueRef = useRef<Partial<Record<SoundCueId, 'effect' | 'ordinary'>>>({});
   const effectScopeRef = useRef<string | null>(null);
   const observedEffectImpactRef = useRef<string | null>(null);
+
+  function applySoundLevel(audio: HTMLAudioElement): void {
+    try { audio.volume = levelToGain(getAudioLevelsStore().getSnapshot().sound); }
+    catch { /* Read-only volume and media failures never interrupt presentation. */ }
+  }
+
+  useEffect(() => getAudioLevelsStore().subscribe('sound', () => {
+    const latest = latestDiceAudioRef.current;
+    if (!getPlayerPreference('soundEnabled') || !latest.enabled || !latest.active) return;
+    for (const audio of Object.values(audioByCueIdRef.current)) {
+      if (audio) applySoundLevel(audio);
+    }
+  }), []);
 
   function getOrCreateAudio(cueId: SoundCueId): HTMLAudioElement | null {
     const existingAudio = audioByCueIdRef.current[cueId];
@@ -113,7 +128,6 @@ export function useGameSound({
     }
 
     const previousMuted = audio.muted;
-    const previousVolume = audio.volume;
 
     try {
       audio.muted = true;
@@ -127,7 +141,7 @@ export function useGameSound({
       // Browser autoplay restrictions should fail quietly.
     } finally {
       audio.muted = previousMuted;
-      audio.volume = previousVolume;
+      applySoundLevel(audio);
     }
   }
 
@@ -168,6 +182,7 @@ export function useGameSound({
       }
 
       try {
+        applySoundLevel(audio);
         void audio.play().then(() => playback?.onStarted?.()).catch(() => {
           // Browser autoplay restrictions should fail quietly; R2 may still use the publication cue.
         });

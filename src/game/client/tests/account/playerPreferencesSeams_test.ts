@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { PLAYER_PREFERENCE_DEFAULTS } from '../../preferences/playerPreferences';
+import { createAudioLevelsStore } from '../../preferences/audioLevels';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPlayerPreferencesStore, PLAYER_PREFERENCE_STORAGE_KEYS as keys } from '../../preferences/playerPreferences';
 import { cleanup, envelope, harness, memoryStorage, entry, json, SESSION_TOKEN, TOKEN, putBodies } from './fixtures';
@@ -7,6 +8,19 @@ import { cleanup, envelope, harness, memoryStorage, entry, json, SESSION_TOKEN, 
 afterEach(cleanup);
 
 describe('player preference account seams', () => {
+  it('keeps device levels out of account patches and preserves them during hydration', async () => {
+    vi.useFakeTimers(); const h = harness();
+    const levels = createAudioLevelsStore({ storage: h.storage, eventTarget: null });
+    try {
+      await h.signIn(); levels.setLevel('music', 30); levels.setLevel('sound', 60);
+      await vi.advanceTimersByTimeAsync(301); expect(putBodies(h.fetchMock)).toEqual([]);
+      h.preferences.applyExternalSnapshot({ ...PLAYER_PREFERENCE_DEFAULTS, musicEnabled: false });
+      expect(levels.getSnapshot()).toEqual({ music: 30, sound: 60 });
+      expect(Object.keys(PLAYER_PREFERENCE_DEFAULTS)).toEqual([
+        'soundEnabled', 'fastModeEnabled', 'chatMinimized', 'battleLogPreferred', 'musicEnabled',
+      ]);
+    } finally { levels.dispose(); }
+  });
   it('Fast joins five-key account hydration, deliberate patches and the claim request', async () => {
     vi.useFakeTimers(); const h = harness();
     expect(Object.keys(PLAYER_PREFERENCE_DEFAULTS)).toHaveLength(5);

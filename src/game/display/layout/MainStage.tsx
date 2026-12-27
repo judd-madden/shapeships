@@ -46,9 +46,7 @@ interface MainStageProps {
   missionChallenge: GameSessionViewModel['missionChallenge'];
   winStreak: GameSessionViewModel['winStreak'];
   actions: GameSessionActions;
-  soundEnabled: boolean;
   fastModeEnabled: boolean;
-  onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
   onReturnToMainMenu: () => void;
   onOpenShipPowers: () => void;
@@ -75,9 +73,7 @@ export function MainStage({
   missionChallenge,
   winStreak,
   actions,
-  soundEnabled,
   fastModeEnabled,
-  onSoundEnabledChange,
   onFastModeEnabledChange,
   onReturnToMainMenu,
   onOpenShipPowers
@@ -480,9 +476,7 @@ export function MainStage({
             missionSucceeded={missionChallenge?.result?.missionSucceeded === true}
             showPostgameChallengeAction={canShowPostgameMissionChallengeAction}
             onTogglePostgameChallenge={handleTogglePostgameMissionChallenge}
-            soundEnabled={soundEnabled}
             fastModeEnabled={fastModeEnabled}
-            onSoundEnabledChange={onSoundEnabledChange}
             onFastModeEnabledChange={onFastModeEnabledChange}
             onReturnToMainMenu={onReturnToMainMenu}
             showChallengeAction={canShowMissionChallengeAction}

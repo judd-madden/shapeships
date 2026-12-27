@@ -1,6 +1,6 @@
 import { useId, useState, type ComponentType, type Ref } from 'react';
-import { usePlayerPreference } from '../../../game/client/preferences/usePlayerPreference';
-import { setPreference } from '../../../game/client/preferences/playerPreferences';
+import { useAudioChannel } from '../../../game/client/audio/useAudioChannel';
+import { AudioVolumeControl } from '../../ui/primitives/controls/AudioVolumeControl';
 import { BarChartIcon } from '../../ui/primitives/icons/BarChartIcon';
 import { ExitToAppIcon } from '../../ui/primitives/icons/ExitToAppIcon';
 import { OnlineStatusIcon } from '../../ui/primitives/icons/OnlineStatusIcon';
@@ -91,8 +91,9 @@ interface MenuProfileRailProps {
 }
 
 export function MenuProfileRail({ identity, onChangeName, onLogout, onClaimName, claimNameOpen = false, profileRef }: MenuProfileRailProps) {
-  const musicEnabled = usePlayerPreference('musicEnabled');
-  const soundEnabled = usePlayerPreference('soundEnabled');
+  const music = useAudioChannel('music');
+  const sound = useAudioChannel('sound');
+  const slidersAvailable = music.slidersAvailable;
   const claimed = identity.status === 'claimed';
 
   return (
@@ -128,23 +129,40 @@ export function MenuProfileRail({ identity, onChangeName, onLogout, onClaimName,
               </>
             )}
           </div>
-          <div aria-hidden="true" className="h-[54px] w-px bg-shapeships-grey-70 min-[400px]:max-xl:h-[42px] xl:mx-[40px] xl:h-[52px] xl:w-[2px]" />
-          <div className="flex items-center justify-center gap-[24px] xl:gap-[36px]">
-            <RailAction
-              label="Music"
-              icon={musicEnabled ? VolumeUpIcon : VolumeOffIcon}
-              color={musicEnabled ? 'text-shapeships-white' : 'text-shapeships-grey-50'}
-              pressed={musicEnabled}
-              onClick={() => setPreference('musicEnabled', !musicEnabled)}
-            />
-            <RailAction
-              label="Sound"
-              icon={soundEnabled ? VolumeUpIcon : VolumeOffIcon}
-              color={soundEnabled ? 'text-shapeships-white' : 'text-shapeships-grey-50'}
-              pressed={soundEnabled}
-              onClick={() => setPreference('soundEnabled', !soundEnabled)}
-            />
-          </div>
+          <div aria-hidden="true" className={slidersAvailable
+            ? 'h-auto w-px self-stretch bg-shapeships-grey-70 xl:mx-[40px] xl:h-[52px] xl:w-[2px] xl:self-center'
+            : 'h-[54px] w-px bg-shapeships-grey-70 min-[400px]:max-xl:h-[42px] xl:mx-[40px] xl:h-[52px] xl:w-[2px]'} />
+          {slidersAvailable ? (
+            <div className="flex flex-col items-start justify-center gap-[4px] sm:flex-row sm:gap-[32px]">
+              {[{ label: 'Music', channel: music }, { label: 'Sound', channel: sound }].map(({ label, channel }) => (
+                <AudioVolumeControl
+                  key={label} label={label} enabled={channel.enabled} value={channel.value}
+                  onToggle={channel.toggle} onValueChange={channel.setValue}
+                  onGestureStart={channel.beginGesture} onGestureEnd={channel.endGesture} onGestureCancel={channel.cancelGesture}
+                  iconClassName="size-[20px] md:size-[24px]" gapClassName="gap-[6px]"
+                  labelClassName="text-[14px] font-normal leading-none md:text-[16px] xl:text-[18px]"
+                  sliderClassName="h-[28px] w-[121px] sm:w-[104px]"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-[24px] xl:gap-[36px]">
+              <RailAction
+                label="Music"
+                icon={music.enabled ? VolumeUpIcon : VolumeOffIcon}
+                color={music.enabled ? 'text-shapeships-white' : 'text-shapeships-grey-50'}
+                pressed={music.enabled}
+                onClick={music.toggle}
+              />
+              <RailAction
+                label="Sound"
+                icon={sound.enabled ? VolumeUpIcon : VolumeOffIcon}
+                color={sound.enabled ? 'text-shapeships-white' : 'text-shapeships-grey-50'}
+                pressed={sound.enabled}
+                onClick={sound.toggle}
+              />
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -1,7 +1,6 @@
 import type { ActionPanelViewModel, GameSessionActions, GameSessionViewModel, TurnPhasePresentationVm, TurnPhaseVm } from '../../../client/useGameSession';
-import { AudioToggle, Checkbox, GameMenuButton } from '../../../../components/ui/primitives';
-import { usePlayerPreference } from '../../../client/preferences/usePlayerPreference';
-import { getPlayerPreference, setPreference } from '../../../client/preferences/playerPreferences';
+import { AudioToggle, AudioVolumeControl, Checkbox, GameMenuButton } from '../../../../components/ui/primitives';
+import { useAudioChannel } from '../../../client/audio/useAudioChannel';
 import { ChallengeIcon } from '../../../../components/ui/primitives/icons/ChallengeIcon';
 import { MobileTakeoverShell } from './MobileTakeoverShell';
 import { isShipPowersButtonShown } from '../../shipPowers/shipPowersLayout';
@@ -20,11 +19,8 @@ interface MobileMenuTakeoverProps {
   onOpenShipPowers: () => void;
   onClose: () => void;
   onReturnToMainMenu: () => void;
-  soundEnabled: boolean;
   fastModeEnabled: boolean;
-  onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
-  onToggleSound: () => void;
   onToggleFastMode: () => void;
 }
 
@@ -68,13 +64,13 @@ export function MobileMenuTakeover({
   onOpenShipPowers,
   onClose,
   onReturnToMainMenu,
-  soundEnabled,
   fastModeEnabled,
   onFastModeEnabledChange,
-  onToggleSound,
   onToggleFastMode,
 }: MobileMenuTakeoverProps) {
-  const musicEnabled = usePlayerPreference('musicEnabled');
+  const music = useAudioChannel('music');
+  const sound = useAudioChannel('sound');
+  const slidersAvailable = music.slidersAvailable;
   const dangerAction = vm.canAbortGame
     ? {
         disabled: false,
@@ -166,21 +162,37 @@ export function MobileMenuTakeover({
           </div>
         </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-[26px] gap-y-[12px] mb-[24px]">
-            <AudioToggle
-              label="Music"
-              enabled={musicEnabled}
-              onToggle={() => setPreference('musicEnabled', !getPlayerPreference('musicEnabled'))}
-              gapClassName="gap-[7px]"
-              labelClassName="text-[16px] font-bold leading-none"
-            />
-            <AudioToggle
-              label="Sound"
-              enabled={soundEnabled}
-              onToggle={onToggleSound}
-              gapClassName="gap-[7px]"
-              labelClassName="text-[16px] font-bold leading-none"
-            />
+          <div className={slidersAvailable ? 'mb-[24px] flex flex-col items-center justify-center gap-y-[12px]' : 'flex flex-wrap items-center justify-center gap-x-[26px] gap-y-[12px] mb-[24px]'}>
+            {slidersAvailable ? (
+              <div className="flex items-center justify-center gap-[32px]">
+                {[{ label: 'Music', channel: music }, { label: 'Sound', channel: sound }].map(({ label, channel }) => (
+                  <AudioVolumeControl
+                    key={label} label={label} enabled={channel.enabled} value={channel.value}
+                    onToggle={channel.toggle} onValueChange={channel.setValue}
+                    onGestureStart={channel.beginGesture} onGestureEnd={channel.endGesture} onGestureCancel={channel.cancelGesture}
+                    iconClassName="size-[24px]" gapClassName="gap-[7px]"
+                    labelClassName="text-[18px] font-normal leading-none" sliderClassName="h-[36px] w-[104px]"
+                  />
+                ))}
+              </div>
+            ) : (
+              <>
+                <AudioToggle
+                  label="Music"
+                  enabled={music.enabled}
+                  onToggle={music.toggle}
+                  gapClassName="gap-[7px]"
+                  labelClassName="text-[16px] font-bold leading-none"
+                />
+                <AudioToggle
+                  label="Sound"
+                  enabled={sound.enabled}
+                  onToggle={sound.toggle}
+                  gapClassName="gap-[7px]"
+                  labelClassName="text-[16px] font-bold leading-none"
+                />
+              </>
+            )}
             <MobilePreferenceToggle
               label="Fast Mode"
               checked={fastModeEnabled}

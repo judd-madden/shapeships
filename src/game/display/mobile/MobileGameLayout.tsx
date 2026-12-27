@@ -71,11 +71,8 @@ interface MobileGameLayoutProps {
   firstTurnBuildHelperEligible?: boolean;
   firstTurnBuildHelperDismissSignal?: number;
   onFirstTurnBuildHelperDismiss?: () => void;
-  soundEnabled: boolean;
   fastModeEnabled: boolean;
-  onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
-  onToggleSound: () => void;
   onToggleFastMode: () => void;
   onReturnToMainMenu: () => void;
 }
@@ -134,11 +131,8 @@ export function MobileGameLayout({
   firstTurnBuildHelperEligible = false,
   firstTurnBuildHelperDismissSignal = 0,
   onFirstTurnBuildHelperDismiss,
-  soundEnabled,
   fastModeEnabled,
-  onSoundEnabledChange,
   onFastModeEnabledChange,
-  onToggleSound,
   onToggleFastMode,
   onReturnToMainMenu,
 }: MobileGameLayoutProps) {
@@ -1024,11 +1018,8 @@ export function MobileGameLayout({
                 onOpenShipPowers={handleOpenShipPowers}
                 onClose={handleReturnToBoard}
                 onReturnToMainMenu={onReturnToMainMenu}
-                soundEnabled={soundEnabled}
                 fastModeEnabled={fastModeEnabled}
-                onSoundEnabledChange={onSoundEnabledChange}
                 onFastModeEnabledChange={onFastModeEnabledChange}
-                onToggleSound={onToggleSound}
                 onToggleFastMode={onToggleFastMode}
               />
             )}

@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { createMusicController, type MusicAudio } from '../../audio/music/musicController';
 import { createPlayerPreferencesStore, PLAYER_PREFERENCE_STORAGE_KEYS } from '../../preferences/playerPreferences';
+import { AUDIO_LEVEL_STORAGE_KEYS, createAudioLevelsStore } from '../../preferences/audioLevels';
 
 export class FakeMusicAudio extends EventTarget implements MusicAudio {
   sources: string[] = [];
@@ -11,6 +12,8 @@ export class FakeMusicAudio extends EventTarget implements MusicAudio {
   currentTime = 0;
   paused = true;
   writableVolume = true;
+  selectorLocked = false;
+  matches(selector: string): boolean { return selector === ':volume-locked' && this.selectorLocked; }
   constructor(writableVolume: boolean) {
     super();
     this.writableVolume = writableVolume;
@@ -44,12 +47,17 @@ export function deferredPlay() {
   return { promise, resolve, reject };
 }
 
-export function musicHarness({ enabled = true, writableVolume = true, preferences: suppliedPreferences }: {
+export function musicHarness({ enabled = true, writableVolume = true, selectorLocked = false, storedLevel = 100, preferences: suppliedPreferences }: {
   enabled?: boolean;
   writableVolume?: boolean;
+  selectorLocked?: boolean;
+  storedLevel?: number;
   preferences?: ReturnType<typeof createPlayerPreferencesStore>;
 } = {}) {
-  const data = new Map([[PLAYER_PREFERENCE_STORAGE_KEYS.musicEnabled, String(enabled)]]);
+  const data = new Map([
+    [PLAYER_PREFERENCE_STORAGE_KEYS.musicEnabled, String(enabled)],
+    [AUDIO_LEVEL_STORAGE_KEYS.music, String(storedLevel)],
+  ]);
   const storage: Storage = {
     get length() { return data.size; },
     key: (index) => [...data.keys()][index] ?? null,
@@ -59,7 +67,9 @@ export function musicHarness({ enabled = true, writableVolume = true, preference
     clear: () => data.clear(),
   };
   const preferences = suppliedPreferences ?? createPlayerPreferencesStore({ storage, eventTarget: null });
+  const levels = createAudioLevelsStore({ storage, eventTarget: null });
   const audio = new FakeMusicAudio(writableVolume);
+  audio.selectorLocked = selectorLocked;
   const document = new FakeDocument();
   // Explicit queue lets reporting tests distinguish microtasks from fade timers.
   const microtasks: Array<() => void> = [];
@@ -73,7 +83,7 @@ export function musicHarness({ enabled = true, writableVolume = true, preference
     queueMicrotask: (callback: () => void) => { microtasks.push(callback); },
     navigator, MediaMetadata,
   };
-  const controller = createMusicController({ audio, document, window: browser, preferences });
+  const controller = createMusicController({ audio, document, window: browser, preferences, levels });
   function flushReports() { microtasks.splice(0).forEach((callback) => callback()); }
   async function settle() { await Promise.resolve(); }
   async function advance(ms: number) { await vi.advanceTimersByTimeAsync(ms); }
@@ -85,8 +95,8 @@ export function musicHarness({ enabled = true, writableVolume = true, preference
     await advance(500);
   }
   return {
-    audio, document, preferences, controller, browser, microtasks,
+    audio, document, preferences, levels, controller, browser, microtasks,
     flushReports, settle, advance, start,
-    dispose() { controller.dispose(); if (!suppliedPreferences) preferences.dispose(); },
+    dispose() { controller.dispose(); levels.dispose(); if (!suppliedPreferences) preferences.dispose(); },
   };
 }

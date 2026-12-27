@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUSIC_MANIFEST } from '../../audio/music/musicManifest';
 import { PLAYER_PREFERENCE_DEFAULTS } from '../../preferences/playerPreferences';
+import { levelToGain } from '../../preferences/audioLevels';
 import { deferredPlay, musicHarness } from './musicHarness';
 
 const harnesses: ReturnType<typeof musicHarness>[] = [];
@@ -17,6 +18,74 @@ afterEach(() => {
 });
 
 describe('music controller', () => {
+  it.each([true, false])('initializes saved gain before any enable event (enabled=%s)', async (enabled) => {
+    const h = setup({ storedLevel: 30, enabled });
+    expect(h.audio.volume).toBeCloseTo(levelToGain(30));
+    h.controller.reportScene('menu'); h.flushReports(); h.document.activate();
+    if (!enabled) h.preferences.setPreference('musicEnabled', true);
+    await h.settle(); await h.advance(250);
+    expect(h.audio.volume).toBeCloseTo(levelToGain(30) * 0.5);
+    await h.advance(250); expect(h.audio.volume).toBeCloseTo(levelToGain(30));
+  });
+
+  it('scales start, switch out and switch in envelopes at level 50', async () => {
+    const h = setup({ storedLevel: 50 }); await h.start();
+    expect(h.audio.volume).toBeCloseTo(levelToGain(50));
+    h.controller.reportScene('game', 'g'); h.controller.reportGame('g', { role: 'player', species: 'xenite' });
+    h.flushReports(); await h.advance(500);
+    expect(h.audio.volume).toBeCloseTo(levelToGain(50) * 0.5);
+    await h.advance(500); expect(h.audio.volume).toBe(0);
+    await h.advance(250); expect(h.audio.volume).toBeCloseTo(levelToGain(50) * 0.5);
+    await h.advance(250); expect(h.audio.volume).toBeCloseTo(levelToGain(50));
+  });
+
+  it('applies a new gain immediately without changing fade position or duration', async () => {
+    const h = setup({ storedLevel: 50 });
+    h.controller.reportScene('menu'); h.document.activate(); await h.settle(); await h.advance(200);
+    h.levels.setLevel('music', 30); expect(h.audio.volume).toBeCloseTo(levelToGain(30) * 0.4);
+    await h.advance(300); expect(h.audio.volume).toBeCloseTo(levelToGain(30));
+  });
+
+  it('ignores level changes while off and fades out at the previously accepted gain', async () => {
+    const h = setup({ storedLevel: 30 }); await h.start();
+    h.preferences.setPreference('musicEnabled', false); await h.advance(250);
+    const fadingVolume = h.audio.volume;
+    h.levels.setLevel('music', 100); expect(h.audio.volume).toBe(fadingVolume);
+    await h.advance(250); expect(h.audio.volume).toBeCloseTo(levelToGain(30) * 0.5);
+    await h.advance(500); expect(h.audio.src).toBe('');
+  });
+
+  it('reads current gain when re-enabled during an off fade', async () => {
+    const h = setup({ storedLevel: 60 }); await h.start();
+    h.preferences.setPreference('musicEnabled', false); await h.advance(400);
+    h.levels.setLevel('music', 30); h.preferences.setPreference('musicEnabled', true);
+    expect(h.audio.volume).toBeCloseTo(levelToGain(30) * 0.6);
+    await h.advance(500); expect(h.audio.volume).toBeCloseTo(levelToGain(30));
+    expect(h.audio.play).toHaveBeenCalledOnce();
+  });
+
+  it('uses instant cuts for a selector-locked element that accepts synchronous writes', async () => {
+    const h = setup({ selectorLocked: true }); await h.start();
+    h.controller.reportScene('game', 'g'); h.controller.reportGame('g', { role: 'player', species: 'ancient' });
+    h.flushReports(); expect(h.audio.src).toBe(MUSIC_MANIFEST.ancient.src);
+    h.preferences.setPreference('musicEnabled', false);
+    expect(h.audio.src).toBe(''); expect(h.audio.paused).toBe(true); expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps touch retry armed after raising muted Music when play is refused', async () => {
+    const h = setup({ enabled: false, storedLevel: 60 });
+    h.controller.reportScene('menu'); h.document.activate('pointerup', 'touch');
+    h.audio.play.mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'));
+    h.levels.setLevel('music', 30); h.preferences.setPreference('musicEnabled', true); await h.settle();
+    h.document.activate('pointerup', 'touch'); await h.settle(); await h.advance(500);
+    expect(h.audio.play).toHaveBeenCalledTimes(2); expect(h.audio.volume).toBeCloseTo(levelToGain(30));
+  });
+
+  it('unsubscribes from levels on disposal', async () => {
+    const h = setup(); await h.start(); h.controller.dispose(); const volume = h.audio.volume;
+    h.levels.setLevel('music', 20); expect(h.audio.volume).toBe(volume);
+  });
+
   it('does not set a source or play before activation, even after preference hydration', async () => {
     const h = setup();
     h.controller.reportScene('menu');

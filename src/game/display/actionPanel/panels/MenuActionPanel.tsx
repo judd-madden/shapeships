@@ -4,9 +4,8 @@
  * Displays in-progress game menu with draw offer and resign options
  */
 
-import { AudioToggle, Checkbox } from '../../../../components/ui/primitives';
-import { usePlayerPreference } from '../../../client/preferences/usePlayerPreference';
-import { setPreference } from '../../../client/preferences/playerPreferences';
+import { AudioToggle, AudioVolumeControl, Checkbox } from '../../../../components/ui/primitives';
+import { useAudioChannel } from '../../../client/audio/useAudioChannel';
 import { GameMenuButton } from '../../../../components/ui/primitives/buttons/GameMenuButton';
 import { ChallengeIcon } from '../../../../components/ui/primitives/icons/ChallengeIcon';
 
@@ -26,9 +25,7 @@ interface MenuActionPanelProps {
   onReturnToMainMenu: () => void;
   showChallengeAction: boolean;
   onOpenChallenge?: () => void;
-  soundEnabled: boolean;
   fastModeEnabled: boolean;
-  onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
 }
 
@@ -48,12 +45,12 @@ export function MenuActionPanel({
   onReturnToMainMenu,
   showChallengeAction,
   onOpenChallenge,
-  soundEnabled,
   fastModeEnabled,
-  onSoundEnabledChange,
   onFastModeEnabledChange,
 }: MenuActionPanelProps) {
-  const musicEnabled = usePlayerPreference('musicEnabled');
+  const music = useAudioChannel('music');
+  const sound = useAudioChannel('sound');
+  const slidersAvailable = music.slidersAvailable;
   const dangerAction = canAbortGame
     ? {
         disabled: false,
@@ -75,11 +72,11 @@ export function MenuActionPanel({
           {title}
         </p>
 
-        <p className="relative mt-[20px] shrink-0 text-center text-[16px] font-bold leading-[normal] text-white">
+        <p className={`relative ${slidersAvailable ? 'mt-[12px] 2xl:mt-[20px]' : 'mt-[20px]'} shrink-0 text-center text-[16px] font-bold leading-[normal] text-white`}>
           {subtitle}
         </p>
 
-        <div className="content-stretch relative mt-[20px] flex w-full shrink-0 items-center justify-center gap-[20px] pt-[8px]">
+        <div className={`content-stretch relative ${slidersAvailable ? 'mt-[12px] 2xl:mt-[20px]' : 'mt-[20px]'} flex w-full shrink-0 items-center justify-center gap-[20px] pt-[8px]`}>
           {isSpectator ? (
             <>
               {showShipPowers && (
@@ -132,21 +129,35 @@ export function MenuActionPanel({
           )}
         </div>
 
-        <div className="mt-[32px] flex items-center justify-center gap-[32px]">
-          <AudioToggle
-            enabled={musicEnabled}
-            onToggle={() => setPreference('musicEnabled', !musicEnabled)}
-            label="Music"
-            gapClassName="gap-[4px] sm:gap-[6px]"
-            labelClassName="text-[18px] font-bold leading-none"
-          />
-          <AudioToggle
-            enabled={soundEnabled}
-            onToggle={() => onSoundEnabledChange(!soundEnabled)}
-            label="Sound"
-            gapClassName="gap-[4px] sm:gap-[6px]"
-            labelClassName="text-[18px] font-bold leading-none"
-          />
+        <div className={`${slidersAvailable ? 'mt-[20px] 2xl:mt-[32px]' : 'mt-[32px]'} flex items-center justify-center gap-[32px]`}>
+          {slidersAvailable ? (
+            [{ label: 'Music', channel: music }, { label: 'Sound', channel: sound }].map(({ label, channel }) => (
+              <AudioVolumeControl
+                key={label} label={label} enabled={channel.enabled} value={channel.value}
+                onToggle={channel.toggle} onValueChange={channel.setValue}
+                onGestureStart={channel.beginGesture} onGestureEnd={channel.endGesture} onGestureCancel={channel.cancelGesture}
+                iconClassName="size-[24px]" gapClassName="gap-[6px]"
+                labelClassName="text-[18px] font-normal leading-none" sliderClassName="h-[28px] w-[150px]"
+              />
+            ))
+          ) : (
+            <>
+              <AudioToggle
+                enabled={music.enabled}
+                onToggle={music.toggle}
+                label="Music"
+                gapClassName="gap-[4px] sm:gap-[6px]"
+                labelClassName="text-[18px] font-bold leading-none"
+              />
+              <AudioToggle
+                enabled={sound.enabled}
+                onToggle={sound.toggle}
+                label="Sound"
+                gapClassName="gap-[4px] sm:gap-[6px]"
+                labelClassName="text-[18px] font-bold leading-none"
+              />
+            </>
+          )}
           <Checkbox
             checked={fastModeEnabled}
             onChange={onFastModeEnabledChange}

@@ -276,16 +276,8 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
     vm.board.mode === 'choose_species'
   ) ? vm.board : null;
 
-  function setSoundEnabled(enabled: boolean) {
-    setPreference('soundEnabled', enabled);
-  }
-
   function setFastModeEnabled(enabled: boolean) {
     setPreference('fastModeEnabled', enabled);
-  }
-
-  function toggleSound() {
-    setSoundEnabled(!getPlayerPreference('soundEnabled'));
   }
 
   function toggleFastMode() {
@@ -397,11 +389,8 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             firstTurnBuildHelperEligible={firstTurnBuildHelper.firstTurnBuildHelperEligible}
             firstTurnBuildHelperDismissSignal={firstTurnBuildHelper.firstTurnBuildHelperDismissSignal}
             onFirstTurnBuildHelperDismiss={firstTurnBuildHelper.dismissFirstTurnBuildHelper}
-            soundEnabled={soundEnabled}
             fastModeEnabled={fastModeEnabled}
-            onSoundEnabledChange={setSoundEnabled}
             onFastModeEnabledChange={setFastModeEnabled}
-            onToggleSound={toggleSound}
             onToggleFastMode={toggleFastMode}
             onReturnToMainMenu={handleReturnToMainMenu}
           />
@@ -451,9 +440,7 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
             missionChallenge={vm.missionChallenge}
             winStreak={vm.winStreak}
             actions={mainStageActions}
-            soundEnabled={soundEnabled}
             fastModeEnabled={fastModeEnabled}
-            onSoundEnabledChange={setSoundEnabled}
             onFastModeEnabledChange={setFastModeEnabled}
             onReturnToMainMenu={handleReturnToMainMenu}
             onOpenShipPowers={handleOpenShipPowers}

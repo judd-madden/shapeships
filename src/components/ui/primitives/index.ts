@@ -25,6 +25,8 @@ export { LobbyRow } from './lobby/LobbyRow';
 export { RadioButton } from './controls/RadioButton';
 export { Checkbox } from './controls/Checkbox';
 export { AudioToggle } from './controls/AudioToggle';
+export { VolumeSlider } from './controls/VolumeSlider';
+export { AudioVolumeControl } from './controls/AudioVolumeControl';
 
 // Navigation
 export { Tab } from './navigation/Tab';

@@ -7,9 +7,10 @@ interface AudioToggleProps {
   onToggle: () => void;
   gapClassName: string;
   labelClassName: string;
+  iconClassName?: string;
 }
 
-export function AudioToggle({ enabled, label, onToggle, gapClassName, labelClassName }: AudioToggleProps) {
+export function AudioToggle({ enabled, label, onToggle, gapClassName, labelClassName, iconClassName = 'size-[30px]' }: AudioToggleProps) {
   const Icon = enabled ? VolumeUpIcon : VolumeOffIcon;
 
   return (
@@ -19,7 +20,7 @@ export function AudioToggle({ enabled, label, onToggle, gapClassName, labelClass
       onClick={onToggle}
       className={`inline-flex cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-shapeships-pastel-purple ${gapClassName} ${enabled ? 'text-shapeships-white' : 'text-shapeships-grey-50'}`}
     >
-      <Icon className="size-[30px] shrink-0" />
+      <Icon className={`${iconClassName} shrink-0`} />
       <span className={labelClassName}>{label}</span>
     </button>
   );

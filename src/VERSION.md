@@ -84,8 +84,8 @@ See [Phase 22 Menu and Account](<documentation/plans/Phase 22 Menu and Account.m
 - First arrival at Entry is silent. With Music on, playback starts on reaching Welcome or a game, falling back to the next interaction if the browser blocks autoplay; remembered accounts that skip Entry start on their first menu interaction.
 - Players hear their confirmed species' track. Spectators hear the matchup: mirror matches loop one track, and asymmetric matches alternate the two tracks.
 - Music pauses while the page is hidden and resumes when visible.
-- Music and Sound have independent speaker toggles on the menu rail and in the in-game menu. Both default to on, with local guest preferences and account sync when signed in.
-- Audio levels are set in the files. Music tracks are separate, lazy-loaded assets; music files do not load while Music is off.
+- Music and Sound have independent volume sliders and clickable mute icons/labels on the menu rail and in-game menus. Both default to on at 100; levels are saved per browser, while on/off preferences sync to accounts when signed in. iPhones and other volume-locked devices keep toggles only.
+- Player levels apply on top of the mastered file levels; 100 preserves the existing volume. Music tracks remain separate, lazy-loaded assets; music files do not load while Music is off.
 - Audio is client-side presentation only.
 
 See [Phase 23 Music](<documentation/plans/Phase 23 Music.md>) for playback rules and implementation records.

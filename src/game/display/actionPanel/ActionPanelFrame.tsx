@@ -42,9 +42,7 @@ interface ActionPanelFrameProps {
   missionSucceeded?: boolean;
   showPostgameChallengeAction?: boolean;
   onTogglePostgameChallenge?: () => void;
-  soundEnabled: boolean;
   fastModeEnabled: boolean;
-  onSoundEnabledChange: (checked: boolean) => void;
   onFastModeEnabledChange: (checked: boolean) => void;
   onReturnToMainMenu: () => void;
   showChallengeAction?: boolean;
@@ -70,9 +68,7 @@ export function ActionPanelFrame({
   missionSucceeded = false,
   showPostgameChallengeAction = false,
   onTogglePostgameChallenge,
-  soundEnabled,
   fastModeEnabled,
-  onSoundEnabledChange,
   onFastModeEnabledChange,
   onReturnToMainMenu,
   showChallengeAction = false,
@@ -384,9 +380,7 @@ export function ActionPanelFrame({
           onReturnToMainMenu={onReturnToMainMenu}
           showChallengeAction={showChallengeAction}
           onOpenChallenge={onOpenChallenge}
-          soundEnabled={soundEnabled}
           fastModeEnabled={fastModeEnabled}
-          onSoundEnabledChange={onSoundEnabledChange}
           onFastModeEnabledChange={onFastModeEnabledChange}
         />
       </div>

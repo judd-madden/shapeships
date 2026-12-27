@@ -13,9 +13,9 @@
 
 ## 1. Scope
 
-**In:** four background music tracks (menu + one per non-Human species); playback on Welcome, menu screens and in games; silent first Entry with gesture unlock and automatic music on arrival at Welcome or a game; species-based switching for players; matchup-based playback for spectators; pause in the background; the existing Music on/off preference, plus a Music toggle in the in-game menu.
+**In:** four background music tracks (menu + one per non-Human species); playback on Welcome, menu screens and in games; silent first Entry with gesture unlock and automatic music on arrival at Welcome or a game; species-based switching for players; matchup-based playback for spectators; pause in the background; Music and Sound controls on the rail and in-game menus, with browser-local volume levels where page volume is writable and existing account-synced on/off preferences.
 
-**Out:** volume sliders or a mixer; crossfades; playlists beyond the spectator rule; music on the dev dashboard; new preferences; server-side music state; changes to sound-effect cues or code (the two sound-effect files are re-levelled in 23.0; one conditional code exception in §7).
+**Out:** a mixer beyond the two channel levels; crossfades; playlists beyond the spectator rule; music on the dev dashboard; new account preference keys or level sync; server-side music state; changes to sound-effect cue timing or ownership. Pass 26.15 adds device-local gain to the existing sound-effect runtime without changing the files.
 
 ## 2. Locked decisions
 
@@ -24,10 +24,10 @@
 | D1 | Tracks: `menu` (also the Human track), `xenite`, `centaur`, `ancient`. |
 | D2 | Plays on Welcome, menu screens and in games. Later returns to Entry keep the audible track. |
 | D3 | Refined in 23.3 (27 Nov): first Entry is silent. Entry interactions record activation and, with Music on, attempt one embedded silent unlock on the same element. Real music starts automatically when Welcome or a game appears, only if Music is on; refusal falls back to the next interaction there. Remembered accounts that skip Entry still start on their first menu interaction. No preference/default changes. |
-| D4 | One fixed level, set in the files (§3): music −18 LUFS, sound effects raised 3 dB. Element volume stays 1 except during fades. On/off only, using the existing `musicEnabled` preference (default on, local + account sync). |
+| D4 | File levels remain as mastered (§3): music −18 LUFS, sound effects raised 3 dB. Refined in 26.15 (27 Dec): separate player levels 1–100, default 100, saved per browser. Gain is `(level / 100) ** 1.7`; music multiplies this by its fade position. Zero means off through the existing boolean preferences, which remain local + account-synced; zero is never stored as a level. |
 | D5 | Plays on mobile; pauses whenever the page is hidden (desktop included) and resumes when visible. |
-| D6 | In-game Music toggle beside Sound and Health Flash, desktop panel and mobile takeover. |
-| D7 | Switching: ~1 s fade-out, then the new track from the top. iOS cannot change element volume, so there it is an instant cut. |
+| D6 | Music and Sound sliders on the main-menu rail, desktop game panel and mobile takeover. Icons/labels remain mute buttons; unmute restores the saved level with a minimum of 20. Locked-volume devices, including iPhones, retain their existing toggles and layout. Fast Mode is unchanged. |
+| D7 | Switching: ~1 s fade-out, then the new track from the top with a ~0.5 s fade-in. Detect locked volume with `:volume-locked`, falling back to a restored write/read probe; locked devices cut tracks and Music off instantly. Do not assume all iPads remain volume-locked. |
 | D8 | iOS: set `navigator.audioSession.type = 'ambient'` where supported so game audio mixes with the player's own audio and obeys the silent switch (affects sound effects too). |
 | D9 | Spectators hear the matchup: mirror → loop that species' track; asymmetric → alternate the two tracks at each track's end. Human counts as `menu`. |
 
@@ -84,21 +84,21 @@ Rules:
 - If `play()` is ever refused (`NotAllowedError`), stay quiet and re-arm the activation listeners.
 - Preference: the controller subscribes to the preferences store directly (not through a React effect), so turning Music on inside a click starts playback within that gesture. Off → fade/pause, clear `src` (stop downloading). Account-synced changes apply the same way.
 - Loading: `preload="none"` until a track is wanted; no real track downloads before the first activation, during first Entry or while Music is off. The embedded unlock has no network request. A species track is fetched only when it becomes the desired track.
-- Fades use element volume where it is writable; a short fade-in (~0.5 s) on start and after a switch. On iOS (volume read-only) cut instantly.
+- Fades use an independent 0–1 position multiplied by player gain where element volume is writable; a short fade-in (~0.5 s) on start and after a switch. Initialize gain from saved levels even when Music starts off. While off, ignore level changes until enabling rereads the store, preserving an in-progress fade-out. On volume-locked devices cut instantly.
 - Background: `visibilitychange` hidden → pause and remember position; visible → resume if Music is on and the desired track is unchanged; otherwise start the desired track.
 - Media Session metadata (where supported): title = the track's label ("Human Theme" etc.), artist "Shapeships", so phone media cards don't show a hashed file name. No action handlers.
 - Every timer and listener is cancellable; nothing plays after the controller is disposed (tests).
 
-### 4.3 In-game toggle
+### 4.3 Music and Sound controls
 
-Add a "Music" checkbox before "Sound" in `MenuActionPanel` and `MobileMenuTakeover` (order: Music, Sound, Health Flash), wired to `musicEnabled` exactly like Sound. The menu rail toggle is unchanged.
+Music and Sound use labelled speaker toggles above native 0–100 ranges on the menu rail and both in-game menus. Dragging uses steps of 1; arrow keys use 5. A gesture reaching zero disables first, then restores its starting stored level. Pointer cancellation restores both its starting level and on/off state, so a vertical scroll beginning on a range does not retain a volume change. Positive changes save the level before enabling synchronously. Volume-locked devices retain their previous toggle markup and spacing; Fast Mode keeps its current appearance.
 
 ## 5. Integration points (verify in the live repo)
 
 - `src/game/client/preferences/playerPreferences.ts` — `musicEnabled`, `subscribe`, synchronous `setPreference`.
 - `src/App.tsx` — `mode` (`player` / `game` / `dev`); `launchGame` is in-app (pushState), so the controller survives menu → game.
 - `src/game/display/GameScreen.tsx` / `useGameSession` — viewer role, authoritative `mySpecies` (`me.faction`), `displayLeftSpeciesId` / `displayRightSpeciesId` for spectators. Confirm spectators receive no species before selection completes.
-- `src/game/client/audio/` — existing `soundManifest.ts` / `useGameSound.ts` (sound effects; unchanged apart from §7).
+- `src/game/client/audio/` — existing `soundManifest.ts` / `useGameSound.ts` (sound effects; 26.15 applies device-local gain and restores current gain after unlock without changing cue timing).
 - Suggested new files: `audio/music/musicManifest.ts`, `musicTrackRule.ts` (pure), `musicController.ts` (injectable audio factory, document and store for tests), and a small hook through which App and GameScreen report context.
 
 ## 6. Tests
@@ -157,3 +157,12 @@ Browser checks: **Not run — browser/Vite testing handled by user**. Judd suppl
 - **Guest impact/owner checks:** no new interaction, account requirement, preference reset or guest flow change. Browser checks **Not run — browser/Vite testing handled by user**. After Judd supplies the zip, verify silent Entry and zero music requests, PLAY → automatic Welcome music, invite JOIN GAME → automatic game music, Change Name → continued playback, and Music off → no requests. Judd verifies Welcome arrival on iPhone; actual Safari gesture-unlock behaviour remains a device check.
 
 **23.4 docs record — 27 November 2026:** updated `src/VERSION.md`, `README.md`, `src/README.md`, `src/documentation/contracts/canonical-handoff.md`, `src/documentation/contracts/code-ownership-map.md`, `AGENTS.md`, `src/documentation/INDEX.md`, and `src/documentation/plans/Phase 23 Music.md` with high-level accounts and audio documentation.
+
+### 26.15 record — 27 December 2026
+
+- **Controls and storage:** Music and Sound gain sliders on the rail and both game menus; native range accessibility, 1-point dragging and 5-point arrows. Levels remain device-local under separate versioned storage keys, tolerate unavailable storage and follow other tabs. Existing five-key boolean account preferences are unchanged. Locked devices keep their previous toggle layouts.
+- **Playback:** music uses fade position × player gain, reads saved gain at controller creation (R1), and ignores level updates while off until the next enable. Sound reads current gain before cues, follows live changes directly, and restores current gain after its awaited unlock. Pointercancel restores the gesture's starting level and enabled state in the correct order (R2); native trailing change events do not recommit a cancelled value.
+- **iPhone finding supplied with this pass:** WebKit can initially echo a volume write before reverting it in a later task, defeating the old synchronous readback-only check. The shared helper checks `audio.matches(':volume-locked')` first, then uses a restored write/read fallback. This makes intended instant Music-off and track-switch cuts effective on locked devices without changing Entry activation or audio-session handling.
+- **Scope and guest impact:** presentation-only client/runtime and UI changes, Sound prop cleanup, tests and these audio docs. No account/server/SQL, game-state, manifest, track-rule, asset or tooling changes; no new guest step or request. Existing defaults stay on at level 100.
+- **Validation:** `npm run typecheck` passed; `EQU_BROWSER_REPLAY=0 npm run test:client` passed with 2,553 tests passed and 7 skipped (112 files passed, 1 skipped), including the unchanged level-100 controller/Entry assertions and new R1/R2 coverage. `npm run lint` passed with 0 errors and the same 28 warnings. `npm run build` passed with the existing sessionManager import and chunk-size warnings. Source whitespace, LF endings, generated browser-specific range styling and the client-only file scope were checked.
+- **Browser/device review:** **Not run — handled by the planning assistant and Judd**. The brief's measurements define layout; browser review covers widths, touch cancellation, keyboard/mute/persistence/cross-tab behavior and Phase 23 playback. Judd checks Firefox styling, iPhone toggles/instant cuts/Welcome activation and Android if available. Client-only deployment; no commit or ZIP.

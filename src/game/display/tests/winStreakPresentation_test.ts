@@ -30,6 +30,10 @@ vi.mock('react', async (original) => ({
   useLayoutEffect: () => {},
 }));
 vi.mock('../../client/preferences/usePlayerPreference', () => ({ usePlayerPreference: () => true }));
+vi.mock('../../client/audio/useAudioChannel', () => ({ useAudioChannel: () => ({
+  enabled: true, value: 100, slidersAvailable: true,
+  toggle: () => {}, setValue: () => {}, beginGesture: () => {}, endGesture: () => {}, cancelGesture: () => {},
+}) }));
 
 function elements(node: ReactNode): ReactElement<any>[] {
   return Children.toArray(node).flatMap((child) => isValidElement(child)

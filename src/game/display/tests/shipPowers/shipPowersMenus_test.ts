@@ -14,7 +14,7 @@ const noop = () => {};
 const buttons = (markup: string) => markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
 const label = (markup: string) => markup.replace(/<[^>]*>/g, '').trim();
 const powersButton = (markup: string) => buttons(markup).find((button) => label(button) === 'All Ship Powers')!;
-const preferences = { soundEnabled: true, fastModeEnabled: false, onSoundEnabledChange: noop, onFastModeEnabledChange: noop };
+const preferences = { fastModeEnabled: false, onFastModeEnabledChange: noop };
 const actions = { onOfferDraw: noop, onResignGame: noop } as unknown as GameSessionActions;
 const winStreak = deriveWinStreakGameViewModel({
   profile: createEmptyWinStreakProfile(), game: null, resetBusy: false, resetError: null, resetRetryAvailable: false,
@@ -37,7 +37,7 @@ const mobileProps: ComponentProps<typeof MobileMenuTakeover> = {
     wrapStage: 'idle', headingContext: 'turn', movementDurationMs: 0, movementEasing: 'linear', reducedMotion: true,
   },
   showChallengeAction: true, onOpenChallenge: noop, onOpenShipPowers: noop,
-  onClose: noop, onReturnToMainMenu: noop, onToggleSound: noop, onToggleFastMode: noop,
+  onClose: noop, onReturnToMainMenu: noop, onToggleFastMode: noop,
 };
 
 function menuVm(overrides: Partial<ActionPanelViewModel['menu']> = {}): ActionPanelViewModel {

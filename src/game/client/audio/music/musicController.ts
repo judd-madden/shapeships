@@ -1,4 +1,6 @@
 import { getPlayerPreferencesStore } from '../../preferences/playerPreferences';
+import { getAudioLevelsStore, levelToGain } from '../../preferences/audioLevels';
+import { isVolumeLocked } from '../volumeLock';
 import { MUSIC_MANIFEST, type MusicTrackId } from './musicManifest';
 import { getMusicTrackRule, resolveMusicPlayback, type MusicGameInfo, type MusicPlayback, type MusicScene } from './musicTrackRule';
 
@@ -13,6 +15,7 @@ export interface MusicAudio extends EventTarget {
   pause(): void;
   load(): void;
   removeAttribute(name: string): void;
+  matches?(selector: string): boolean;
 }
 
 interface MusicWindow {
@@ -31,6 +34,7 @@ interface MusicControllerOptions {
   document: EventTarget & { readonly visibilityState: DocumentVisibilityState };
   window: MusicWindow;
   preferences: ReturnType<typeof getPlayerPreferencesStore>;
+  levels: ReturnType<typeof getAudioLevelsStore>;
 }
 
 type FadeKind = 'out' | 'in' | 'restore' | 'off';
@@ -39,7 +43,7 @@ const ACTIVATION_OPTIONS = { capture: true, passive: true };
 // Supplied 12.5 ms silent WAV: unlock the same element without fetching music.
 const ENTRY_UNLOCK_SRC = 'data:audio/wav;base64,UklGRogAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YWQAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 
-export function createMusicController({ audio, document: doc, window: browser, preferences }: MusicControllerOptions) {
+export function createMusicController({ audio, document: doc, window: browser, preferences, levels }: MusicControllerOptions) {
   let disposed = false;
   let scene: MusicScene = 'none';
   let sceneGameId: string | null = null;
@@ -63,20 +67,24 @@ export function createMusicController({ audio, document: doc, window: browser, p
   let switchTarget: MusicTrackId | null = null;
   let lastTouchEvent: { type: string; time: number } | null = null;
   let mouseDownSeen = false;
-  let writableVolume = false;
+  let fadePosition = 1;
+  let playerGain = levelToGain(levels.getSnapshot().music);
+  const writableVolume = !isVolumeLocked(audio);
 
   audio.preload = 'none';
-  try {
-    audio.volume = 0.5;
-    writableVolume = audio.volume === 0.5;
-  } catch { /* Read-only element volume uses instant cuts. */ }
   setVolume(1);
   try {
     if (browser.navigator?.audioSession) browser.navigator.audioSession.type = 'ambient';
   } catch { /* Optional platform support must not affect playback. */ }
 
   function setVolume(value: number): void {
-    try { audio.volume = value; } catch { /* Quiet on read-only platforms. */ }
+    fadePosition = value;
+    applyVolume();
+  }
+
+  function applyVolume(): void {
+    try { audio.volume = writableVolume ? fadePosition * playerGain : 1; }
+    catch { /* Quiet on read-only platforms. */ }
   }
 
   function trackRule() {
@@ -114,7 +122,7 @@ export function createMusicController({ audio, document: doc, window: browser, p
     }
     fadeKind = kind;
     const generation = fadeGeneration;
-    const from = audio.volume;
+    const from = fadePosition;
     const started = Date.now();
     function step(): void {
       if (disposed || generation !== fadeGeneration) return;
@@ -354,7 +362,18 @@ export function createMusicController({ audio, document: doc, window: browser, p
   listen(true);
   doc.addEventListener('visibilitychange', onVisibility);
   audio.addEventListener('ended', onEnded);
-  const unsubscribe = preferences.subscribe('musicEnabled', () => reconcile(true));
+  const unsubscribe = preferences.subscribe('musicEnabled', () => {
+    if (preferences.getSnapshot().musicEnabled) {
+      playerGain = levelToGain(levels.getSnapshot().music);
+      applyVolume();
+    }
+    reconcile(true);
+  });
+  const unsubscribeLevels = levels.subscribe('music', () => {
+    if (!preferences.getSnapshot().musicEnabled) return;
+    playerGain = levelToGain(levels.getSnapshot().music);
+    applyVolume();
+  });
 
   return {
     reportScene(nextScene: MusicScene, gameId: string | null = null): void {
@@ -394,6 +413,7 @@ export function createMusicController({ audio, document: doc, window: browser, p
       doc.removeEventListener('visibilitychange', onVisibility);
       audio.removeEventListener('ended', onEnded);
       unsubscribe();
+      unsubscribeLevels();
       release();
     },
   };
@@ -404,5 +424,6 @@ let singleton: ReturnType<typeof createMusicController> | undefined;
 export function getMusicController(): ReturnType<typeof createMusicController> {
   return singleton ??= createMusicController({
     audio: new Audio(), document, window, preferences: getPlayerPreferencesStore(),
+    levels: getAudioLevelsStore(),
   });
 }
