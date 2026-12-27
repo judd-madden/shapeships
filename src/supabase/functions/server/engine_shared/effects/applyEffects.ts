@@ -338,15 +338,15 @@ function incrementShipsMadeThisTurnCounter(
 ) {
   if (!Number.isInteger(amount) || amount <= 0) return;
 
-  if (!state.gameData.turnData) {
-    state.gameData.turnData = {};
-  }
-
-  const currentMap = state.gameData.turnData.shipsMadeThisTurnByPlayerId || {};
+  const currentMap = state.gameData.turnData?.shipsMadeThisTurnByPlayerId || {};
   const currentCount = currentMap[playerId] || 0;
-  state.gameData.turnData.shipsMadeThisTurnByPlayerId = {
-    ...currentMap,
-    [playerId]: currentCount + amount,
+  // Replace turnData instead of writing into it: applyEffects shares it with the input state.
+  state.gameData.turnData = {
+    ...state.gameData.turnData,
+    shipsMadeThisTurnByPlayerId: {
+      ...currentMap,
+      [playerId]: currentCount + amount,
+    },
   };
 }
 
@@ -501,9 +501,8 @@ function applyDestroyShip(
     appendShipToFleet(state, targetPlayerId, 'XEN');
     createdShipsFromDestroy += 2;
 
-    if (typeof effect.timing === 'string' && effect.timing.startsWith('build.')) {
-      incrementShipsMadeThisTurnCounter(state, targetPlayerId, 2);
-    }
+    // Queen counts these whenever the Zenith is destroyed, not only during Build.
+    incrementShipsMadeThisTurnCounter(state, targetPlayerId, 2);
   }
 
   // v1.2 SAC - no longer used, kept for self-targeting and targeting within Ships That Build reference
