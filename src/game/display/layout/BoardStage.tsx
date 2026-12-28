@@ -727,10 +727,8 @@ export function BoardStage({
             </div>
           
             <p
-              className={cx('font-normal leading-[normal] relative shrink-0 text-[11px] min-[1400px]:text-[12px] text-center text-white', DESKTOP_STATS_LAYOUT.statsLabelWidth)}
+              className={cx('font-normal leading-[normal] pt-[4px] min-[1200px]:pt-[6px] min-[1900px]:pt-[8px] relative shrink-0 text-[11px] min-[1400px]:text-[12px] text-center text-white', DESKTOP_STATS_LAYOUT.statsLabelWidth)}
             >
-              Saved
-              <br aria-hidden="true" />
               Lines
             </p>
           

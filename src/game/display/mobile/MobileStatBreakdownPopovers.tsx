@@ -210,7 +210,7 @@ function buildEconomySections({
   return [
     {
       key: 'saved',
-      title: 'Saved lines',
+      title: 'Lines',
       totalText: String(savedLines),
       tone: 'saved',
       rows: [],
