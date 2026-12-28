@@ -1,8 +1,8 @@
 /**
  * Expert computer opponent: the difficulty choice and where it is kept.
  *
- * Difficulty lives on the bot seat's private controller. The public
- * projection in botControllerProjection.ts does not include it.
+ * Difficulty lives on the bot seat's controller. botControllerProjection.ts
+ * shows it to players once both species are chosen, like the bot's species.
  */
 import type { SeatController } from '../botTypes.ts';
 

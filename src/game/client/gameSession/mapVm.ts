@@ -229,7 +229,7 @@ export function mapGameSessionVm(args: {
   getSubphaseLabelFromPhaseKey: (phaseKey: string) => string;
   
   chatEntries: GameSessionChatEntry[];
-  controllersByPlayerId?: Record<string, { kind?: string; chosenPlanId?: string }>;
+  controllersByPlayerId?: Record<string, { kind?: string; chosenPlanId?: string; difficulty?: string }>;
 
   // New params for menu/end-of-game panels
   isFinished: boolean;
@@ -455,6 +455,9 @@ export function mapGameSessionVm(args: {
 
     // Big heading
     const title = `${displayLeftName} vs ${displayRightName}`;
+
+    const isExpertComputer = (player: any) =>
+      controllersByPlayerId?.[player?.id]?.difficulty === 'expert';
 
     // Small line under it
     const inProgressSubtitle = `Shapeships Game #${gameCode} - Turn ${turnNumber}`;
@@ -1436,6 +1439,7 @@ export function mapGameSessionVm(args: {
       clockIncrementTurnNumber,
       p1Name: displayLeftName,
       p1Species: displayLeftSpeciesLabel,
+      p1IsExpertComputer: isExpertComputer(displayLeftPlayer),
       p1IsOnline: true,
       p1Clock: p1ClockFormatted, // Placeholder clock
       p1IsReady,
@@ -1444,6 +1448,7 @@ export function mapGameSessionVm(args: {
       
       p2Name: isSpectator ? displayRightName : (p2HasJoined ? displayRightName : 'Waiting...'),
       p2Species: displayRightSpeciesLabel,
+      p2IsExpertComputer: isExpertComputer(displayRightPlayer),
       p2IsOnline: true,
       p2Clock: p2ClockFormatted, // Placeholder clock
       p2IsReady,
@@ -1573,6 +1578,7 @@ export function mapGameSessionVm(args: {
       drawingStage,
       menu: {
         title,
+        opponentIsExpertComputer: isExpertComputer(displayRightPlayer),
         subtitle: inProgressSubtitle,
         turnNumber,
         phaseKey,

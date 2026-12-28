@@ -205,6 +205,8 @@ export type SeatController =
       chosenPlanId: BotPlanId | null;
       planProgress?: BotPlanProgress;
       adaptation?: BotAdaptationState;
+      /** Absent means Normal. */
+      difficulty?: 'expert';
     };
 
 export type AuthoredBotPlan = {

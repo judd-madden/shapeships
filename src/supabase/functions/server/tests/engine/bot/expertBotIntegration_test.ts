@@ -31,17 +31,19 @@ Deno.test('a computer game is Normal unless Expert is asked for', async () => {
   }
 });
 
-Deno.test('Expert is stored on the private controller and never sent to players', async () => {
+Deno.test('Expert is stored, and shown to players only once species are chosen', async () => {
   for (const botSpecies of ['human', 'xenite', 'centaur', 'ancient']) {
     const result = await choose({ species: 'human', botSpecies, botDifficulty: 'expert' });
     assert.equal(result.ok, true);
     const controller = botController(result.state);
     assert.equal(controller.difficulty, 'expert');
     assert.equal(typeof controller.chosenPlanId, 'string');
-    const shown = projectPublicSeatControllers(result.state.controllersByPlayerId, {
-      speciesSelectionResolved: true,
-    });
-    assert.doesNotMatch(JSON.stringify(shown), /difficulty|expert/i);
+    const shown = (speciesSelectionResolved: boolean) =>
+      Object.values(
+        projectPublicSeatControllers(result.state.controllersByPlayerId, { speciesSelectionResolved }),
+      ).find((entry) => entry.kind === 'bot') as any;
+    assert.equal('difficulty' in shown(false), false);
+    assert.equal(shown(true).difficulty, 'expert');
   }
 });
 

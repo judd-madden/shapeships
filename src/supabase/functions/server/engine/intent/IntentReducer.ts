@@ -115,6 +115,7 @@ import {
   getXeniteBotPlanById,
 } from '../bot/xenitePlans.ts';
 import type { BotSpeciesId } from '../bot/botTypes.ts';
+import { isBotDifficulty, withBotDifficulty } from '../bot/expert/expertController.ts';
 import {
   ensureMissionChallengeAssignment,
   MISSION_INTRO_GATE_ENABLED,
@@ -1509,6 +1510,21 @@ async function handleSpeciesSubmit(
     };
   }
 
+  if (
+    payload.botDifficulty !== undefined &&
+    (!isHumanSubmittingComputerGame || !isBotDifficulty(payload.botDifficulty))
+  ) {
+    return {
+      ok: false,
+      state,
+      events: [],
+      rejected: {
+        code: RejectionCode.BAD_PAYLOAD,
+        message: 'botDifficulty must be normal or expert, in a computer game'
+      }
+    };
+  }
+
   if (isHumanSubmittingComputerGame && !requestedBotSpecies) {
     return {
       ok: false,
@@ -1603,11 +1619,11 @@ async function handleSpeciesSubmit(
         if (!state.controllersByPlayerId) {
           state.controllersByPlayerId = {};
         }
-        state.controllersByPlayerId[botSeat.player.id] = {
+        state.controllersByPlayerId[botSeat.player.id] = withBotDifficulty({
           kind: 'bot',
           speciesId: nextBotSpeciesId,
           chosenPlanId: nextPlanId,
-        };
+        }, botSeat.controller?.difficulty);
         state = ensureMissionChallengeAssignment(state, {
           completedMissionIds: payload.completedMissionIds,
         });
@@ -1678,11 +1694,11 @@ async function handleSpeciesSubmit(
     if (!state.controllersByPlayerId) {
       state.controllersByPlayerId = {};
     }
-    state.controllersByPlayerId[botSeat.player.id] = {
+    state.controllersByPlayerId[botSeat.player.id] = withBotDifficulty({
       kind: 'bot',
       speciesId: nextBotSpeciesId,
       chosenPlanId: nextPlanId,
-    };
+    }, payload.botDifficulty);
     state = ensureMissionChallengeAssignment(state, {
       completedMissionIds: payload.completedMissionIds,
     });

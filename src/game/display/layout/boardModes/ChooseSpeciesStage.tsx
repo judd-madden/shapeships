@@ -15,12 +15,14 @@ import { BlackMercuryCoreIcon } from '../../../../components/ui/primitives/icons
 import { ChevronDown } from '../../../../components/ui/primitives/icons/ChevronDown';
 import { CopyIcon } from '../../../../components/ui/primitives/icons/CopyIcon';
 import { CopiedToast } from '../../../../components/ui/primitives/CopiedToast';
-import type { ChooseSpeciesBoardVm, ComputerBotSpeciesId } from '../../../client/useGameSession';
+import type { ChooseSpeciesBoardVm, ComputerBotSpeciesId, ComputerDifficulty } from '../../../client/useGameSession';
+import { ComputerDifficultyControl } from '../../shared/ComputerDifficultyControl';
 
 interface ChooseSpeciesStageProps {
   vm: ChooseSpeciesBoardVm;
   onSelectSpecies: (species: SpeciesId) => void;
   onSelectBotSpecies: (species: ComputerBotSpeciesId) => void;
+  onSelectBotDifficulty: (difficulty: ComputerDifficulty) => void;
   onConfirmSpecies: () => void;
   onCopyGameUrl: () => void;
 }
@@ -109,10 +111,14 @@ function ComputerSpeciesPanel({
   selectedSpecies,
   disabled,
   onSelectSpecies,
+  selectedDifficulty,
+  onSelectDifficulty,
 }: {
   selectedSpecies: ComputerBotSpeciesId;
   disabled: boolean;
   onSelectSpecies: (species: ComputerBotSpeciesId) => void;
+  selectedDifficulty?: ComputerDifficulty;
+  onSelectDifficulty?: (difficulty: ComputerDifficulty) => void;
 }) {
   return (
     <div className="content-stretch flex flex-col gap-[24px] items-center pb-[80px] w-[500px] px-0 relative shrink-0">
@@ -126,6 +132,13 @@ function ComputerSpeciesPanel({
         disabled={disabled}
         onSelectSpecies={onSelectSpecies}
       />
+      {selectedDifficulty && onSelectDifficulty ? (
+        <ComputerDifficultyControl
+          selectedDifficulty={selectedDifficulty}
+          disabled={disabled}
+          onSelectDifficulty={onSelectDifficulty}
+        />
+      ) : null}
     </div>
   );
 }
@@ -134,6 +147,7 @@ export function ChooseSpeciesStage({
   vm,
   onSelectSpecies,
   onSelectBotSpecies,
+  onSelectBotDifficulty,
   onConfirmSpecies,
   onCopyGameUrl,
 }: ChooseSpeciesStageProps) {
@@ -337,6 +351,8 @@ export function ChooseSpeciesStage({
             selectedSpecies={vm.selectedBotSpecies}
             disabled={vm.speciesControlsLocked}
             onSelectSpecies={onSelectBotSpecies}
+            selectedDifficulty={vm.selectedBotDifficulty}
+            onSelectDifficulty={onSelectBotDifficulty}
           />
         ) : (
           <div className="content-stretch flex flex-col gap-[24px] items-center pb-0 px-0 relative shrink-0 ">

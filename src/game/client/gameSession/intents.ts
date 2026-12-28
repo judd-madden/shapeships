@@ -9,7 +9,7 @@
 import type React from 'react';
 import type { BattleTargetSubmissionStatus } from './submittedBattleTargets';
 import type { SpeciesId } from '../../../components/ui/primitives/buttons/SpeciesCardButton';
-import type { ComputerBotSpeciesId, EvolverChoiceId } from './types';
+import type { ComputerBotSpeciesId, ComputerDifficulty, EvolverChoiceId } from './types';
 import { buildPowerAction } from './powerIntents';
 import {
   classifyRenderableFirstStrikeActions,
@@ -49,12 +49,14 @@ const INTENT_TIMEOUT_MS = 8000; // fail fast to avoid wedged commits
 export interface SpeciesSubmitTransportPayload {
   species: SpeciesId;
   botSpecies?: ComputerBotSpeciesId;
+  botDifficulty?: ComputerDifficulty;
   completedMissionIds?: string[];
 }
 
 export function buildSpeciesSubmitPayload(args: {
   selectedSpecies: SpeciesId;
   botSpecies?: ComputerBotSpeciesId;
+  botDifficulty?: ComputerDifficulty;
   completedMissionIds?: readonly string[];
 }): SpeciesSubmitTransportPayload {
   if (!args.botSpecies) {
@@ -64,6 +66,7 @@ export function buildSpeciesSubmitPayload(args: {
   return {
     species: args.selectedSpecies,
     botSpecies: args.botSpecies,
+    ...(args.botDifficulty === 'expert' ? { botDifficulty: 'expert' } : {}),
     completedMissionIds: [...(args.completedMissionIds ?? [])],
   };
 }
@@ -309,6 +312,7 @@ export type BuildSubmitFlowResult =
 export async function runSpeciesConfirmFlow(args: {
   selectedSpecies: SpeciesId;
   botSpecies?: ComputerBotSpeciesId;
+  botDifficulty?: ComputerDifficulty;
   completedMissionIds?: readonly string[];
   phaseKey: string;
   phaseInstanceKey: string;
@@ -337,6 +341,7 @@ export async function runSpeciesConfirmFlow(args: {
     const {
       selectedSpecies,
       botSpecies,
+      botDifficulty,
       completedMissionIds,
       phaseKey,
       phaseInstanceKey,
@@ -364,6 +369,7 @@ export async function runSpeciesConfirmFlow(args: {
     const payload = buildSpeciesSubmitPayload({
       selectedSpecies,
       botSpecies,
+      botDifficulty,
       completedMissionIds,
     });
     

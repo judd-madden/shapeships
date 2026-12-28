@@ -8,9 +8,11 @@ import { AudioToggle, AudioVolumeControl, Checkbox } from '../../../../component
 import { useAudioChannel } from '../../../client/audio/useAudioChannel';
 import { GameMenuButton } from '../../../../components/ui/primitives/buttons/GameMenuButton';
 import { ChallengeIcon } from '../../../../components/ui/primitives/icons/ChallengeIcon';
+import { ExpertSuffix } from '../../shared/ExpertSuffix';
 
 interface MenuActionPanelProps {
   title: string;     // "Shapeships Game: {me} v {opponent}"
+  opponentIsExpertComputer?: boolean;
   subtitle: string;  // "In Progress. Turn {n}."
   isSpectator: boolean;
   showShipPowers: boolean;
@@ -31,6 +33,7 @@ interface MenuActionPanelProps {
 
 export function MenuActionPanel({
   title,
+  opponentIsExpertComputer = false,
   subtitle,
   isSpectator,
   showShipPowers,
@@ -70,6 +73,7 @@ export function MenuActionPanel({
       <div className="content-stretch relative flex shrink-0 flex-col items-center">
         <p className="relative shrink-0 text-center text-[24px] font-bold leading-[normal] text-white">
           {title}
+          {opponentIsExpertComputer ? <ExpertSuffix /> : null}
         </p>
 
         <p className={`relative ${slidersAvailable ? 'mt-[12px] 2xl:mt-[20px]' : 'mt-[20px]'} shrink-0 text-center text-[16px] font-bold leading-[normal] text-white`}>

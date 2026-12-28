@@ -39,6 +39,8 @@ export type SpeciesRevealPayload = {
 };
 
 export type SpeciesSubmitPayload = SpeciesRevealPayload & {
+  /** Computer games only. Absent means 'normal'. */
+  botDifficulty?: 'normal' | 'expert';
   completedMissionIds?: unknown;
 };
 

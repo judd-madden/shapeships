@@ -512,6 +512,7 @@ export function BoardStage({
             vm={vm}
             onSelectSpecies={actions.onSelectSpecies}
             onSelectBotSpecies={actions.onSelectBotSpecies}
+            onSelectBotDifficulty={actions.onSelectBotDifficulty}
             onConfirmSpecies={actions.onConfirmSpecies}
             onCopyGameUrl={actions.onCopyGameUrl}
           />

@@ -366,6 +366,7 @@ export function ActionPanelFrame({
       <div className="size-full">
         <MenuActionPanel
           title={vm.menu.title}
+          opponentIsExpertComputer={vm.menu.opponentIsExpertComputer}
           subtitle={vm.menu.subtitle}
           isSpectator={vm.menu.isSpectator}
           showShipPowers={isShipPowersButtonShown(vm.menu.phaseKey)}

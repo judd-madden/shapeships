@@ -6,6 +6,8 @@ export type PublicSeatController =
       kind: 'bot';
       speciesId: BotSpeciesId | null;
       chosenPlanId: string | null;
+      /** Absent means Normal, or species selection isn't resolved yet. */
+      difficulty?: 'expert';
     };
 
 export type PublicSeatControllerProjectionOptions = {
@@ -44,6 +46,9 @@ export function projectPublicSeatControllers(
             typeof controller.chosenPlanId === 'string'
             ? controller.chosenPlanId
             : null,
+        ...(options.speciesSelectionResolved && controller.difficulty === 'expert'
+          ? { difficulty: 'expert' as const }
+          : {}),
       };
     }
   }

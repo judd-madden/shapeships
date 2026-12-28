@@ -12,12 +12,14 @@ import type {
   BoardViewModel,
   BottomActionRailViewModel,
   ComputerBotSpeciesId,
+  ComputerDifficulty,
   GameSessionActions,
   HudStatusTone,
   HudViewModel,
   LeftRailViewModel,
 } from '../../client/useGameSession';
 import { MobileStatusRailFrame, type MobileStatusRailRowData } from './MobileStatusRail';
+import { ComputerDifficultyControl } from '../shared/ComputerDifficultyControl';
 
 type MobileChooseSpeciesViewModel = Extract<BoardViewModel, { mode: 'choose_species' }>;
 
@@ -25,7 +27,7 @@ interface MobileSpeciesSelectionViewProps {
   hudVm: HudViewModel;
   boardVm: MobileChooseSpeciesViewModel;
   leftRailVm: LeftRailViewModel;
-  actions: Pick<GameSessionActions, 'onSelectSpecies' | 'onSelectBotSpecies' | 'onCopyGameUrl'>;
+  actions: Pick<GameSessionActions, 'onSelectSpecies' | 'onSelectBotSpecies' | 'onSelectBotDifficulty' | 'onCopyGameUrl'>;
 }
 
 interface MobileSpeciesConfirmPhaseProps {
@@ -93,11 +95,17 @@ export function MobileSpeciesSelectionView({
           selectedSpecies={boardVm.selectedBotSpecies}
           disabled={boardVm.isSpectator || boardVm.speciesControlsLocked}
           onSelectSpecies={actions.onSelectBotSpecies}
+          {...(!boardVm.isSpectator ? {
+            selectedDifficulty: boardVm.selectedBotDifficulty,
+            onSelectDifficulty: actions.onSelectBotDifficulty,
+          } : {})}
         />
       ) : (
         <MobileShareGameUrlRegion gameUrl={boardVm.gameUrl} onCopyGameUrl={actions.onCopyGameUrl} />
       )}
-      <MobileSpeciesStatusRail hudVm={hudVm} boardVm={boardVm} leftRailVm={leftRailVm} />
+      {!boardVm.isComputerGame ? (
+        <MobileSpeciesStatusRail hudVm={hudVm} boardVm={boardVm} leftRailVm={leftRailVm} />
+      ) : null}
       <MobileChooseSpeciesRegion boardVm={boardVm} onSelectSpecies={actions.onSelectSpecies} />
     </div>
   );
@@ -243,10 +251,14 @@ function MobileComputerSpeciesRegion({
   selectedSpecies,
   disabled,
   onSelectSpecies,
+  selectedDifficulty,
+  onSelectDifficulty,
 }: {
   selectedSpecies: ComputerBotSpeciesId;
   disabled: boolean;
   onSelectSpecies: (species: ComputerBotSpeciesId) => void;
+  selectedDifficulty?: ComputerDifficulty;
+  onSelectDifficulty?: (difficulty: ComputerDifficulty) => void;
 }) {
   const [open, setOpen] = useState(false);
   const selectedLabel = getMobileComputerSpeciesLabel(selectedSpecies);
@@ -258,8 +270,8 @@ function MobileComputerSpeciesRegion({
   }
 
   return (
-    <div className="shrink-0 w-full overflow-visible flex items-center justify-center px-[14px] pb-[4px] pt-[8px]">
-      <div className="relative flex w-full max-w-[332px] flex-col items-center justify-center gap-[6px] py-[8px]">
+    <div className="shrink-0 w-full overflow-visible flex items-center justify-center px-[14px] pt-[4px]">
+      <div className="relative flex w-full max-w-[332px] flex-col items-center justify-center gap-[6px] pt-[6px]">
         <p
           className="w-full text-center text-[18px] font-black leading-[18px] text-white"
         >
@@ -312,6 +324,14 @@ function MobileComputerSpeciesRegion({
             </div>
           ) : null}
         </div>
+        {selectedDifficulty && onSelectDifficulty ? (
+          <ComputerDifficultyControl
+            selectedDifficulty={selectedDifficulty}
+            disabled={disabled}
+            onSelectDifficulty={onSelectDifficulty}
+            compact
+          />
+        ) : null}
       </div>
     </div>
   );

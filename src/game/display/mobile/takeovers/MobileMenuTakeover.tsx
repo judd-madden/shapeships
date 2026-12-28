@@ -5,6 +5,7 @@ import { ChallengeIcon } from '../../../../components/ui/primitives/icons/Challe
 import { MobileTakeoverShell } from './MobileTakeoverShell';
 import { isShipPowersButtonShown } from '../../shipPowers/shipPowersLayout';
 import { TurnPhaseList } from '../../shared/TurnPhaseList';
+import { ExpertSuffix } from '../../shared/ExpertSuffix';
 import { WinStreakPanelContent } from '../../winStreak/WinStreakContent';
 import { canSubmitInGameWinStreakReset, getInGameWinStreakResetAction, shouldShowWinStreakContent } from '../../winStreak/winStreakPresentation';
 
@@ -99,6 +100,7 @@ export function MobileMenuTakeover({
               className="max-w-full text-center text-[24px] font-bold leading-[28px] text-white"
             >
               {vm.title}
+              {vm.opponentIsExpertComputer ? <ExpertSuffix /> : null}
             </p>
             <p
               className="max-w-full text-center text-[16px] font-bold leading-[20px] text-white"

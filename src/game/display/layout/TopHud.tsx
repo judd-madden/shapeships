@@ -11,6 +11,7 @@
 import type { HudViewModel } from '../../client/useGameSession';
 import { FitSingleLineText } from '../../../components/ui/primitives/layout/FitSingleLineText';
 import { ClockWithIncrement } from '../shared/ClockWithIncrement';
+import { ExpertSuffix } from '../shared/ExpertSuffix';
 
 interface TopHudProps {
   vm: HudViewModel;
@@ -43,6 +44,7 @@ function PlayerHeader({ vm, side }: PlayerHeaderProps) {
   const isLeft = side === 'left';
   const name = isLeft ? vm.p1Name : vm.p2Name;
   const species = isLeft ? vm.p1Species : vm.p2Species;
+  const isExpertComputer = isLeft ? vm.p1IsExpertComputer : vm.p2IsExpertComputer;
   const isOnline = isLeft ? vm.p1IsOnline : vm.p2IsOnline;
   const isReady = isLeft ? vm.p1IsReady : vm.p2IsReady;
   const statusText = isLeft ? vm.p1StatusText : vm.p2StatusText;
@@ -107,8 +109,9 @@ function PlayerHeader({ vm, side }: PlayerHeaderProps) {
               className="w-full min-w-0 font-normal leading-[1] text-[16px] text-white min-[1400px]:text-[24px] min-[1920px]:text-[36px]"
             />
             {/* Anchor species to the fitted name box, not the fixed control slot. */}
-            <p className={`absolute inset-x-0 top-full truncate text-[10px] font-normal capitalize leading-[1] text-white min-[1400px]:text-[12px] min-[1920px]:text-[15px] ${isLeft ? 'text-right' : 'text-left'}`} title={species}>
+            <p className={`absolute inset-x-0 top-full ${isExpertComputer ? 'whitespace-nowrap' : 'truncate'} text-[10px] font-normal capitalize leading-[1] text-white min-[1400px]:text-[12px] min-[1920px]:text-[15px] ${isLeft ? 'text-right' : 'text-left'}`} title={isExpertComputer ? `${species} / Expert` : species}>
               {species}
+              {isExpertComputer ? <ExpertSuffix /> : null}
             </p>
           </div>
           <div className={`row-start-1 ${isLeft ? 'col-start-2' : 'col-start-1'}`}>

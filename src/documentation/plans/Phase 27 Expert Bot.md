@@ -17,7 +17,7 @@ A **Normal / Expert** choice on the species selection screen, on every device si
 | E2 | Wins against Expert unlock Missions and Lore, same as Normal |
 | E3 | The choice isn't remembered: every new game and rematch starts at Normal |
 | E4 | On phones, the names-and-dice strip goes from species selection in computer games |
-| E5 | The opponent is still called "Computer", with no Expert label in game |
+| E5 | The opponent is still called "Computer". An Expert game shows "/ Expert" after its species on desktop and tablet, and in the in-game menu's title on every device (28 December) |
 | E6 | Bot files are added to the repo by hand from a zip. Then one Codex pass does server, then client |
 
 ## Passes

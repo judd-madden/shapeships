@@ -1,4 +1,6 @@
 import { applyIntent, type IntentRequest } from '../intent/IntentReducer.ts';
+import { takeExpertBotStep } from './expert/expertBot.ts';
+import { isExpertBotController } from './expert/expertController.ts';
 import type {
   ActionsBatchPayload,
   BuildSubmitPayload,
@@ -1533,6 +1535,24 @@ export async function runBotsUntilSettled(args: {
 
       if (isPlayerReadyForPhase(state, player.id, phaseKey)) {
         continue;
+      }
+
+      if (isExpertBotController(controller)) {
+        const expertStep = await takeExpertBotStep({
+          state,
+          playerId: player.id,
+          phaseKey,
+          loopStep: botStepsApplied,
+          nowMs: args.nowMs,
+        });
+        if (expertStep) {
+          state = expertStep.state;
+          events.push(...expertStep.events);
+          botStepsApplied += 1;
+          actionAppliedThisPass = true;
+          break;
+        }
+        // Otherwise the Normal bot takes this step.
       }
 
       let botIntent: PlannedBotIntent | null | { debugReason: string };

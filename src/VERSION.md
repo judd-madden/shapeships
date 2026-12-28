@@ -48,7 +48,11 @@ All four species are available for player-controlled play and as server-controll
 
 ## Computer Opponents
 
-Computer opponents are server-controlled and act through the authoritative intent and game-state machinery rather than client-side rules. Their behavior is authored and plan-driven rather than search- or simulation-based AI.
+Computer opponents have two difficulties, chosen on the species screen. Normal is always the default for a new game or rematch, and its behavior remains authored and plan-driven.
+
+Expert looks ahead: each turn it plays out several hundred imagined games with a fast copy of the rules and picks the draw that wins most. It reads only what a player could see, and its moves go through the same authoritative intents as a player's. During an Expert game, "/ Expert" appears after the computer's species on desktop and tablet, and in the in-game menu's title on every device. The opponent's name remains "Computer".
+
+A change to a ship's power must also be made in `src/supabase/functions/server/engine/bot/expert/expertRules.ts`. The rules-parity test, `expertRulesParity_test.ts`, fails until the fast copy agrees with the authoritative rules.
 
 The bot system shares phase-aware orchestration, build planning, power planning, targeting, and controller types across species. Human, Xenite, and Centaur use authored species plan registries. Ancient uses dedicated opening and strategy selection, authored build plans, build-payload completion, and Charge Declaration planning for its Energy and Solar systems. Bot execution is bounded to eight applied steps per request.
 

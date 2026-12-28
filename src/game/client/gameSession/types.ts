@@ -572,6 +572,7 @@ export interface HudViewModel {
   // Player 1 (local, always left)
   p1Name: string;
   p1Species: string;
+  p1IsExpertComputer?: boolean;
   p1IsOnline: boolean;
   p1Clock: string; // "MM:SS"
   p1IsReady: boolean;
@@ -581,6 +582,7 @@ export interface HudViewModel {
   // Player 2 (opponent, always right)
   p2Name: string;
   p2Species: string;
+  p2IsExpertComputer?: boolean;
   p2IsOnline: boolean;
   p2Clock: string; // "MM:SS"
   p2IsReady: boolean;
@@ -783,6 +785,7 @@ export type BoardViewModel =
       selectedSpecies: SpeciesId;
       isComputerGame: boolean;
       selectedBotSpecies: ComputerBotSpeciesId;
+      selectedBotDifficulty: ComputerDifficulty;
       gameUrl: string;
       isSpectator: boolean;
       canConfirmSpecies: boolean;
@@ -1006,6 +1009,7 @@ export interface ActionPanelViewModel {
   drawingStage?: DrawingStage;
   menu: {
     title: string;
+    opponentIsExpertComputer?: boolean;
     subtitle: string;
 
     // Turn Flow widget (Menu panel)
@@ -1157,6 +1161,7 @@ export interface GameSessionActions {
   onOpenBattleLogFullscreen: () => void;
   onSelectSpecies: (species: SpeciesId) => void;
   onSelectBotSpecies: (species: ComputerBotSpeciesId) => void;
+  onSelectBotDifficulty: (difficulty: ComputerDifficulty) => void;
   onConfirmSpecies: () => void;
   onCopyGameUrl: () => void;
   onBuildShip: (shipDefId: ShipDefId) => void; // Chunk 6: Local build preview
@@ -1183,6 +1188,7 @@ export interface GameSessionActions {
   onDestroyTargetStackMouseDown: (side: 'my' | 'opponent', stackKey: string) => void;
 }
 export type ComputerBotSpeciesId = SpeciesId;
+export type ComputerDifficulty = 'normal' | 'expert';
 
 export interface MissionChallengeMissionViewModel {
   id: string;

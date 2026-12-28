@@ -139,3 +139,27 @@ test('both end-of-game menus omit All Ship Powers', () => {
   expect(desktop).not.toContain('All Ship Powers');
   expect(mobile).not.toContain('All Ship Powers');
 });
+
+test.each([false, true])('both menus append the Expert suffix after the title (spectator: %s)', (isSpectator) => {
+  const vm = menuVm({ title: 'Judd vs Computer', isSpectator, opponentIsExpertComputer: true });
+  const desktop = renderToStaticMarkup(createElement(ActionPanelFrame, {
+    ...preferences, vm, actions, onReturnToMainMenu: noop, onOpenShipPowers: noop,
+  }));
+  const mobile = renderToStaticMarkup(createElement(MobileMenuTakeover, { ...mobileProps, vm: vm.menu }));
+  for (const markup of [desktop, mobile]) {
+    expect(label(markup)).toContain('Judd vs Computer / Expert');
+    expect(markup).toContain('Judd vs Computer <span class="whitespace-nowrap"><span class="text-[var(--shapeships-grey-50)]">/</span> Expert</span>');
+  }
+});
+
+test.each([false, undefined])('both Normal menus omit the optional Expert suffix (%s)', (opponentIsExpertComputer) => {
+  const vm = menuVm({ title: 'Judd vs Computer', opponentIsExpertComputer });
+  const desktop = renderToStaticMarkup(createElement(ActionPanelFrame, {
+    ...preferences, vm, actions, onReturnToMainMenu: noop,
+  }));
+  const mobile = renderToStaticMarkup(createElement(MobileMenuTakeover, { ...mobileProps, vm: vm.menu }));
+  for (const markup of [desktop, mobile]) {
+    expect(label(markup)).toContain('Judd vs Computer');
+    expect(markup).not.toContain('Expert');
+  }
+});

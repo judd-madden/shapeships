@@ -282,6 +282,7 @@ import type {
   BoardViewModel,
   ChooseSpeciesBoardVm,
   ComputerBotSpeciesId,
+  ComputerDifficulty,
   BottomActionRailViewModel,
   ActionPanelTabId,
   ActionPanelTabVm,
@@ -319,6 +320,7 @@ export type {
   BoardViewModel,
   ChooseSpeciesBoardVm,
   ComputerBotSpeciesId,
+  ComputerDifficulty,
   BottomActionRailViewModel,
   ActionPanelTabId,
   ActionPanelTabVm,
@@ -1362,6 +1364,7 @@ export function useGameSession(
   // Choose species state (client-only for now)
   const [selectedSpecies, setSelectedSpecies] = useState<SpeciesId>('human');
   const [selectedBotSpecies, setSelectedBotSpecies] = useState<ComputerBotSpeciesId>('human');
+  const [selectedBotDifficulty, setSelectedBotDifficulty] = useState<ComputerDifficulty>('normal');
   const [pendingSpeciesConfirmation, setPendingSpeciesConfirmation] =
     useState<PendingSpeciesConfirmation | null>(null);
   const speciesConfirmationGuardRef = useRef<number | null>(null);
@@ -3224,6 +3227,7 @@ export function useGameSession(
       speciesConfirmationGuardRef.current = null;
       setPendingSpeciesConfirmation(null);
       setSelectedBotSpecies('human');
+      setSelectedBotDifficulty('normal');
     }
 
     if (authoritativeRequesterSpecies) {
@@ -4947,6 +4951,7 @@ useEffect(() => {
       selectedSpecies: selectedSpeciesForDisplay,
       isComputerGame,
       selectedBotSpecies,
+      selectedBotDifficulty,
       gameUrl: shareGameUrl,
       isSpectator: isViewerSpectator,
       canConfirmSpecies,
@@ -8006,6 +8011,11 @@ const p2ClockFormatted = isUntimedAuthoritative
       setSelectedBotSpecies(species);
     },
 
+    onSelectBotDifficulty: (difficulty: ComputerDifficulty) => {
+      if (speciesConfirmationGuardRef.current !== null || isSpeciesSelectionComplete) return;
+      setSelectedBotDifficulty(difficulty);
+    },
+
     onConfirmSpecies: async () => {
       if (speciesConfirmationGuardRef.current !== null || isSpeciesSelectionComplete) return;
 
@@ -8018,6 +8028,7 @@ const p2ClockFormatted = isUntimedAuthoritative
         selectedSpecies,
         isComputerGame,
         selectedBotSpecies,
+        selectedBotDifficulty,
       });
       
       // PART D4: Strict client gating - button should be disabled but extra safety
@@ -8063,6 +8074,7 @@ const p2ClockFormatted = isUntimedAuthoritative
         const confirmed = await runSpeciesConfirmFlow({
           selectedSpecies: submittedSpecies,
           botSpecies: submittedBotSpecies ?? undefined,
+          botDifficulty: submittedBotSpecies ? selectedBotDifficulty : undefined,
           completedMissionIds,
           phaseKey,
           phaseInstanceKey,
@@ -9050,6 +9062,7 @@ onSelectFrigateTrigger: (frigateIndex: number, triggerNumber: number) => {
       onOpenBattleLogFullscreen: () => {},
       onSelectSpecies: () => {},
       onSelectBotSpecies: () => {},
+      onSelectBotDifficulty: () => {},
       onConfirmSpecies: () => {},
       onCopyGameUrl: () => {},
       onBuildShip: () => {},
