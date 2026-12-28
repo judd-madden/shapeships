@@ -93,6 +93,8 @@ export type GameOptions = {
   onTurn?: (state: any) => void;
   /** Called when both seats are about to draw. Return payloads to use instead of the bot's. */
   onDraw?: (state: any) => Record<Seat, unknown> | null;
+  /** Called before every step a bot takes. */
+  onStep?: (state: any, seat: Seat, phaseKey: string) => void;
 };
 
 /** Both seats are Expert bots unless onDraw supplies the draws. */
@@ -136,6 +138,7 @@ export async function playGame(options: GameOptions): Promise<{ state: any; step
     const seat = SEATS.find((candidate) => hasCarriersToUse(state, candidate)) ??
       SEATS.find((candidate) => !isReady(state, candidate));
     if (!seat) throw new Error(`Nobody can act in ${phaseKey}`);
+    options.onStep?.(state, seat, phaseKey);
     const result = await takeExpertBotStep({
       state,
       playerId: seat,

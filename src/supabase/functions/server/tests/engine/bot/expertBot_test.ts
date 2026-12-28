@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { takeExpertBotStep } from '../../../engine/bot/expert/expertBot.ts';
-import { chooseDraw } from '../../../engine/bot/expert/expertSearch.ts';
-import { HEALTH } from '../../../engine/bot/expert/expertRules.ts';
+import { antlionsToEmpty, parseLine, playLine } from '../../../engine/bot/expert/expertLines.ts';
+import { chooseCharges, chooseDraw, countBuilt } from '../../../engine/bot/expert/expertSearch.ts';
+import {
+  addShip,
+  createSide,
+  HEALTH,
+  LINES,
+  SHIP,
+  type Side,
+} from '../../../engine/bot/expert/expertRules.ts';
 import { readDrawingPosition } from '../../../engine/bot/expert/expertState.ts';
 import { createRandom, playGame, SPECIES, withDice } from './expertBotTestGames.ts';
 
@@ -96,4 +104,103 @@ Deno.test('Expert hands over to the Normal bot when the state is not usable', as
   } finally {
     console.warn = originalWarn;
   }
+});
+
+// ---------------------------------------------------------------------------
+// Habits asked for after playing against it
+// ---------------------------------------------------------------------------
+
+function sideWith(ships: string, lines: number): Side {
+  const side = createSide();
+  for (const id of ships.split(' ').filter(Boolean)) addShip(side, SHIP[id]);
+  side[LINES] = lines;
+  countBuilt(side);
+  return side;
+}
+
+Deno.test('Families and Wisdoms use a charge every turn', async () => {
+  let checked = 0;
+  await withDice(createRandom(6), async () => {
+    for (const b of SPECIES) {
+      const held = new Map<string, number>();
+      await playGame({
+        species: { a: 'CEN', b },
+        gameId: `steady-${b}`,
+        budget: QUICK,
+        onStep: (state, seat, phaseKey) => {
+          if (phaseKey !== 'battle.charge_declaration' || seat !== 'a' || held.size) return;
+          for (const ship of state.gameData.ships.a) {
+            if (['FAM', 'WIS'].includes(ship.shipDefId) && ship.chargesCurrent > 0) {
+              held.set(ship.instanceId, ship.chargesCurrent);
+            }
+          }
+        },
+        onTurn: (state) => {
+          for (const ship of state.gameData.ships.a) {
+            const before = held.get(ship.instanceId);
+            if (before === undefined) continue;
+            assert.equal(ship.chargesCurrent, before - 1, `${ship.shipDefId} kept its charge`);
+            checked++;
+          }
+          held.clear();
+        },
+      });
+    }
+  });
+  assert.ok(checked > 10);
+});
+
+Deno.test('a lone Antlion keeps its charge in a quiet opening', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { plan } = chooseCharges({
+      side: sideWith('XEN ANT', 2),
+      opponent: sideWith('DEF DEF FIG', 3),
+      species: 'XEN',
+      opponentSpecies: 'HUM',
+      turn: 2,
+      die: 4,
+      opponentDie: 4,
+      seed: seed * 977,
+    });
+    assert.equal(plan.antlions, 0);
+  }
+});
+
+Deno.test('Antlions are emptied once there are enough for the next upgrade', () => {
+  const line = parseLine('XEN', 'test', ['ANT ANT XEN SAC', 'XEN', 0, 'XEN', 0, 0]);
+  assert.equal(antlionsToEmpty(sideWith('XEN ANT', 0), line), 0);
+  assert.equal(antlionsToEmpty(sideWith('XEN ANT ANT', 0), line), 2);
+});
+
+function drawWith(plan: string, species: 'HUM' | 'CEN', ships: string, lines: number, enemyHealth = 25): Side {
+  const line = parseLine(species, 'test', [plan, species === 'HUM' ? 'DEF' : 'VIG', 0, 'VIG', 0, 0]);
+  const side = sideWith(ships, lines);
+  const opponent = sideWith('XEN XEN', 3);
+  opponent[HEALTH] = enemyHealth;
+  playLine(side, opponent, line, 4, 4);
+  return side;
+}
+
+Deno.test('a Commander for a Guardian is kept hidden until it is useful', () => {
+  // Not enough for the Guardian yet: save, and show nothing.
+  const waiting = drawWith('DEF DEF GUA', 'HUM', 'DEF DEF', 7);
+  assert.equal(waiting[SHIP.COM], 0);
+  assert.equal(waiting[LINES], 7);
+  // Enough for both: draw them together.
+  assert.equal(drawWith('DEF DEF GUA', 'HUM', 'DEF DEF', 8)[SHIP.GUA], 1);
+  // With three Fighters a Commander is useful at once.
+  assert.equal(drawWith('DEF DEF GUA', 'HUM', 'DEF DEF FIG FIG FIG', 7)[SHIP.COM], 1);
+  // A Dreadnought costs more than can be saved, so its Commander comes early.
+  assert.equal(drawWith('COM DRE', 'HUM', 'DEF DEF', 7)[SHIP.COM], 1);
+});
+
+Deno.test('Angers and Fears are saved for when they matter', () => {
+  // Turn 1 with 5 lines: nothing to gain from showing an Anger.
+  const opening = drawWith('ANG ANG FUR', 'CEN', '', 5);
+  assert.equal(opening[SHIP.ANG], 0);
+  assert.equal(opening[LINES], 5);
+  // Enough for the whole Ark of Fury: draw it all at once.
+  assert.equal(drawWith('ANG ANG FUR', 'CEN', '', 10)[SHIP.FUR], 1);
+  // An Anger that wins the game is drawn.
+  assert.ok(drawWith('VIG', 'CEN', '', 5, 3)[SHIP.ANG] >= 1);
 });

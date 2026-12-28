@@ -40,7 +40,6 @@ import {
 import {
   CARRIER_BUDGET,
   CHARGE_BUDGET,
-  type ChargeDecision,
   chooseCarriers,
   chooseCharges,
   chooseDraw,
@@ -51,6 +50,7 @@ import {
 import {
   BLACK_HOLE_WEIGHT,
   BUILT,
+  type ChargePlan,
   copySide,
   frigateNumber,
   IS_UPGRADE,
@@ -62,7 +62,6 @@ import {
   SHIP_IDS,
   SHIP_LIMIT,
   type Side,
-  standardChargeChoice,
   targetValueWithCharges,
   wantsReroll,
   WORTH_A_GUARDIAN_CHARGE,
@@ -378,57 +377,57 @@ function chooseChargeDeclaration(step: Step): IntentBody | null {
 
   const trade = chooseEqualityTrade(step);
   if (trade) return submitActions([trade]);
-  const available = damageOrHealActions(step, 'damage');
-  if (!available.length) return READY;
+  const { available, declared } = damageOrHealShips(step);
+  // Anything still unused after declaring is being kept.
+  if (declared || !available.length) return READY;
   const opponentEnergy = readEnergy(state, getOpponentId(state, playerId));
-  const decision = chooseCharges(position, undefined, opponentEnergy, budget.charges);
-  return submitActions(chargeActions(step, position, decision)) ?? READY;
+  const { plan } = chooseCharges(position, undefined, opponentEnergy, budget.charges);
+  return submitActions(chargeActions(step, plan)) ?? READY;
 }
 
-function chargeActions(
-  step: Step,
-  position: Position,
-  decision: ChargeDecision,
-): PowerActionPayload[] {
-  const choice = decision.order.choice ?? standardChargeChoice(
-    position.side,
-    position.opponent,
-    position.die,
-    position.opponentDie,
-    decision.order.energy,
-    readEnergy(step.state, getOpponentId(step.state, step.playerId)),
-  );
-  return choice === 'hold' ? [] : damageOrHealActions(step, choice);
-}
-
-/** One action for every damage-or-heal ship that can still use a charge. */
-function damageOrHealActions(
-  { state, playerId, phaseKey }: Step,
-  choiceId: 'damage' | 'heal',
-): PowerActionPayload[] {
-  const actions: PowerActionPayload[] = [];
+/** Ships that can use a damage-or-heal charge now, and whether any already has. */
+function damageOrHealShips({ state, playerId, phaseKey }: Step): {
+  available: any[];
+  declared: boolean;
+} {
+  const available: any[] = [];
+  let declared = false;
   for (const ship of getChargeSourceShipsForPhase(state, playerId).sort(byInstanceId)) {
     if (!DAMAGE_OR_HEAL_SHIPS.includes(ship.shipDefId)) continue;
     const choice = getStructuredChoicePowerForShipDef({
       shipDefId: ship.shipDefId,
       phaseKey,
-      choiceIds: [choiceId],
+      choiceIds: ['damage'],
     });
-    if (
-      !choice ||
-      !isStructuredChoicePowerAvailableForShip(state, ship, choice.actionId, choice.power) ||
-      !hasEnoughChargeForChoice(ship, choice.power, choice.choiceId)
-    ) {
-      continue;
+    if (!choice || !hasEnoughChargeForChoice(ship, choice.power, choice.choiceId)) continue;
+    if (isStructuredChoicePowerAvailableForShip(state, ship, choice.actionId, choice.power)) {
+      available.push(ship);
+    } else {
+      declared = true;
     }
-    actions.push({
-      actionType: 'power',
-      actionId: choice.actionId,
-      sourceInstanceId: ship.instanceId,
-      choiceId: choice.choiceId,
-    });
   }
-  return actions;
+  return { available, declared };
+}
+
+function chargeActions(step: Step, plan: ChargePlan): PowerActionPayload[] {
+  const left: Record<string, number> = { INT: plan.interceptors, ANT: plan.antlions };
+  return damageOrHealShips(step).available.flatMap((ship): PowerActionPayload[] => {
+    const isSingle = ship.shipDefId in left;
+    if (isSingle && left[ship.shipDefId]-- <= 0) return [];
+    const choice = getStructuredChoicePowerForShipDef({
+      shipDefId: ship.shipDefId,
+      phaseKey: step.phaseKey,
+      choiceIds: [isSingle ? plan.single : plan.steady],
+    });
+    return choice
+      ? [{
+        actionType: 'power',
+        actionId: choice.actionId,
+        sourceInstanceId: ship.instanceId,
+        choiceId: choice.choiceId,
+      }]
+      : [];
+  });
 }
 
 /** The Ship of Equality trade that gains most, if any is worth making. */
@@ -509,7 +508,7 @@ function declareAncientCharges(step: Step, position: Position): IntentBody | nul
     intentType: 'CHARGE_DECLARATION_SUBMIT',
     payload: {
       ...plan.payload,
-      ordinaryChargeActions: chargeActions(step, position, decision),
+      ordinaryChargeActions: chargeActions(step, decision.plan),
       solarCasts: plan.payload.solarCasts.map((cast) =>
         cast.solarPowerId === 'SBLA' ? { ...cast, targetInstanceIds: targets.splice(0, 2) } : cast
       ),

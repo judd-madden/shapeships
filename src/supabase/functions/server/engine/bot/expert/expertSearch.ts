@@ -13,8 +13,10 @@
 import type { BotSpeciesId } from '../botTypes.ts';
 import { DRAW_RATES, STRATEGY_LINES, SHARED_LINES } from './expertStrategies.ts';
 import {
+  antlionsToEmpty,
   carrierChooser,
   evolveXenites,
+  keepPlansHidden,
   parseLine,
   playLine,
   type StrategyLine,
@@ -25,8 +27,8 @@ import {
   BUILT,
   canDraw,
   type CarrierChooser,
-  type ChargeChoice,
   type ChargeOrder,
+  type ChargePlan,
   CONTINUES,
   copySide,
   createSide,
@@ -47,6 +49,9 @@ import {
   SHIP_COUNT,
   shipsOfSpecies,
   shipsWithCharge,
+  SINGLE_CHARGES_TO_SPEND,
+  SPEND_ALL,
+  standardChargePlan,
   type Side,
   startTurn,
   useCarriers,
@@ -165,6 +170,7 @@ function stageOfGame(turn: number): number {
 /** Draws at random, the way winning players tend to. */
 function playHabit(side: Side, species: BotSpeciesId, turn: number, die: number): void {
   if (species === 'ANC') side[BLACK_HOLE_WEIGHT] = 2;
+  side[SINGLE_CHARGES_TO_SPEND] = SPEND_ALL;
   evolveXenites(side, -1);
   const { upgrades, basics } = habitsBySpecies[species][stageOfGame(turn)];
   for (const [ship, rate] of upgrades) {
@@ -383,6 +389,7 @@ function imagineGame(
   setting: Setting,
 ): number {
   const a = copySide(drawn);
+  if (line) a[SINGLE_CHARGES_TO_SPEND] = antlionsToEmpty(a, line);
   const b = copySide(opponent);
   const opponentLine = imagineOpponentLine(opponentLines);
   draw(b, before, opponentLine, setting.opponentSpecies, setting.turn, setting.opponentDie, setting.die);
@@ -449,6 +456,7 @@ export function chooseDraw(position: Position, budget = DRAW_BUDGET): DrawDecisi
 
   const all = new Map<string, Candidate>();
   const add = (side: Side, line: StrategyLine | null, list?: Candidate[]) => {
+    keepPlansHidden(side, me, opponent, line, die, opponentDie);
     const drawText = describeDraw(side, me);
     const key = `${drawText}|${line ? line.name : 'habit'}`;
     if (all.has(key)) return;
@@ -609,15 +617,44 @@ export function chooseCarriers(position: Position, budget = CARRIER_BUDGET): Car
 // Choosing at the Charge step
 // ---------------------------------------------------------------------------
 
-/** A choice must beat the standard one by this much, so noise does not decide. */
-const CHARGE_MARGIN = 0.02;
+/**
+ * Another plan must beat the usual one by this many standard errors, over the
+ * same imagined games, so that luck does not decide.
+ */
+const CHARGE_CONFIDENCE = 1.5;
 
-export type ChargeDecision = { order: ChargeOrder; blackHoleWeight: number };
+export type ChargeDecision = { plan: ChargePlan; blackHoleWeight: number };
+type ChargeOption = ChargeDecision & { results: number[] };
+
+/** Every sensible way to use the charges on the board. */
+function chargePlans(side: Side): ChargePlan[] {
+  const kinds = ['damage', 'heal'] as const;
+  const interceptors = shipsWithCharge(side, INT);
+  const antlions = shipsWithCharge(side, ANT);
+  const steady = shipsWithCharge(side, WIS) + shipsWithCharge(side, FAM) > 0;
+  const singles = new Map<string, Omit<ChargePlan, 'steady'>>();
+  const allowed: Array<[number, number]> = [
+    [0, 0], [0, 1], [0, 2], [0, antlions], [1, 0], [interceptors, 0], [interceptors, antlions],
+  ];
+  for (const [useInterceptors, useAntlions] of allowed) {
+    if (useInterceptors > interceptors || useAntlions > antlions) continue;
+    for (const single of useInterceptors + useAntlions ? kinds : kinds.slice(0, 1)) {
+      singles.set(`${single}${useInterceptors},${useAntlions}`, {
+        single,
+        interceptors: useInterceptors,
+        antlions: useAntlions,
+      });
+    }
+  }
+  return (steady ? kinds : kinds.slice(0, 1)).flatMap((kind) =>
+    [...singles.values()].map((plan) => ({ steady: kind, ...plan }))
+  );
+}
 
 /**
- * Damage, healing or holding for damage-or-heal charges, and how freely to
- * cast Black Hole. Both fleets have been revealed by now, so only the
- * opponent's own charges are a guess.
+ * Damage or healing for charges, which Interceptors and Antlions to keep, and
+ * how freely to cast Black Hole. Both fleets have been revealed by now, so
+ * only the opponent's own charges are a guess.
  */
 export function chooseCharges(
   position: Position,
@@ -631,41 +668,56 @@ export function chooseCharges(
   countBuilt(me);
   countBuilt(opponent);
   if (opponentSpecies === 'ANC') opponent[BLACK_HOLE_WEIGHT] = 2;
+  const thinking = budget > 0;
+  const lines = thinking ? linesToContinue(me, position, 3) : [];
+  me[SINGLE_CHARGES_TO_SPEND] = thinking ? antlionsToEmpty(me, lines[0]) : SPEND_ALL;
+  const usual: ChargeOption = {
+    plan: standardChargePlan(me, opponent, die, opponentDie, energy, opponentEnergy),
+    blackHoleWeight: 2,
+    results: [],
+  };
+  if (!thinking) return usual;
 
-  const hasCharges = [INT, ANT, WIS, FAM].some((ship) => shipsWithCharge(me, ship) > 0);
-  const choices: Array<ChargeChoice | undefined> = hasCharges
-    ? [undefined, 'damage', 'heal', 'hold']
-    : [undefined];
-  const canBlackHole = energy && Math.min(energy.red, energy.green, energy.blue) >= 4;
-  const weights = canBlackHole ? [2, 0, 4] : [2];
-  const standard: ChargeDecision = { order: { energy }, blackHoleWeight: 2 };
-  if (choices.length * weights.length === 1 || budget <= 0) return standard;
+  let options = [usual];
+  if ([INT, ANT, WIS, FAM].some((ship) => shipsWithCharge(me, ship) > 0)) {
+    options.push(...chargePlans(me).map((plan) => ({ plan, blackHoleWeight: 2, results: [] })));
+  }
+  if (energy && Math.min(energy.red, energy.green, energy.blue) >= 4) {
+    options.push(...[0, 4].map((blackHoleWeight) => ({ ...usual, blackHoleWeight, results: [] })));
+  }
+  if (options.length === 1) return usual;
 
   const deadline = performance.now() + TIME_LIMIT_MS / 2;
   const opponentOrder: ChargeOrder = { energy: opponentEnergy };
   const opponentLines = likelyLines(opponent, opponentSpecies, species, turn);
-  const lines = linesToContinue(me, position, 3);
-  const options = weights.flatMap((blackHoleWeight) =>
-    choices.map((choice) => ({ order: { choice, energy }, blackHoleWeight, wins: 0, games: 0 }))
-  );
-  const games = Math.max(8, Math.floor(budget / options.length));
-  for (let game = 0; game < games && performance.now() < deadline; game++) {
-    for (const option of options) {
-      seedGame(seed, game);
+  const total = (option: ChargeOption) => option.results.reduce((sum, result) => sum + result, 0);
+  const rounds = 3;
+  let game = 0;
+  for (let round = 0; round < rounds && options.length > 1; round++) {
+    const games = Math.max(6, Math.floor(budget / rounds / options.length));
+    for (const last = game + games; game < last && performance.now() < deadline; game++) {
       const line = lines[game % lines.length];
-      const opponentLine = imagineOpponentLine(opponentLines);
-      const a = copySide(me);
-      const b = copySide(opponent);
-      a[BLACK_HOLE_WEIGHT] = option.blackHoleWeight;
-      const result = resolveCharges(a, b, die, opponentDie, option.order, opponentOrder);
-      option.wins += playOut(a, b, line, opponentLine, position, result);
-      option.games++;
+      for (const option of options) {
+        seedGame(seed, game);
+        const opponentLine = imagineOpponentLine(opponentLines);
+        const a = copySide(me);
+        const b = copySide(opponent);
+        a[BLACK_HOLE_WEIGHT] = option.blackHoleWeight;
+        const order = { plan: option.plan, energy };
+        const result = resolveCharges(a, b, die, opponentDie, order, opponentOrder);
+        option.results.push(playOut(a, b, line, opponentLine, position, result));
+      }
     }
+    const others = options.slice(1).sort((left, right) => total(right) - total(left));
+    options = [usual, ...others.slice(0, Math.max(1, Math.ceil(others.length / 3)))];
   }
-  let best = options[0];
-  for (const option of options) {
-    const margin = best === options[0] ? CHARGE_MARGIN * option.games : 0;
-    if (option.wins > best.wins + margin) best = option;
-  }
-  return best.games ? { order: best.order, blackHoleWeight: best.blackHoleWeight } : standard;
+
+  // Compare game by game: both played the same ones.
+  const [, best] = options;
+  const gains = best.results.map((result, index) => result - usual.results[index]);
+  const count = gains.length;
+  if (count < 2) return usual;
+  const mean = gains.reduce((sum, gain) => sum + gain, 0) / count;
+  const spread = gains.reduce((sum, gain) => sum + (gain - mean) ** 2, 0) / (count - 1);
+  return mean > CHARGE_CONFIDENCE * Math.sqrt(spread / count) ? best : usual;
 }

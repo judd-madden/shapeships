@@ -126,6 +126,12 @@ const CUBE_COPY_B = slot();
 /** Ships of each type built so far this game: BUILT + ship. */
 export const BUILT = nextSlot;
 nextSlot += SHIP_COUNT;
+/**
+ * Interceptor and Antlion charges this side means to spend this turn without
+ * needing them. The rest are kept for a win or an emergency.
+ */
+export const SINGLE_CHARGES_TO_SPEND = slot();
+export const SPEND_ALL = 99;
 const SLOT_COUNT = nextSlot;
 
 // ---------------------------------------------------------------------------
@@ -237,6 +243,16 @@ export function drawShip(side: Side, ship: number, die: number): void {
   } else if (ship === FRI) {
     side[FRIGATE + frigateNumber(side, die)]++;
   }
+}
+
+/** Takes back a basic ship drawn this turn. */
+export function undoDraw(side: Side, ship: number): void {
+  side[ship]--;
+  side[BUILT + ship]--;
+  side[SHIPS_MADE]--;
+  if (ship === ANG) side[NEW_ANGERS]--;
+  else if (ship === FEA) side[NEW_FEARS]--;
+  side[LINES] += LINE_COST[ship];
 }
 
 // ---------------------------------------------------------------------------
@@ -603,6 +619,9 @@ export function shipsWithCharge(side: Side, ship: number): number {
   return ships;
 }
 
+/** How many ships of a type have no charges left. */
+export const emptyShips = (side: Side, ship: number): number => side[CHARGE_SLOT[ship]];
+
 /** Spends one charge from each of `count` ships, fullest first. */
 function spendCharges(side: Side, ship: number, count: number): void {
   const charges = CHARGE_SLOT[ship];
@@ -627,63 +646,104 @@ export type Outlook = {
   enemyDamage: number;
 };
 
-export type ChargeChoice = 'damage' | 'heal' | 'hold';
+export type DamageOrHeal = 'damage' | 'heal';
+/** How a side uses its Interceptor, Antlion, Wisdom and Family charges. */
+export type ChargePlan = {
+  /** Wisdom and Family: every ship, every turn. Waiting only wastes turns. */
+  steady: DamageOrHeal;
+  /** Interceptors and Antlions have one charge each, so some may be kept. */
+  single: DamageOrHeal;
+  interceptors: number;
+  antlions: number;
+};
 /** What a side has decided at the Charge step. Missing parts use the rules below. */
 export type ChargeOrder = {
-  choice?: ChargeChoice;
+  plan?: ChargePlan;
   /** Energy already made this turn, if the engine has told us. */
   energy?: Energy;
 };
 
+/** Damage a side could add at once from charges it still holds. */
+export const chargedDamage = (side: Side): number =>
+  5 * shipsWithCharge(side, INT) + 3 * shipsWithCharge(side, ANT) +
+  3 * shipsWithCharge(side, WIS) + 5 * shipsWithCharge(side, FAM);
+
 /**
- * Interceptor, Antlion, Wisdom and Family charges. Without a choice every
- * charge is spent: all damage if it wins the game or health is comfortable,
- * otherwise all healing.
+ * The usual way to use charges:
+ * - everything as damage if that wins the game;
+ * - single charges as healing if health is in danger, as many as it takes;
+ * - otherwise only the single charges the plan wants spent, for example to
+ *   empty two Antlions for a Sacrificial Pool.
  */
-function useCharges(
-  side: Side,
-  opponent: Side,
-  outlook: Outlook,
-  choice?: ChargeChoice,
-): Amounts {
-  if (choice === 'hold') return [0, 0];
+function planCharges(side: Side, opponent: Side, outlook: Outlook): ChargePlan {
   const interceptors = shipsWithCharge(side, INT);
   const antlions = shipsWithCharge(side, ANT);
   const wisdoms = shipsWithCharge(side, WIS);
-  const families = shipsWithCharge(side, FAM);
-  if (!(interceptors | antlions | wisdoms | families)) return [0, 0];
+  const families = shipsWithCharge(side, FAM) * countTypes(side);
+  const myHealth = side[HEALTH] + outlook.healing - outlook.enemyDamage;
+  const enemyHealth = opponent[HEALTH] + outlook.enemyHealing - outlook.damageDealt;
+  const everything = 5 * interceptors + 3 * antlions + 3 * wisdoms + families;
+  if (enemyHealth - everything <= 0) {
+    return { steady: 'damage', single: 'damage', interceptors, antlions };
+  }
 
-  const types = countTypes(side);
-  const damage = 5 * interceptors + 3 * antlions + 3 * wisdoms + types * families;
-  const healing = 7 * interceptors + 4 * antlions + 4 * wisdoms + types * families;
+  const wantsHealing = myHealth <= 14 || (myHealth < 26 && myHealth < opponent[HEALTH] - 6);
+  const kind = wantsHealing ? 'heal' : 'damage';
+  const safe = Math.max(8, outlook.enemyDamage + chargedDamage(opponent));
+  const shortfall = safe + 1 - myHealth - (wantsHealing ? 4 * wisdoms + families : 0);
+  if (shortfall > 0 && interceptors + antlions > 0) {
+    const healers = Math.min(antlions, Math.ceil(shortfall / 4));
+    return {
+      steady: kind,
+      single: 'heal',
+      antlions: healers,
+      interceptors: Math.min(interceptors, Math.ceil(Math.max(0, shortfall - 4 * healers) / 7)),
+    };
+  }
+  const spent = Math.min(antlions, side[SINGLE_CHARGES_TO_SPEND]);
+  return {
+    steady: kind,
+    single: kind,
+    antlions: spent,
+    interceptors: Math.min(interceptors, side[SINGLE_CHARGES_TO_SPEND] - spent),
+  };
+}
+
+function useCharges(side: Side, opponent: Side, outlook: Outlook, plan?: ChargePlan): Amounts {
+  if (!(side[INT] | side[ANT] | side[WIS] | side[FAM])) return [0, 0];
+  const { steady, single, ...counts } = plan ?? planCharges(side, opponent, outlook);
+  const interceptors = Math.min(counts.interceptors, shipsWithCharge(side, INT));
+  const antlions = Math.min(counts.antlions, shipsWithCharge(side, ANT));
+  const wisdoms = shipsWithCharge(side, WIS);
+  const families = shipsWithCharge(side, FAM);
   spendCharges(side, INT, interceptors);
   spendCharges(side, ANT, antlions);
   spendCharges(side, WIS, wisdoms);
   spendCharges(side, FAM, families);
-  if (choice) return choice === 'damage' ? [damage, 0] : [0, healing];
 
-  const myHealth = side[HEALTH] + outlook.healing - outlook.enemyDamage;
-  const enemyHealth = opponent[HEALTH] + outlook.enemyHealing - outlook.damageDealt;
-  if (enemyHealth - damage <= 0) return [damage, 0];
-  if (myHealth <= 8) return [0, healing];
-  if (myHealth >= 26) return [damage, 0];
-  return myHealth < opponent[HEALTH] - 6 || myHealth <= 14 ? [0, healing] : [damage, 0];
+  const amounts: Amounts = [0, 0];
+  const byType = families * countTypes(side);
+  if (steady === 'damage') amounts[0] += 3 * wisdoms + byType;
+  else amounts[1] += 4 * wisdoms + byType;
+  if (single === 'damage') amounts[0] += 5 * interceptors + 3 * antlions;
+  else amounts[1] += 7 * interceptors + 4 * antlions;
+  return amounts;
 }
 
-/** What useCharges() would do at the Charge step without a choice. */
-export function standardChargeChoice(
+/** The usual plan at the real Charge step. */
+export function standardChargePlan(
   side: Side,
   opponent: Side,
   die: number,
   opponentDie: number,
   energy?: Energy,
   opponentEnergy?: Energy,
-): 'damage' | 'heal' {
+): ChargePlan {
   const a = copySide(side);
   const b = copySide(opponent);
   const mine = expectedAmounts(a, b, die, useSolarPowers(a, b, die, energy));
   const theirs = expectedAmounts(b, a, opponentDie, useSolarPowers(b, a, opponentDie, opponentEnergy));
-  return useCharges(a, b, outlookFrom(mine, theirs))[1] > 0 ? 'heal' : 'damage';
+  return planCharges(a, b, outlookFrom(mine, theirs));
 }
 
 const EQUAL_COST_PAIRS: Array<[number, number]> = [];
@@ -920,8 +980,8 @@ export function resolveCharges(
   const tradesB = b[EQU] ? chooseTrades(b, a) : null;
   const expectedA = expectedAmounts(a, b, dieA, solarA);
   const expectedB = expectedAmounts(b, a, dieB, solarB);
-  const chargesA = useCharges(a, b, outlookFrom(expectedA, expectedB), orderA?.choice);
-  const chargesB = useCharges(b, a, outlookFrom(expectedB, expectedA), orderB?.choice);
+  const chargesA = useCharges(a, b, outlookFrom(expectedA, expectedB), orderA?.plan);
+  const chargesB = useCharges(b, a, outlookFrom(expectedB, expectedA), orderB?.plan);
   if (tradesA || tradesB || solarA.blackHoles || solarB.blackHoles) {
     // These destroy ships after charges are declared, before automatic powers.
     if (tradesA) applyTrades(a, b, tradesA);

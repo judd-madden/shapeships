@@ -20,6 +20,8 @@ import {
   SHIP_COUNT,
   SHIP_IDS,
   shipsWithCharge,
+  SINGLE_CHARGES_TO_SPEND,
+  SPEND_ALL,
   type Side,
   startTurn,
 } from '../../../engine/bot/expert/expertRules.ts';
@@ -109,6 +111,8 @@ Deno.test('the fast rules copy predicts the real engine', async () => {
             playLine(after[seat], before[other], lines[seat], getDie(state, seat), getDie(state, other));
             // With no thinking, the bot weighs Black Hole targets normally.
             after[seat][BLACK_HOLE] = species[seat] === 'ANC' ? 2 : 0;
+            // It also spends every charge.
+            after[seat][SINGLE_CHARGES_TO_SPEND] = SPEND_ALL;
           }
           const payloads = {
             a: buildPayload(before.a, after.a, getDie(state, 'a')),

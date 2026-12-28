@@ -13,8 +13,11 @@ import {
   BUILT,
   canDraw,
   type CarrierChooser,
+  chargedDamage,
+  copySide,
   countTypes,
   drawShip,
+  emptyShips,
   EVOLVED_THIS_TURN,
   BLACK_HOLE_WEIGHT,
   HEALTH,
@@ -29,7 +32,8 @@ import {
   SHIP_COUNT,
   SHIP_LIMIT,
   type Side,
-  shipsWithCharge,
+  SINGLE_CHARGES_TO_SPEND,
+  undoDraw,
 } from './expertRules.ts';
 
 /** 0 = even mix, 1 = Defenders, 2 = Fighters. */
@@ -73,8 +77,8 @@ export function parseLine(species: BotSpeciesId, name: string, data: LineData): 
   };
 }
 
-const { DEF, FIG, INT, SCI, XEN, ANT, MAN, EVO, OXI, AST, DSW, OXF, QUE } = SHIP;
-const { FEA, ANG, WIS, FAM, TER, PLU, MER, SPI } = SHIP;
+const { DEF, FIG, COM, TAC, INT, SCI, XEN, ANT, MAN, EVO, OXI, AST, DSW, OXF, QUE } = SHIP;
+const { FEA, ANG, WIS, TER, PLU, MER, SPI } = SHIP;
 
 /** Ships whose damage arrives at once: [ship, damage]. */
 const BURST: Record<BotSpeciesId, readonly [number, number] | null> = {
@@ -112,10 +116,6 @@ function healingFrom(ship: number, side: Side, opponent: Side, healingNow: numbe
   }
 }
 
-const chargedDamage = (side: Side): number =>
-  5 * shipsWithCharge(side, INT) + 3 * shipsWithCharge(side, ANT) +
-  3 * shipsWithCharge(side, WIS) + 5 * shipsWithCharge(side, FAM);
-
 /** Draws only as much healing as it takes to live `turns` more turns. */
 function drawHealing(
   side: Side,
@@ -126,6 +126,8 @@ function drawHealing(
   healingNow: number,
   die: number,
 ): void {
+  // Fears act once, so they are only drawn when the danger is close.
+  const inDanger = 2 * (damageIn - healingNow) + chargedDamage(opponent) >= side[HEALTH];
   let shortfall = damageIn * turns + chargedDamage(opponent) - healingNow * turns -
     side[HEALTH];
   for (let guard = 0; shortfall >= 0 && guard < 14; guard++) {
@@ -133,7 +135,7 @@ function drawHealing(
     let bestRate = 0;
     let bestAmount = 0;
     for (const ship of HEALING_SHIPS[species]) {
-      if (!canDraw(side, ship)) continue;
+      if (!canDraw(side, ship) || (ship === FEA && !inDanger)) continue;
       const [everyTurn, once] = healingFrom(ship, side, opponent, healingNow);
       const amount = everyTurn * turns + once;
       const cost = IS_UPGRADE[ship] ? JOIN_COST[ship] + 2 : LINE_COST[ship];
@@ -149,16 +151,152 @@ function drawHealing(
   }
 }
 
+/** Scratch space for counting how many of each ship a line has asked for. */
 const needed = new Int16Array(SHIP_COUNT);
-/** The next ship this line is waiting for. */
+
+/**
+ * Whether a ship can be left for later at no cost. Drawing it early only
+ * shows the opponent what is coming.
+ */
+function gainsNothingYet(side: Side, ship: number): boolean {
+  switch (ship) {
+    // A new type of ship is worth 1 damage to every Tactical Cruiser.
+    case COM: return side[FIG] < 3 && !(side[TAC] && !side[COM]);
+    case MAN: return side[XEN] + side[OXI] + side[AST] < 2;
+    // These act once, on the turn they are drawn, and that turn can be chosen.
+    case ANG: case FEA: return true;
+    default: return false;
+  }
+}
+
+/** Lines still to spend on an upgrade, with its missing component ships. */
+function linesStillNeeded(side: Side, upgrade: number): number {
+  let lines = JOIN_COST[upgrade] - side[JOINING_LINES];
+  for (const [part, , count] of PARTS[upgrade]) {
+    lines += Math.max(0, count - side[part]) * LINE_COST[part];
+  }
+  return lines;
+}
+
+/**
+ * Whether to save instead of drawing `ship`, which `upgrade` needs (-1 = none).
+ * An upgrade that costs more than can be saved has to be built up in stages.
+ */
+function canWait(side: Side, ship: number, upgrade: number): boolean {
+  return gainsNothingYet(side, ship) &&
+    side[LINES] + side[JOINING_LINES] <= SAVED_LINES_LIMIT &&
+    (upgrade < 0 || linesStillNeeded(side, upgrade) <= SAVED_LINES_LIMIT);
+}
+
+const shipAt = ({ order, tail }: StrategyLine, index: number): number =>
+  index < order.length ? order[index] : tail[(index - order.length) % tail.length];
+
+/** How far a side is through a line: the index of the first ship it still wants. */
+function progress(side: Side, line: StrategyLine): number {
+  needed.fill(0);
+  const last = line.order.length + 60;
+  for (let i = 0; i < last; i++) {
+    const ship = shipAt(line, i);
+    if (++needed[ship] > side[BUILT + ship] && side[ship] < SHIP_LIMIT[ship]) return i;
+  }
+  return line.order.length;
+}
+
+/** The next upgrade in a line, just after `index`, that uses `ship`. */
+function upgradeUsing(line: StrategyLine, ship: number, index: number): number {
+  for (let i = index + 1; i <= index + 8; i++) {
+    const upgrade = shipAt(line, i);
+    if (PARTS[upgrade].some(([part]) => part === ship)) return upgrade;
+  }
+  return -1;
+}
+
+/** Whether a one-off ship matters this turn: to win now, or to stay alive. */
+function isNeededNow(
+  side: Side,
+  opponent: Side,
+  ship: number,
+  die: number,
+  opponentDie: number,
+): boolean {
+  if (ship !== ANG && ship !== FEA) return false;
+  const mine = automaticPowers(side, opponent, die);
+  const theirs = automaticPowers(opponent, side, opponentDie);
+  if (ship === ANG) {
+    return opponent[HEALTH] + theirs.healing <=
+      mine.damage + mine.onceDamage + chargedDamage(side) + 3;
+  }
+  return side[HEALTH] + 2 * mine.healing + mine.onceHealing <=
+    2 * theirs.damage + chargedDamage(opponent);
+}
+
+/**
+ * Takes back ships drawn this turn that could have waited, so that no
+ * candidate shows a plan for nothing.
+ */
+export function keepPlansHidden(
+  side: Side,
+  before: Side,
+  opponent: Side,
+  line: StrategyLine | null,
+  die: number,
+  opponentDie: number,
+): void {
+  for (const ship of [COM, MAN, ANG, FEA]) {
+    while (side[ship] > before[ship] && gainsNothingYet(side, ship)) {
+      const trial = copySide(side);
+      undoDraw(trial, ship);
+      const upgrade = line ? upgradeUsing(line, ship, progress(trial, line) - 1) : -1;
+      if (!canWait(trial, ship, upgrade) || isNeededNow(side, opponent, ship, die, opponentDie)) {
+        break;
+      }
+      undoDraw(side, ship);
+    }
+  }
+}
+
+/** Whether drawing `part` now lets `goal` be drawn this turn too. */
+function completes(side: Side, part: number, goal: number, die: number): boolean {
+  const trial = copySide(side);
+  drawShip(trial, part, die);
+  for (let next = missingPart(trial, goal); next >= 0; next = missingPart(trial, goal)) {
+    drawShip(trial, next, die);
+  }
+  return canDraw(trial, goal);
+}
+
+/**
+ * How many Antlions to empty now, because an upgrade coming up needs them
+ * empty. None until there are enough Antlions for it.
+ */
+export function antlionsToEmpty(side: Side, line: StrategyLine): number {
+  if (!side[ANT]) return 0;
+  needed.fill(0);
+  let ahead = 0;
+  for (let i = 0; i < line.order.length + 60 && ahead < 3; i++) {
+    const ship = shipAt(line, i);
+    if (++needed[ship] <= side[BUILT + ship] || side[ship] >= SHIP_LIMIT[ship]) continue;
+    ahead++;
+    for (const [part, mustBeEmpty, count] of PARTS[ship]) {
+      if (part === ANT && mustBeEmpty) {
+        return side[ANT] >= count ? Math.max(0, count - emptyShips(side, ANT)) : 0;
+      }
+    }
+  }
+  return 0;
+}
+
+/** The next ship this line is waiting for, leaving out any that can wait unseen. */
 function nextShip(side: Side, line: StrategyLine): number {
   needed.fill(0);
-  const { order, tail } = line;
-  for (let i = 0; i < order.length + 60; i++) {
-    const ship = i < order.length ? order[i] : tail[(i - order.length) % tail.length];
-    if (++needed[ship] > side[BUILT + ship] && side[ship] < SHIP_LIMIT[ship]) return ship;
+  for (let i = 0; i < line.order.length + 60; i++) {
+    const ship = shipAt(line, i);
+    if (++needed[ship] > side[BUILT + ship] && side[ship] < SHIP_LIMIT[ship]) {
+      if (gainsNothingYet(side, ship) && canWait(side, ship, upgradeUsing(line, ship, i))) continue;
+      return ship;
+    }
   }
-  return tail[0];
+  return line.tail[0];
 }
 
 /** Evolvers: turns Xenites into the parts `goal` needs, or what health needs. */
@@ -252,6 +390,7 @@ export function playLine(
     if (!IS_UPGRADE[goal]) break; // save up for it
     const part = missingPart(side, goal);
     if (part < 0) break;
+    if (canWait(side, part, goal) && !completes(side, part, goal, die)) break;
     drawShip(side, part, die);
   }
 
@@ -262,6 +401,7 @@ export function playLine(
   ) {
     drawShip(side, line.spare, die);
   }
+  side[SINGLE_CHARGES_TO_SPEND] = antlionsToEmpty(side, line);
 }
 
 /** A component of `goal` that is missing and can be drawn now, or -1. */
