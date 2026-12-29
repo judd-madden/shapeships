@@ -6,16 +6,28 @@
  * Accepts onNavigate callback for tab switching
  */
 
-import React from 'react';
-import { FighterShip, TacticalCruiserShip } from '../../graphics/human/assets';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  BattlecruiserShip,
+  DefenderShip,
+  FighterShip,
+  OrbitalShip,
+  TacticalCruiserShip,
+} from '../../graphics/human/assets';
 import { ShipOfEquality2Ship, ShipOfEquality1Ship } from '../../graphics/centaur/assets';
+import {
+  HEALTH_BAR_ANIMATION_CONFIG,
+  healthBarMovementDuration,
+} from '../../game/display/healthBars/healthBarAnimationConfig';
 import { ShipPowerTagBadgeRow } from '../../game/display/shared/ShipPowerTagBadgeRow';
+import { usePrefersReducedMotion } from '../../game/display/shared/usePrefersReducedMotion';
 import { ChargesIcon } from '../ui/primitives/icons/ChargesIcon';
 import { ChevronDown } from '../ui/primitives/icons/ChevronDown';
 import { DiceRollIcon } from '../ui/primitives/icons/DiceRollIcon';
 import { DrawingIcon } from '../ui/primitives/icons/DrawingIcon';
 import { FirstStrikeIcon } from '../ui/primitives/icons/FirstStrikeIcon';
 import { HeartIcon } from '../ui/primitives/icons/HeartIcon';
+import { MenuShip } from './MenuShip';
 
 type RulesTab = 'core' | 'human' | 'xenite' | 'centaur' | 'ancient' | 'timings';
 
@@ -42,6 +54,67 @@ function RuleRow({
     <div className="content-stretch relative flex w-full shrink-0 flex-col items-start gap-[16px] md:flex-row md:gap-[30px]">
       <div className="w-full md:w-[164px] md:shrink-0">{aside}</div>
       <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Decorative ships under the heading: centred on phones, in the text column from 768px.
+ * --u is one pixel of ship artwork. It shrinks only when four ships and 16px gaps don't fit;
+ * 366 is the four artwork widths added together. cqw is the Rules panel's width.
+ */
+function ShipRow() {
+  return (
+    <div aria-hidden="true" className="flex w-full justify-center md:justify-start md:pl-[194px]">
+      <div className="flex w-full max-w-[540px] items-center justify-between [--u:min(1px,(100cqw_-_80px)/366)] md:[--u:min(1px,(100cqw_-_342px)/366)]">
+        <MenuShip shipId="DEF" graphic={DefenderShip} graphicClassName="w-[calc(var(--u)*52)]" entryDelayMs={0} />
+        <MenuShip shipId="FIG" graphic={FighterShip} graphicClassName="w-[calc(var(--u)*52)]" entryDelayMs={150} />
+        <MenuShip shipId="ORB" graphic={OrbitalShip} graphicClassName="w-[calc(var(--u)*79)]" entryDelayMs={300} />
+        <MenuShip shipId="BAT" graphic={BattlecruiserShip} graphicClassName="w-[calc(var(--u)*183)]" entryDelayMs={600} />
+      </div>
+    </div>
+  );
+}
+
+const START_HEALTH_FRACTION = 25 / 35;
+const HEALTH_FILL_TRANSITION = `transform ${healthBarMovementDuration(START_HEALTH_FRACTION)}ms cubic-bezier(${HEALTH_BAR_ANIMATION_CONFIG.easing.join(', ')})`;
+
+/** Decorative: both players at 25 of 35 health. Fills once, when first scrolled into view. */
+function StartingHealthBars() {
+  const barsRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [seen, setSeen] = useState(false);
+
+  useEffect(() => {
+    const bars = barsRef.current;
+    if (!bars) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setSeen(true);
+      return;
+    }
+    // The bottom margin keeps the fill from playing behind the phone nav bar.
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.intersectionRatio >= 0.6)) return;
+      setSeen(true);
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -100px 0px', threshold: 0.6 });
+    observer.observe(bars);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={barsRef} aria-hidden="true" className="flex shrink-0 gap-[12px] sm:gap-[18px]">
+      {['left', 'right'].map((side) => (
+        <div key={side} className="relative h-[158px] w-[14px] bg-[linear-gradient(to_bottom,var(--shapeships-grey-90)_0%,#101010_80%)] sm:w-[16px]">
+          <div
+            className="absolute inset-x-[2px] bottom-[2px] h-[110px] origin-bottom bg-white"
+            style={prefersReducedMotion ? undefined : {
+              transform: `scaleY(${seen ? 1 : 0})`,
+              transition: HEALTH_FILL_TRANSITION,
+            }}
+          />
+        </div>
+      ))}
     </div>
   );
 }
@@ -116,10 +189,13 @@ function StaticTurnPhaseStrip() {
 export function CoreRulesPanel({ onNavigate }: CoreRulesPanelProps) {
   return (
     <div className="content-stretch flex flex-col gap-[16px] sm:gap-[36px] items-start relative shrink-0 w-full px-[16px] pt-[12px] pb-[24px]  sm:px-[50px] sm:pt-[32px] sm:pb-[50px] bg-black/60 rounded-[10px]">
-      {/* Page Title */}
-      <p className="font-black leading-[normal] relative shrink-0 text-[24px] sm:text-[36px]">
-        Core Rules
-      </p>
+      {/* Page Title, with the ships directly beneath it */}
+      <div className="relative w-full shrink-0">
+        <p className="font-black leading-[normal] text-[24px] sm:text-[36px]">
+          Core Rules
+        </p>
+        <ShipRow />
+      </div>
 
       {/* Overview Section */}
       <div className="content-stretch flex flex-col gap-[24px] sm:gap-[36px] items-start relative shrink-0 w-full">
@@ -151,23 +227,26 @@ export function CoreRulesPanel({ onNavigate }: CoreRulesPanelProps) {
             </p>
           )}
         >
-          <div className="relative flex-1 text-[16.5px] leading-[24px] sm:text-[20px] sm:leading-[32px]">
-            <p className="mb-[9.75px]">
-              <span className="font-normal">Players each start with </span>
-              <span className="font-bold">25 health</span>
-              <span className="font-normal">, with a </span>
-              <span className="font-bold">maximum of 35</span>
-              <span className="font-normal">.</span>
-            </p>
-            <p className="font-normal mb-[9.75px]">
-              Players each start with <span className="font-bold">3 saved lines.</span>
-            </p>
-            <p className="font-bold mb-[9.75px]">
-              Each player chooses a Species, and play begins.
-            </p>
-            <p className="font-normal">
-              Players may choose the same Species.
-            </p>
+          <div className="flex items-start gap-[20px] sm:gap-[30px] @[1000px]:pr-[54px]">
+            <div className="relative min-w-0 flex-1 text-[16.5px] leading-[24px] sm:text-[20px] sm:leading-[32px]">
+              <p className="mb-[9.75px]">
+                <span className="font-normal">Players each start with </span>
+                <span className="font-bold">25 health</span>
+                <span className="font-normal">, with a </span>
+                <span className="font-bold">maximum of 35</span>
+                <span className="font-normal">.</span>
+              </p>
+              <p className="font-normal mb-[9.75px]">
+                Players each start with <span className="font-bold">3 saved lines.</span>
+              </p>
+              <p className="font-bold mb-[9.75px]">
+                Each player chooses a Species, and play begins.
+              </p>
+              <p className="font-normal">
+                Players may choose the same Species.
+              </p>
+            </div>
+            <StartingHealthBars />
           </div>
         </RuleRow>
 

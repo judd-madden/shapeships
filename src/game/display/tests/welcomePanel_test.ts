@@ -1,15 +1,12 @@
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import {
-  getShipTooltip,
-  PLAY_TUTORIAL_ENABLED,
-  WelcomePanel,
-} from '../../../components/panels/WelcomePanel';
+import { getShipTooltip, type MenuShipId } from '../../../components/panels/MenuShip';
+import { PLAY_TUTORIAL_ENABLED, WelcomePanel } from '../../../components/panels/WelcomePanel';
 import { getShipById } from '../../data/ShipDefinitions.core';
 
 const render = (props = {}) => renderToStaticMarkup(createElement(WelcomePanel, props));
-const tooltipText = (shipId: 'DEF' | 'FIG' | 'TAC') =>
+const tooltipText = (shipId: MenuShipId) =>
   renderToStaticMarkup(createElement(Fragment, null, getShipTooltip(shipId)))
     .replace(/<br\/>/g, '\n')
     .replace(/<[^>]+>/g, '');
@@ -35,11 +32,19 @@ describe('Welcome page', () => {
     expect(tooltipText('TAC')).toBe(
       'Tactical Cruiser\n1 Fighter, 2 Defenders and 3 joining lines\nDeal 1 damage for each TYPE of ship you have.',
     );
+    expect(tooltipText('ORB')).toBe('6 lines = Orbital\nGenerate an additional line each future turn.');
+    expect(tooltipText('BAT')).toBe(
+      'Battlecruiser\n1 Defender, 2 Fighters, 1 Orbital and 6 joining lines\n' +
+      'Generate TWO additional lines each future turn.\nDeal 2 damage.\nHeal 3.',
+    );
   });
 
-  it('keeps the written Tactical Cruiser recipe in step with its definition', () => {
-    const ship = getShipById('TAC')!;
-    expect(ship.joiningLineCost).toBe(3);
-    expect([...ship.componentShips].sort()).toEqual(['DEF', 'DEF', 'FIG']);
+  it.each([
+    { shipId: 'TAC', joiningLines: 3, components: ['DEF', 'DEF', 'FIG'] },
+    { shipId: 'BAT', joiningLines: 6, components: ['DEF', 'FIG', 'FIG', 'ORB'] },
+  ] as const)('keeps the written $shipId recipe in step with its definition', ({ shipId, joiningLines, components }) => {
+    const ship = getShipById(shipId)!;
+    expect(ship.joiningLineCost).toBe(joiningLines);
+    expect([...ship.componentShips].sort()).toEqual(components);
   });
 });

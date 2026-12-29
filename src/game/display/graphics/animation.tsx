@@ -10,8 +10,9 @@
  * - Rules or species views
  * - Hover cards or static previews
  *
- * One exception: the menu's Welcome page plays the entry animation only
- * (activationNonce 0, no hover activation), with no token under reduced motion.
+ * One exception: ships on the menu's Welcome and Core Rules pages (MenuShip) play the
+ * entry animation only (activationNonce 0, no hover activation), with no token under
+ * reduced motion.
  *
  * Animations here are driven by fleet state + UX tokens, NOT rules logic.
  */
@@ -350,7 +351,7 @@ interface ShipAnimationWrapperProps {
   token?: ShipAnimToken;
   enableHoverActivation?: boolean;
   activationDelayMs?: number; // Paired activation stagger delay
-  entryDelayMs?: number; // Welcome page entry stagger
+  entryDelayMs?: number; // Menu page entry stagger
   children: React.ReactNode;
 }
 

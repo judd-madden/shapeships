@@ -1,21 +1,17 @@
-import { useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { MenuButton } from '../ui/primitives/buttons/MenuButton';
 import { Dice } from '../ui/primitives/dice/Dice';
-import { getShipById } from '../../game/data/ShipDefinitions.core';
-import { ShipAnimationWrapper, type ShipAnimToken } from '../../game/display/graphics/animation';
 import { HoverTextLabel } from '../../game/display/shared/HoverTextLabel';
 import { usePrefersReducedMotion } from '../../game/display/shared/usePrefersReducedMotion';
 import { DefenderShip, FighterShip, TacticalCruiserShip } from '../../graphics/human/assets';
 import { WelcomeSpeciesIllustration } from '../../graphics/welcome/WelcomeSpeciesIllustration';
+import { MenuShip } from './MenuShip';
 import { useWelcomeLayout, type WelcomeLayout } from './welcome/useWelcomeLayout';
 
 /** Set to true once the tutorial exists. While false, the button isn't rendered. */
 export const PLAY_TUTORIAL_ENABLED: boolean = false;
 
 type DiceFace = 1 | 2 | 3 | 4 | 5 | 6;
-type WelcomeShipId = 'DEF' | 'FIG' | 'TAC';
-
-const ENTRY_TOKEN: ShipAnimToken = { entryNonce: 1, activationNonce: 0, stackAddNonce: 0, stackCount: 1 };
 
 const SPECIES_TILES = [
   { name: 'Human', text: 'Geometric ships.', side: 'left', fallback: 'top', position: 'left-0 top-0' },
@@ -67,56 +63,6 @@ const LAYOUT_CLASSES: Record<WelcomeLayout, { section: string; heading: string; 
     label: 'text-[clamp(28px,(100vh_-_780px)/10,36px)]',
   },
 };
-
-export function getShipTooltip(shipId: WelcomeShipId): ReactNode {
-  const ship = getShipById(shipId);
-  if (!ship) return null;
-  return (
-    <>
-      <span className="font-black">
-        {shipId === 'TAC' ? ship.name : `${ship.totalLineCost} lines = ${ship.name}`}
-      </span>
-      {shipId === 'TAC' && <><br /><em>1 Fighter, 2 Defenders and 3 joining lines</em></>}
-      <br />
-      {ship.powers[0]?.text}
-    </>
-  );
-}
-
-function WelcomeShip({ shipId, graphic: Graphic, graphicClassName, entryDelayMs, className = '' }: {
-  shipId: WelcomeShipId;
-  graphic: ComponentType<{ className?: string }>;
-  graphicClassName: string;
-  entryDelayMs: number;
-  className?: string;
-}) {
-  const prefersReducedMotion = usePrefersReducedMotion();
-
-  return (
-    <HoverTextLabel<HTMLDivElement>
-      text={getShipTooltip(shipId)}
-      size="roomy"
-      placement="top"
-      renderTrigger={(triggerProps) => (
-        <div
-          {...triggerProps}
-          data-catalogue-graphic-hover="1"
-          className={`ss-catalogueShipSlot leading-[0] ${className}`}
-        >
-          <div className="ss-catalogueShipGraphic">
-            <ShipAnimationWrapper
-              shipDefId={shipId}
-              token={prefersReducedMotion ? undefined : ENTRY_TOKEN}
-              entryDelayMs={entryDelayMs}
-            >
-              <Graphic className={`block h-auto ${graphicClassName}`} />
-            </ShipAnimationWrapper>
-          </div>
-        </div>
-      )}
-    />
-  );
-}
 
 interface WelcomePanelProps {
   showPlayTutorial?: boolean;
@@ -193,16 +139,16 @@ export function WelcomePanel({ showPlayTutorial = PLAY_TUTORIAL_ENABLED, onPlayT
           <div aria-hidden="true" className={shipGraphicClass}>
             {/* Same sizes and spacing as the original combined artwork, with the Fighter centred. */}
             <div className="relative h-[calc(var(--g)*0.8892)] w-[calc(var(--g)*0.9893)]">
-              <WelcomeShip shipId="FIG" graphic={FighterShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={0} className="absolute left-[calc(var(--g)*0.2936)] top-0" />
-              <WelcomeShip shipId="DEF" graphic={DefenderShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={200} className="absolute bottom-0 left-0" />
-              <WelcomeShip shipId="DEF" graphic={DefenderShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={340} className="absolute bottom-0 right-0" />
+              <MenuShip shipId="FIG" graphic={FighterShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={0} className="absolute left-[calc(var(--g)*0.2936)] top-0" />
+              <MenuShip shipId="DEF" graphic={DefenderShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={200} className="absolute bottom-0 left-0" />
+              <MenuShip shipId="DEF" graphic={DefenderShip} graphicClassName="w-[calc(var(--g)*0.4021)]" entryDelayMs={340} className="absolute bottom-0 right-0" />
             </div>
           </div>
           <p className={labelClass}>Lines make ships</p>
         </div>
         <div className={stepClass}>
           <div aria-hidden="true" className={shipGraphicClass}>
-            <WelcomeShip shipId="TAC" graphic={TacticalCruiserShip} graphicClassName="w-[var(--g)]" entryDelayMs={700} />
+            <MenuShip shipId="TAC" graphic={TacticalCruiserShip} graphicClassName="w-[var(--g)]" entryDelayMs={700} />
           </div>
           <p className={labelClass}>Ships make bigger ships</p>
         </div>
