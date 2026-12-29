@@ -9,11 +9,6 @@ import {
   type HealthBarPresentationState, type HealthBarSide,
 } from './healthBarPresentation';
 import type { HealthBarTransitionLabel } from './healthBarScaleTransition';
-import type { HealthBarOutcomeLabel, HealthBarOutcomePresentation } from './healthBarOutcomePresentation';
-
-/** Gap from mapped zero toward positive health; owner-tunable, independent of health endpoints. */
-const HEALTH_BAR_OUTCOME_DESKTOP_ZERO_OFFSET_PX = 8;
-const HEALTH_BAR_OUTCOME_MOBILE_ZERO_OFFSET_PX = 8;
 
 /** Align the desktop zero line with the visual centre of the legend's 0 glyph. */
 const DESKTOP_LEGEND_ZERO_LINE_OFFSET_PX = -1;
@@ -35,12 +30,9 @@ export interface HealthBarProps extends HealthBarSharedProps {
   readonly label: string;
   /** Physical mobile edge, independent of the logical side used to select the cap. */
   readonly mobileMarkerEdge?: 'top' | 'bottom';
-  readonly outcome?: HealthBarOutcomeLabel | null;
-  readonly outcomeOpacity?: number;
 }
 
-export function HealthBar({ scale, side, state, orientation, axisLength, label, mobileMarkerEdge,
-  outcome, outcomeOpacity = 1 }: HealthBarProps) {
+export function HealthBar({ scale, side, state, orientation, axisLength, label, mobileMarkerEdge }: HealthBarProps) {
   const geometry = calculateHealthBarGeometry(scale, side, state, orientation, axisLength);
   const desktop = orientation === 'desktop';
   const cap = side === 'left' ? scale.leftCap : scale.rightCap;
@@ -50,16 +42,7 @@ export function HealthBar({ scale, side, state, orientation, axisLength, label, 
     state.red ? `red interval ${state.red.from} to ${state.red.to}` : null,
     state.green ? `green interval ${state.green.from} to ${state.green.to}` : null,
     state.previous === undefined ? null : `last turn ${state.previous}`,
-    outcome?.description,
   ].filter(Boolean).join('; ');
-  const outcomeStyle: CSSProperties = desktop
-    ? { left: geometry.width / 2, top: geometry.zeroPosition - HEALTH_BAR_OUTCOME_DESKTOP_ZERO_OFFSET_PX,
-      transform: 'translate(-50%, -100%)', fontSize: 12 }
-    : { left: geometry.zeroPosition + HEALTH_BAR_OUTCOME_MOBILE_ZERO_OFFSET_PX, top: geometry.height / 2,
-      transform: 'translateY(-50%)', fontSize: 9 };
-  const white = geometry.white;
-  const whiteClip = white ? `inset(${white.top}px ${geometry.width - white.left - white.width}px ${
-    geometry.height - white.top - white.height}px ${white.left}px)` : undefined;
   const markerStyle = (position: number, size: number): CSSProperties => desktop
     ? { left: side === 'left' ? 30 : -2 - size, top: position - size / 2, width: size, height: size }
     : { left: position - size / 2, top: (mobileMarkerEdge ?? (side === 'left' ? 'top' : 'bottom')) === 'top'
@@ -92,17 +75,6 @@ export function HealthBar({ scale, side, state, orientation, axisLength, label, 
       )}
       {geometry.previous && <div aria-hidden="true" data-health-marker="previous"
         className="absolute bg-[var(--shapeships-grey-50)]" style={{ ...geometry.previous }} />}
-      {outcome && (
-        <div aria-hidden="true" data-health-outcome={outcome.letters}
-          className="pointer-events-none absolute inset-0 select-none" style={{ opacity: outcomeOpacity }}>
-          <span data-health-outcome-contrast="track" className="absolute whitespace-nowrap font-bold leading-none text-white"
-            style={outcomeStyle}>{outcome.letters}</span>
-          {white && <div data-health-outcome-clip="white" className="absolute inset-0" style={{ clipPath: whiteClip }}>
-            <span data-health-outcome-contrast="fill" className="absolute whitespace-nowrap font-bold leading-none text-[#101010]"
-              style={outcomeStyle}>{outcome.letters}</span>
-          </div>}
-        </div>
-      )}
       <div aria-hidden="true" data-health-marker="zero" className="absolute bg-white" style={{ ...geometry.zero }} />
     </div>
   );
@@ -151,18 +123,15 @@ export interface HealthBarPairProps extends HealthBarSharedProps {
   readonly right: HealthBarPresentationState;
   readonly leftLabel: string;
   readonly rightLabel: string;
-  readonly outcome?: HealthBarOutcomePresentation | null;
 }
 
-export function HealthBarPair({ left, right, leftLabel, rightLabel, outcome, ...shared }: HealthBarPairProps) {
+export function HealthBarPair({ left, right, leftLabel, rightLabel, ...shared }: HealthBarPairProps) {
   return (
     <div data-health-pair={shared.orientation}
       className={shared.orientation === 'desktop' ? 'flex items-start' : 'flex flex-col items-start'}>
-      <HealthBar {...shared} side="left" state={left} label={leftLabel}
-        outcome={outcome?.left} outcomeOpacity={outcome?.opacity} />
+      <HealthBar {...shared} side="left" state={left} label={leftLabel} />
       <HealthBarLegend {...shared} />
-      <HealthBar {...shared} side="right" state={right} label={rightLabel}
-        outcome={outcome?.right} outcomeOpacity={outcome?.opacity} />
+      <HealthBar {...shared} side="right" state={right} label={rightLabel} />
     </div>
   );
 }

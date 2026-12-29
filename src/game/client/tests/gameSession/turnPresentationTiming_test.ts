@@ -20,10 +20,10 @@ it('keeps Normal deadlines while using six evenly spaced dice flashes', () => {
     healthBarDurationScale: 0.65, diceSoundLeadMs: 0, fleetFlash: { holdMs: 2000, fadeMs: 400 } });
   expect(HEALTH_BAR_ANIMATION_CONFIG).toEqual({ minimumMovementMs: 700, maximumMovementMs: 1400,
     handoverMs: 200, scaleTransitionMs: 350, previousMarkerMs: 300, finalSettleMs: 0, settledNumberTweenMs: 300,
-    outcomeLetterFadeMs: 400, easing: [0.7, 0, 0.3, 1] });
+    easing: [0.7, 0, 0.3, 1] });
   expect(getHealthBarAnimationConfig()).toEqual(HEALTH_BAR_ANIMATION_CONFIG);
   expect(getHealthBarAnimationConfig(NORMAL.healthBarDurationScale)).toMatchObject({ minimumMovementMs: 455,
-    maximumMovementMs: 910, handoverMs: 130, scaleTransitionMs: 227.5, previousMarkerMs: 195, settledNumberTweenMs: 195, outcomeLetterFadeMs: 400 });
+    maximumMovementMs: 910, handoverMs: 130, scaleTransitionMs: 227.5, previousMarkerMs: 195, settledNumberTweenMs: 195 });
 });
 it('derives Fast deadlines and uses four evenly spaced dice flashes', () => {
   expect(FAST.diceStartDelayMs).toBe(FAST.turnResolutionHoldMs + FAST.turnWrapMs.exit + FAST.turnWrapMs.enter);
@@ -41,7 +41,7 @@ it('derives Fast deadlines and uses four evenly spaced dice flashes', () => {
   expect(FAST.diceFaceStepMs).toBe(125);
   const timing = getHealthBarAnimationConfig(FAST.healthBarDurationScale);
   for (const [key, expected] of Object.entries({ minimumMovementMs: 315, maximumMovementMs: 630,
-    handoverMs: 90, scaleTransitionMs: 157.5, previousMarkerMs: 135, settledNumberTweenMs: 135, outcomeLetterFadeMs: 400 })) {
+    handoverMs: 90, scaleTransitionMs: 157.5, previousMarkerMs: 135, settledNumberTweenMs: 135 })) {
     expect(timing[key as keyof typeof timing]).toBeCloseTo(expected);
   }
 });

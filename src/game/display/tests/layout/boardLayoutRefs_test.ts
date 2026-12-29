@@ -8,8 +8,6 @@ import { MobileDiceModifierSlots } from '../../mobile/MobileDiceModifierSlots';
 import { Dice } from '../../../../components/ui/primitives';
 import { BoardStage } from '../../layout/BoardStage';
 import { MainStage } from '../../layout/MainStage';
-import { HealthBarPair } from '../../healthBars/HealthBar';
-import { prepareHealthBarOutcome } from '../../healthBars/healthBarOutcomePresentation';
 
 // Run the real callbacks/effect lifecycles with element doubles, without a browser dependency.
 const hooks = vi.hoisted(() => {
@@ -168,17 +166,6 @@ describe('desktop health and economy presentation', () => {
     expect(read({}, null, null, { isFinished: true }).props.currentStatsContent).toBeNull();
     expect(elements(read({}, null, null, { isFinished: false }).props.currentStatsContent)
       .filter(element => element.props.hoverKey)).toHaveLength(2);
-  });
-
-  it('forwards the session-owned outcome to the desktop pair without a layout-owned fade', () => {
-    const pair = prepareHealthBarOutcome({ gameId: 'g', viewerId: 'a', viewerRole: 'player', leftPlayerId: 'a', rightPlayerId: 'b' },
-      { isTerminal: true, winnerPlayerId: 'b', resultReason: 'narrow' })!;
-    const outcome = { ...pair, opacity: 0.5 };
-    const tree = read({}, { numbers: { left: -5, right: 0 }, left: { health: -5 }, right: { health: 0 },
-      scale: { leftCap: { value: 35 }, rightCap: { value: 35 } }, sequence: null, outcome,
-    } as unknown as Props['desktopHealthPresentation']);
-    const bars = elements(tree.props.healthBars).find((node) => node.type === HealthBarPair)!;
-    expect(bars.props.outcome).toBe(outcome);
   });
 
   it('renders separate rounded health numbers and accessibility text while rectangles are below zero', () => {

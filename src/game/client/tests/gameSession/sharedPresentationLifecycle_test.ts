@@ -670,7 +670,6 @@ it.each([false, true])('settles health capture, release and terminal completion 
     input.presentation = null;
     for (let repeat = 0; repeat < 5; repeat += 1) await render();
     expect(receipt).toBe(completed);
-    if (terminal) expect(view!.outcome).toMatchObject({ left: { letters: 'V' }, right: { letters: 'L' }, opacity: 1 });
   }
   expect(completionKeys.size).toBe(3);
   expect(clock.frames.size).toBe(0);
