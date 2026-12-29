@@ -60,6 +60,8 @@ import {
 
 const { DEF, FIG, CAR, KNO, CUB, XEN, OXI, AST } = SHIP;
 const { INT, ANT, WIS, FAM } = SHIP;
+const { ANG, FEA, STA, EQU, GUA, COM, MAN, PLU, MER } = SHIP;
+const { ORB, BAT, BUG, ZEN, OXF, ASF, QUE, VIG, RED, POW, DOM } = SHIP;
 
 /** How much thinking goes into one draw, in imagined games. */
 export const DRAW_BUDGET = 1500;
@@ -72,6 +74,11 @@ export const CHARGE_BUDGET = 400;
  * most it can take is twice this, against a server limit of 2 seconds.
  */
 const TIME_LIMIT_MS = 500;
+/** Extra games to settle whether to save lines, and the time kept for them. */
+const SAVING_SHARE = 0.6;
+const SAVING_TIME_MS = 150;
+/** Saving over a growth ship has to be ahead by this many standard errors. */
+const SAVING_CONFIDENCE = 1;
 
 const SPECIES_SHIPS: Record<BotSpeciesId, number[]> = {
   HUM: shipsOfSpecies('Human'),
@@ -79,6 +86,16 @@ const SPECIES_SHIPS: Record<BotSpeciesId, number[]> = {
   CEN: shipsOfSpecies('Centaur'),
   ANC: shipsOfSpecies('Ancient'),
 };
+
+/**
+ * Ships whose timing is a choice: they act once, or keep a charge until it is
+ * wanted. Every other ship gives something each turn, so sooner is better.
+ */
+const TIMING_SHIPS = [ANG, FEA, STA, XEN, ANT, INT, EQU, GUA, COM, MAN];
+/** Two to four spare lines often do more towards a bigger ship next turn. */
+const SMALL_SHIPS = [DEF, FIG, PLU, MER];
+/** These make lines or ships every turn, so a turn's wait costs the most. */
+const GROWTH_SHIPS = [ORB, CAR, BAT, BUG, ZEN, OXF, ASF, QUE, VIG, RED, POW, DOM];
 
 const MOST_LINES = 14;
 const MOST_OPPONENT_LINES = 8;
@@ -447,7 +464,7 @@ function describeDraw(drawn: Side, before: Side): string {
 
 export function chooseDraw(position: Position, budget = DRAW_BUDGET): DrawDecision {
   const { species, opponentSpecies, turn, die, opponentDie, seed } = position;
-  const deadline = performance.now() + TIME_LIMIT_MS;
+  const deadline = performance.now() + TIME_LIMIT_MS - SAVING_TIME_MS;
   const me = copySide(position.side);
   const opponent = copySide(position.opponent);
   countBuilt(me);
@@ -524,8 +541,85 @@ export function chooseDraw(position: Position, budget = DRAW_BUDGET): DrawDecisi
     if (performance.now() > deadline) break;
   }
 
-  const best = field[0] ?? [...all.values()][0];
+  let best = field[0] ?? [...all.values()][0];
+  const unbuilt = steadyShips(species).filter((ship) => canDraw(best.side, ship));
+  if (unbuilt.length && best.games) {
+    const spenders: Candidate[] = [];
+    for (const ship of unbuilt) {
+      const side = copySide(best.side);
+      drawShip(side, ship, die);
+      if (best.line) playLine(side, opponent, best.line, die, opponentDie);
+      side[BLACK_HOLE_WEIGHT] = best.side[BLACK_HOLE_WEIGHT];
+      add(side, best.line, spenders);
+    }
+    const others = [...all.values()].filter(({ side, games }) =>
+      games > 0 && !steadyShips(species).some((ship) => canDraw(side, ship))
+    );
+    for (const other of others.sort(byRate)) {
+      if (spenders.length >= unbuilt.length + 3) break;
+      if (!spenders.some(({ draw }) => draw === other.draw)) spenders.push(other);
+    }
+    const play = (candidate: Candidate, game: number) => {
+      seedGame(seed, gamesPlayed + game);
+      return imagineGame(candidate.side, me, opponent, candidate.line, opponentLines, position);
+    };
+    const growing = unbuilt.some((ship) => GROWTH_SHIPS.includes(ship));
+    const outOfTime = () => performance.now() > deadline + SAVING_TIME_MS;
+    best = saveOrSpend(
+      best, spenders, budget * SAVING_SHARE, growing ? SAVING_CONFIDENCE : 0, play, outOfTime,
+    );
+  }
   return { side: best.side, line: best.line, estimate: best.games ? rate(best) : 0.5 };
+}
+
+/** Ships worth building as soon as there are lines for them. */
+const steadyShips = (species: BotSpeciesId): number[] =>
+  SPECIES_SHIPS[species].filter((ship) =>
+    !TIMING_SHIPS.includes(ship) && !SMALL_SHIPS.includes(ship)
+  );
+
+/**
+ * Save the lines, or put them to work now? The two are often so close that the
+ * main search settles it by luck, and the bot builds a ship a turn after it
+ * could have. So ask again with more games: first find the best draw that
+ * spends, then play it against the one that saves on the same, fresh dice.
+ */
+function saveOrSpend(
+  saver: Candidate,
+  spenders: Candidate[],
+  budget: number,
+  confidence: number,
+  play: (candidate: Candidate, game: number) => number,
+  outOfTime: () => boolean,
+): Candidate {
+  if (spenders.length === 0) return saver;
+  let field = spenders.map((candidate) => ({ candidate, wins: 0 }));
+  const rounds = Math.ceil(Math.log2(field.length));
+  let game = 0;
+  for (let round = 0; round < rounds; round++) {
+    const last = game + Math.ceil(budget / 2 / rounds / field.length);
+    for (; game < last && !outOfTime(); game++) {
+      for (const option of field) option.wins += play(option.candidate, game);
+    }
+    field.sort((left, right) => right.wins - left.wins);
+    field = field.slice(0, Math.ceil(field.length / 2));
+  }
+  const [{ candidate: spender }] = field;
+  const leads: number[] = [];
+  while (leads.length < budget / 4 && !outOfTime()) {
+    leads.push(play(saver, game) - play(spender, game));
+    game++;
+  }
+  return isClearlyAhead(leads, confidence) ? saver : spender;
+}
+
+/** Whether results compared game by game are better by more than luck. */
+function isClearlyAhead(gains: number[], confidence: number): boolean {
+  const count = gains.length;
+  if (count < 2) return false;
+  const mean = gains.reduce((sum, gain) => sum + gain, 0) / count;
+  const spread = gains.reduce((sum, gain) => sum + (gain - mean) ** 2, 0) / (count - 1);
+  return mean > confidence * Math.sqrt(spread / count);
 }
 
 /** One, two or many of a single ship first, then a good line with the rest. */
@@ -715,9 +809,5 @@ export function chooseCharges(
   // Compare game by game: both played the same ones.
   const [, best] = options;
   const gains = best.results.map((result, index) => result - usual.results[index]);
-  const count = gains.length;
-  if (count < 2) return usual;
-  const mean = gains.reduce((sum, gain) => sum + gain, 0) / count;
-  const spread = gains.reduce((sum, gain) => sum + (gain - mean) ** 2, 0) / (count - 1);
-  return mean > CHARGE_CONFIDENCE * Math.sqrt(spread / count) ? best : usual;
+  return isClearlyAhead(gains, CHARGE_CONFIDENCE) ? best : usual;
 }

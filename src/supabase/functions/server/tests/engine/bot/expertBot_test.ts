@@ -4,6 +4,7 @@ import { antlionsToEmpty, parseLine, playLine } from '../../../engine/bot/expert
 import { chooseCharges, chooseDraw, countBuilt } from '../../../engine/bot/expert/expertSearch.ts';
 import {
   addShip,
+  canDraw,
   createSide,
   HEALTH,
   LINES,
@@ -203,4 +204,30 @@ Deno.test('Angers and Fears are saved for when they matter', () => {
   assert.equal(drawWith('ANG ANG FUR', 'CEN', '', 10)[SHIP.FUR], 1);
   // An Anger that wins the game is drawn.
   assert.ok(drawWith('VIG', 'CEN', '', 5, 3)[SHIP.ANG] >= 1);
+});
+
+Deno.test('a Bug Breeder is rarely left for next turn when there are lines for it now', () => {
+  const positions = [
+    { ships: '', theirs: '', opponentSpecies: 'XEN', lines: 6, turn: 1 },
+    { ships: 'XEN ANT', theirs: 'FEA VIG', opponentSpecies: 'CEN', lines: 7, turn: 3 },
+    { ships: 'XEN BUG', theirs: 'ORB DEF', opponentSpecies: 'HUM', lines: 7, turn: 4 },
+  ] as const;
+  let saved = 0;
+  for (const { ships, theirs, opponentSpecies, lines, turn } of positions) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { side } = chooseDraw({
+        side: sideWith(ships, lines),
+        opponent: sideWith(theirs, lines),
+        species: 'XEN',
+        opponentSpecies,
+        turn,
+        die: 1 + seed % 6,
+        opponentDie: 1 + seed % 6,
+        seed: seed * 9173,
+      }, 500);
+      if (canDraw(side, SHIP.BUG)) saved++;
+    }
+  }
+  // Saving is still allowed when it is clearly better. It was 20 of 60 by luck.
+  assert.ok(saved <= 8, `saved ${saved} of 60`);
 });
