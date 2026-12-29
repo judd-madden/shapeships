@@ -58,18 +58,16 @@ export function SpeciesLorePanel({ speciesId }: { speciesId: SpeciesLoreId }) {
 
       <section className="flex w-full min-w-0 flex-col items-start">
         <div className="w-full md:hidden">
-          <h2 className="font-black leading-[normal] text-[22px] sm:text-[30px]">
-            An AI Analysis of the {lore.name} Species
+          <h2 className="font-black leading-[normal] text-[20px] sm:text-[26px]">
+            Analysis of the {lore.name} Species
           </h2>
-          <p className="mt-[8px] text-[16.5px] italic leading-[24px] sm:text-[20px] sm:leading-[32px]">{AI_WARNING}</p>
         </div>
 
         <div className={`${metadataGridClass} hidden w-full items-start md:grid`}>
           <div>
-            <h2 className="font-black leading-[normal] text-[22px] sm:text-[30px]">
-              AI Analysis of the {lore.name} Species
+            <h2 className="font-black leading-[normal] text-[20px] sm:text-[26px]">
+              Analysis of the {lore.name} Species
             </h2>
-            <p className="mt-[16px] text-[16.5px] italic leading-[24px] sm:text-[20px] sm:leading-[32px]">{AI_WARNING}</p>
           </div>
         </div>
 
@@ -79,9 +77,9 @@ export function SpeciesLorePanel({ speciesId }: { speciesId: SpeciesLoreId }) {
 
         {aiAnalysisRows.map((row) => (
           <Fragment key={row.question}>
-            <div className={`${analysisGridClass} flex w-full min-w-0 flex-col gap-[16px] py-[16px] sm:py-[30px]`}>
-              <h3 className="font-bold leading-[24px] text-[16.5px] sm:text-[22px] sm:leading-[28px]">{row.question}</h3>
-              <p className="min-w-0 text-[16.5px] leading-[24px] sm:text-[20px] sm:leading-[32px]">
+            <div className={`${analysisGridClass} flex w-full min-w-0 flex-col gap-[8px] sm:gap-[16px] py-[16px] sm:py-[30px]`}>
+              <h3 className="font-bold leading-[24px] text-[15px] sm:text-[18px] sm:leading-[28px]">{row.question}</h3>
+              <p className="min-w-0 text-[15px] leading-[22px] sm:text-[18px] sm:leading-[28px]">
                 {row.answers[speciesId]}
               </p>
             </div>
