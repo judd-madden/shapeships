@@ -18,6 +18,7 @@ import {
   projectDrawingPreludeFleetsForViewerWithAvailability,
 } from "../../../engine/state/drawingPreludeProjection.ts";
 import type {
+  AncientEnergyPool,
   GameState,
   ShipInstance,
 } from "../../../engine/state/GameStateTypes.ts";
@@ -225,7 +226,10 @@ Deno.test("early public baselines use known fleets and dice without requiring a 
     assert.notEqual(matching.status, "unavailable");
     if (matching.status === "unavailable") continue;
     assert.ok(matching.damage > 1);
-    assert.equal(matching.withAutocast, undefined);
+    assert.ok(matching.withAutocast);
+    assert.equal(matching.otherSolarPowersPossible, false);
+    assert.equal(matching.withAutocast.damage.total, matching.damage);
+    assert.equal(matching.withAutocast.healing.total, matching.healing);
     assert.equal(matching.damageRows.reduce((sum, row) => sum + row.amount, 0), matching.damage);
     const other = publicBaseline(state, "p2");
     assert.notEqual(other.status, "unavailable");
@@ -253,7 +257,7 @@ Deno.test("early public baselines use known fleets and dice without requiring a 
   }
 });
 
-Deno.test("early requester Autocast reuses Drawing simulation and remains requester-only", () => {
+Deno.test("early public Autocast reuses Drawing simulation for every viewer", () => {
   const fleets = { p1Fleet: [ship("plu", "PLU"), ship("mer", "MER"), ship("sol", "SOL", { chargesCurrent: 1 })] };
   const drawing = estimateTurnStart(createState(fleets));
   for (const phase of ["dice_roll", "line_generation"] as const) {
@@ -268,7 +272,10 @@ Deno.test("early requester Autocast reuses Drawing simulation and remains reques
       const other = estimateCurrentTurnForPlayer({ state, playerId: "p1", requestingParticipantId, draft: null });
       assert.notEqual(other.status, "unavailable");
       if (other.status !== "unavailable") {
-        assert.equal(other.withAutocast, undefined);
+        assert.deepEqual(other.withAutocast, own.withAutocast);
+        assert.equal(other.otherSolarPowersPossible, own.otherSolarPowersPossible);
+        assert.equal(other.damage, own.damage);
+        assert.equal(other.healing, own.healing);
         assert.equal(other.withSolarSelection, undefined);
         assert.equal(other.withChargeDeclaration, undefined);
       }
@@ -428,7 +435,7 @@ Deno.test("Drawing draft Autocast energy includes newly built MER PLU and charge
   );
 });
 
-Deno.test("post-Reveal private Autocast uses recorded own Reveal energy", () => {
+Deno.test("post-Reveal public Autocast uses recorded Reveal energy", () => {
   const state: any = createState({
     phase: "reveal",
     p1Fleet: [ship("spent-solar", "SOL", { chargesCurrent: 0 })],
@@ -454,9 +461,167 @@ Deno.test("post-Reveal private Autocast uses recorded own Reveal energy", () => 
   });
   assert.notEqual(publicOnly.status, "unavailable");
   if (publicOnly.status !== "unavailable") {
-    assert.equal(publicOnly.withAutocast, undefined);
+    assert.deepEqual(publicOnly.withAutocast, result.withAutocast);
+    assert.equal(publicOnly.otherSolarPowersPossible, false);
+    assert.equal(publicOnly.withSolarSelection, undefined);
+    assert.equal(publicOnly.withChargeDeclaration, undefined);
     assert.equal(publicOnly.healing, result.healing);
     assert.equal(publicOnly.damage, result.damage);
+  }
+});
+
+const publicAutocastCases: Array<{
+  name: string;
+  fleet?: ShipInstance[];
+  energy?: AncientEnergyPool;
+  roll?: number;
+  damage: number;
+  healing: number;
+  otherSolarPowersPossible: boolean;
+}> = [
+  {
+    name: "3 Mercury",
+    fleet: Array.from({ length: 3 }, (_, index) => ship(`mer-${index}`, "MER")),
+    damage: 7, healing: 0, otherSolarPowersPossible: false,
+  },
+  {
+    name: "3 Pluto",
+    fleet: Array.from({ length: 3 }, (_, index) => ship(`plu-${index}`, "PLU")),
+    damage: 0, healing: 8, otherSolarPowersPossible: false,
+  },
+  {
+    name: "Solar Grid with 4 charges before Reveal",
+    fleet: [ship("sol", "SOL", { chargesCurrent: 4 })],
+    damage: 1, healing: 1, otherSolarPowersPossible: false,
+  },
+  {
+    name: "Solar Grid with 0 charges",
+    fleet: [ship("sol", "SOL", { chargesCurrent: 0 })],
+    damage: 0, healing: 2, otherSolarPowersPossible: false,
+  },
+  {
+    name: "Cube only",
+    fleet: [ship("cub", "CUB")],
+    damage: 0, healing: 0, otherSolarPowersPossible: false,
+  },
+  {
+    name: "2 green, 2 red, 2 blue",
+    energy: { green: 2, red: 2, blue: 2 },
+    damage: 2, healing: 2, otherSolarPowersPossible: true,
+  },
+  {
+    name: "4 green, 4 red, roll of 1",
+    energy: { green: 4, red: 4, blue: 0 }, roll: 1,
+    damage: 5, healing: 6, otherSolarPowersPossible: true,
+  },
+  {
+    name: "5 green, 5 red, 2 blue",
+    energy: { green: 5, red: 5, blue: 2 },
+    damage: 9, healing: 10, otherSolarPowersPossible: true,
+  },
+];
+
+for (const example of publicAutocastCases) {
+  Deno.test(`public Autocast expected totals: ${example.name}`, () => {
+    const state: any = createState({
+      phase: example.energy ? "reveal" : "drawing",
+      p1Fleet: example.fleet,
+    });
+    state.gameData.turnData.effectiveDiceRollByPlayerId.p1 = example.roll ?? 4;
+    if (example.energy) {
+      state.gameData.ancient.energyByPlayerId.p1 = {
+        battleTurnNumber: 5, pool: example.energy, sources: [],
+      };
+    }
+    const before = structuredClone(state);
+    const result = publicBaseline(state);
+    if (result.status === "unavailable") throw new Error(result.reason);
+    assert.ok(result.withAutocast);
+    assert.equal(result.withAutocast.damage.total, example.damage);
+    assert.equal(result.withAutocast.healing.total, example.healing);
+    assert.equal(result.otherSolarPowersPossible, example.otherSolarPowersPossible);
+    assert.equal(result.withAutocast.damage.rows.reduce((sum, row) => sum + row.amount, 0), example.damage);
+    assert.equal(result.withAutocast.healing.rows.reduce((sum, row) => sum + row.amount, 0), example.healing);
+    assert.equal(result.withSolarSelection, undefined);
+    assert.equal(result.withChargeDeclaration, undefined);
+    assert.deepEqual(state, before);
+  });
+}
+
+for (const [green, red, blue, expected] of [
+  [3, 4, 0, false],
+  [4, 4, 0, true],
+  [2, 2, 1, false],
+  [2, 2, 2, true],
+  [0, 0, 4, false],
+] as const) {
+  Deno.test(`public other Solar affordability boundary: ${green}/${red}/${blue}`, () => {
+    const state: any = createState({ phase: "reveal" });
+    state.gameData.ancient.energyByPlayerId.p1 = {
+      battleTurnNumber: 5, pool: { green, red, blue }, sources: [],
+    };
+    const result = publicBaseline(state);
+    if (result.status === "unavailable") throw new Error(result.reason);
+    assert.ok(result.withAutocast);
+    assert.equal(result.otherSolarPowersPossible, expected);
+  });
+}
+
+Deno.test("public Autocast distinguishes unavailable Energy from a valid zero pool", () => {
+  const state: any = createState({ phase: "reveal" });
+  for (const energy of [undefined, { battleTurnNumber: 4, pool: { green: 5, red: 5, blue: 2 }, sources: [] }]) {
+    state.gameData.ancient.energyByPlayerId.p1 = energy;
+    const result = publicBaseline(state);
+    if (result.status === "unavailable") throw new Error(result.reason);
+    assert.equal(result.damage, 0);
+    assert.equal(result.healing, 0);
+    assert.equal("withAutocast" in result, false);
+    assert.equal("otherSolarPowersPossible" in result, false);
+  }
+  state.gameData.ancient.energyByPlayerId.p1 = {
+    battleTurnNumber: 5, pool: { green: 0, red: 0, blue: 0 }, sources: [],
+  };
+  const zero = publicBaseline(state);
+  if (zero.status === "unavailable") throw new Error(zero.reason);
+  assert.deepEqual(zero.withAutocast, {
+    damage: { total: 0, rows: [] }, healing: { total: 0, rows: [] },
+  });
+  assert.equal(zero.otherSolarPowersPossible, false);
+});
+
+Deno.test("Autocast failure preserves Base without masking private selection failures", () => {
+  const state: any = createState({ phase: "reveal" });
+  state.gameData.ancient.energyByPlayerId.p1 = {
+    battleTurnNumber: 5, pool: { green: 3, red: 0, blue: 0 }, sources: [],
+  };
+  delete state.gameData.turnData.effectiveDiceRollByPlayerId;
+  const before = structuredClone(state);
+  for (const requestingParticipantId of [undefined, "p1", "p2", "spec"]) {
+    const result = estimateCurrentTurnForPlayer({ state, requestingParticipantId, playerId: "p1", draft: null });
+    if (result.status === "unavailable") throw new Error(result.reason);
+    assert.equal(result.damage, 0);
+    assert.equal(result.healing, 0);
+    assert.equal("withAutocast" in result, false);
+    assert.equal("otherSolarPowersPossible" in result, false);
+  }
+  assert.throws(() => estimateCurrentTurnForPlayer({
+    state, requestingParticipantId: "p1", playerId: "p1", draft: null,
+    solarSelection: { solarCasts: [], autocastEnabled: true },
+  }), /Missing or invalid authoritative effective dice/);
+  assert.deepEqual(state, before);
+});
+
+Deno.test("public Autocast does not permit another viewer's private Solar inputs", () => {
+  const state: any = createState({ phase: "charge_declaration" });
+  for (const requestingParticipantId of [undefined, "p2", "spec"]) {
+    for (const privateInput of [
+      { solarSelection: { solarCasts: [], autocastEnabled: false } },
+      { chargeDeclaration: { contractVersion: 1 as const, declarationId: "private", ordinaryChargeActions: [], solarCasts: [], autocastEnabled: false } },
+    ]) {
+      const result = estimateCurrentTurnForPlayer({ state, requestingParticipantId, playerId: "p1", draft: null, ...privateInput });
+      assert.equal(result.status, "unavailable");
+      if (result.status === "unavailable") assert.equal(result.reason, "invalid_requester");
+    }
   }
 });
 

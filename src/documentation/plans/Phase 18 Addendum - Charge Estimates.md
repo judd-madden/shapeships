@@ -4,6 +4,8 @@
 **Scope:** Server-authoritative live estimate updates during `battle.charge_declaration` for every species  
 **Relationship to Phase 18:** This addendum overrides only Phase 18's rule that both estimates remain frozen and exclude all Charge Declaration choices. The original Phase 18 planning document remains a historical record.
 
+> **Partly superseded by 26.20 and 26.21 (30 December 2026).** Opponents and spectators now see an Ancient player's Autocast estimate, labelled "(AUTOCAST ESTIMATE)". When that player's Energy could also pay for Siphon, Vortex or Black Hole, "(Might not Autocast)" is added. The estimate uses only the public fleet, public dice and phase-entry Energy, so it never reflects the player's Autocast setting, selections or submission. This replaces the lines in §2, §4 and §6–§9 that keep `withAutocast` requester-only or rule out an opponent's Autocast label. Every other privacy rule here still applies.
+
 ## 1. Objective
 
 During Charge Declaration, update the local selecting player's own damage and healing estimates from their current private declaration choices.

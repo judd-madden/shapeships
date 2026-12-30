@@ -654,7 +654,7 @@ Deno.test("turn-start projection is hidden-data invariant and yields to normal p
   assert.equal((await preview.json()).status, "estimated");
 });
 
-Deno.test("Ancient preview, accepted submission, committed projection, and Reveal handoff keep the private pair scoped", async () => {
+Deno.test("Ancient preview, committed projection, and Reveal handoff preserve requester DTOs alongside public Autocast", async () => {
   const state: any = createState();
   configureAncientProjectionPlayer(state, "p1");
   setAwaitingCarrierPrelude(state, "p1");
@@ -664,6 +664,7 @@ Deno.test("Ancient preview, accepted submission, committed projection, and Revea
   assert.equal(turnStart.status, "estimated");
   assert.ok(turnStart.withAutocast);
   assert.equal("identity" in turnStart.withAutocast, false);
+  assert.equal("otherSolarPowersPossible" in turnStart, false);
 
   state.gameData.turnData.drawingPreludeByPlayerId.p1.status = "complete";
   state.gameData.turnData.drawingPreludeByPlayerId.p1.resolvedSourcePowerKeysByPass = {
@@ -678,6 +679,7 @@ Deno.test("Ancient preview, accepted submission, committed projection, and Revea
   const preview = await previewResponse.json();
   assert.ok(preview.withAutocast);
   assert.equal("identity" in preview.withAutocast, false);
+  assert.equal("otherSolarPowersPossible" in preview, false);
 
   state.gameData.turnData.commitments.BUILD_5 = {
     p1: { commitHash: "ancient-own", revealPayload: { builds: [] } },
@@ -686,10 +688,12 @@ Deno.test("Ancient preview, accepted submission, committed projection, and Revea
   const committed = committedBody.requester.thisTurn.committedProjection;
   assert.ok(committed.withAutocast);
   assert.deepEqual(committed.identity, preview.identity);
+  assert.equal("otherSolarPowersPossible" in committed, false);
   assert.equal(
-    JSON.stringify(committedBody.publicState.thisTurn).includes("withAutocast"),
+    committedBody.publicState.thisTurn.estimatesByPlayerId.p1.otherSolarPowersPossible,
     false,
   );
+  assert.ok(committedBody.publicState.thisTurn.estimatesByPlayerId.p1.withAutocast);
 
   const revealState = structuredClone(state);
   revealState.gameData.currentPhase = "battle";
@@ -702,10 +706,12 @@ Deno.test("Ancient preview, accepted submission, committed projection, and Revea
   assert.equal(current.status, "estimated");
   assert.ok(current.withAutocast);
   assert.equal("committedProjection" in revealBody.requester.thisTurn, false);
+  assert.equal("otherSolarPowersPossible" in current, false);
   assert.equal(
-    JSON.stringify(revealBody.publicState.thisTurn).includes("withAutocast"),
+    revealBody.publicState.thisTurn.estimatesByPlayerId.p1.otherSolarPowersPossible,
     false,
   );
+  assert.deepEqual(revealBody.publicState.thisTurn.estimatesByPlayerId.p1.withAutocast, current.withAutocast);
 });
 
 Deno.test("preview accepts validated EVO group ordering metadata", async () => {
@@ -907,7 +913,7 @@ Deno.test("Charge projection ignores canonical revision and hidden declaration d
   );
 });
 
-Deno.test("early full GET estimates are public for both players and Ancient variants stay requester-only", async () => {
+Deno.test("early full GET estimates include public Ancient Autocast and keep private variants scoped", async () => {
   for (const phase of ["build.dice_roll", "build.line_generation"]) {
     const state: any = createState(phase);
     configureAncientProjectionPlayer(state, "p1");
@@ -922,13 +928,16 @@ Deno.test("early full GET estimates are public for both players and Ancient vari
     assert.equal(spectator.requester.thisTurn, null);
     assert.equal(other.requester.thisTurn, null);
     assert.ok(own.requester.thisTurn.currentProjection.withAutocast);
-    for (const estimate of Object.values(own.publicState.thisTurn.estimatesByPlayerId) as any[]) {
+    assert.equal("otherSolarPowersPossible" in own.requester.thisTurn.currentProjection, false);
+    for (const [playerId, estimate] of Object.entries(own.publicState.thisTurn.estimatesByPlayerId) as Array<[string, any]>) {
       assert.equal(estimate.status, "estimated");
       assert.equal(estimate.chargeDeclarationUncertain, true);
-      assert.equal("withAutocast" in estimate, false);
+      assert.equal("withAutocast" in estimate, playerId === "p1");
+      assert.equal("otherSolarPowersPossible" in estimate, playerId === "p1");
       assert.equal("withSolarSelection" in estimate, false);
       assert.equal("withChargeDeclaration" in estimate, false);
     }
+    assert.deepEqual(own.publicState.thisTurn.estimatesByPlayerId.p1.withAutocast, own.requester.thisTurn.currentProjection.withAutocast);
     assert.deepEqual(state, before);
   }
 });
@@ -1076,7 +1085,7 @@ Deno.test("Reveal is two-sided for players and spectators while later hidden bar
   );
 });
 
-Deno.test("battle paired estimates are Ancient-requester-only in both orientations and leave public Base independent", async () => {
+Deno.test("battle public Autocast is shared in both orientations and leaves Base independent", async () => {
   for (const ancientPlayerId of ["p1", "p2"] as const) {
     const state: any = createState("battle.reveal");
     configureAncientProjectionPlayer(state, ancientPlayerId);
@@ -1091,6 +1100,7 @@ Deno.test("battle paired estimates are Ancient-requester-only in both orientatio
     assert.equal(requesterProjection.status, "estimated");
     assert.ok(requesterProjection.withAutocast);
     assert.equal("identity" in requesterProjection.withAutocast, false);
+    assert.equal("otherSolarPowersPossible" in requesterProjection, false);
     assert.deepEqual(requesterProjection.damage,
       ancientBody.publicState.thisTurn.estimatesByPlayerId[ancientPlayerId].damage);
     assert.deepEqual(requesterProjection.healing,
@@ -1099,10 +1109,14 @@ Deno.test("battle paired estimates are Ancient-requester-only in both orientatio
     assert.equal(spectatorBody.requester.thisTurn, null);
     assert.deepEqual(otherBody.publicState.thisTurn, ancientBody.publicState.thisTurn);
     assert.deepEqual(spectatorBody.publicState.thisTurn, ancientBody.publicState.thisTurn);
-    assert.equal(
-      JSON.stringify(ancientBody.publicState.thisTurn).includes("withAutocast"),
-      false,
-    );
+    const publicAncient = ancientBody.publicState.thisTurn.estimatesByPlayerId[ancientPlayerId];
+    assert.deepEqual(publicAncient.withAutocast, requesterProjection.withAutocast);
+    assert.equal(publicAncient.otherSolarPowersPossible, false);
+    assert.equal("withSolarSelection" in publicAncient, false);
+    assert.equal("withChargeDeclaration" in publicAncient, false);
+    const publicOther = ancientBody.publicState.thisTurn.estimatesByPlayerId[otherPlayerId];
+    assert.equal("withAutocast" in publicOther, false);
+    assert.equal("otherSolarPowersPossible" in publicOther, false);
   }
 });
 
@@ -1607,5 +1621,195 @@ Deno.test('opted-in Reveal views retain private Ancient projections only for the
     assert.equal('thisTurn' in body.state.gameData.turnData, false);
     const get = await fixture.get(viewer);
     assert.equal(JSON.stringify(body.state), await get.text());
+  }
+});
+
+const PUBLIC_ESTIMATE_PHASES = [
+  "build.dice_roll", "build.line_generation", "build.drawing",
+  "battle.reveal", "battle.first_strike", "battle.charge_declaration",
+];
+
+Deno.test("public Ancient Autocast is identical for every viewer in every estimate phase, including Ancient against Ancient", async () => {
+  for (const phase of PUBLIC_ESTIMATE_PHASES) {
+    for (const ancientPlayerId of ["p1", "p2"] as const) {
+      for (const bothAncient of [false, true]) {
+        const state: any = createState(phase);
+        const otherPlayerId = ancientPlayerId === "p1" ? "p2" : "p1";
+        configureAncientProjectionPlayer(state, ancientPlayerId);
+        if (bothAncient) configureAncientProjectionPlayer(state, otherPlayerId);
+        if (phase === "battle.charge_declaration") {
+          state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId = structuredClone(state.gameData.ships);
+          replaceChargeDeclarationVisibilityState(state);
+        }
+        const before = structuredClone(state);
+        const views = [];
+        for (const viewer of ["p1", "p2", "spec"]) {
+          const body = await fullStateBody(state, viewer);
+          views.push(body.publicState.thisTurn);
+          assert.equal(JSON.stringify(body.requester.thisTurn).includes("otherSolarPowersPossible"), false);
+        }
+        assert.deepEqual(views[1], views[0]);
+        assert.deepEqual(views[2], views[0]);
+        for (const playerId of ["p1", "p2"]) {
+          const estimate = views[0].estimatesByPlayerId[playerId];
+          const ancient = bothAncient || playerId === ancientPlayerId;
+          assert.equal(estimate.status, phase === "battle.charge_declaration" ? "privacy_frozen" : "estimated");
+          assert.equal(estimate.chargeDeclarationUncertain, true);
+          assert.equal("withAutocast" in estimate, ancient);
+          assert.equal("otherSolarPowersPossible" in estimate, ancient);
+          assert.deepEqual(Object.keys(estimate).sort(), [
+            "status", "identity", "damage", "healing", "chargeDeclarationUncertain",
+            ...(ancient ? ["withAutocast", "otherSolarPowersPossible"] : []),
+          ].sort());
+          if (ancient) {
+            assert.equal(estimate.otherSolarPowersPossible, false);
+            assert.deepEqual(Object.keys(estimate.withAutocast).sort(), ["damage", "healing"]);
+            assert.equal(estimate.damage.total, 0);
+            assert.equal(estimate.healing.total, 0);
+          }
+        }
+        assert.deepEqual(state, before);
+      }
+    }
+  }
+});
+
+Deno.test("Human Xenite and Centaur estimates omit both Autocast fields even with Ancient ships and Energy", async () => {
+  for (const faction of ["human", "xenite", "centaur"]) {
+    for (const phase of PUBLIC_ESTIMATE_PHASES) {
+      const state: any = createState(phase);
+      configureAncientProjectionPlayer(state, "p1");
+      state.players.find((player: any) => player.id === "p1").faction = faction;
+      if (phase === "battle.charge_declaration") {
+        state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId = structuredClone(state.gameData.ships);
+        replaceChargeDeclarationVisibilityState(state);
+      }
+      const body = await fullStateBody(state, "spec");
+      const estimate = body.publicState.thisTurn.estimatesByPlayerId.p1;
+      assert.notEqual(estimate.status, "unavailable");
+      assert.equal(estimate.chargeDeclarationUncertain, true);
+      assert.equal("withAutocast" in estimate, false);
+      assert.equal("otherSolarPowersPossible" in estimate, false);
+    }
+  }
+});
+
+Deno.test("Ancient public Charge estimates ignore Siphon selections, Autocast on or off, accepted submission and Ready", async () => {
+  for (const choice of ["Siphon off", "Siphon on", "Ready hold"]) {
+    const state: any = createState("battle.charge_declaration");
+    configureAncientProjectionPlayer(state, "p1");
+    state.gameData.ancient.energyByPlayerId.p1.pool = { green: 5, red: 5, blue: 2 };
+    state.gameData.turnData.ancientBattleRevealPreparedTurnNumber = 5;
+    // The other player still has input, so Ready does not exit the privacy barrier.
+    state.gameData.ships.p2 = [ship("p2-int", "INT", { chargesCurrent: 1 })];
+    state.gameData.turnData.chargeDeclarationEligibleSourceIdsByPlayerId = { p1: [], p2: ["p2-int"] };
+    state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId = structuredClone(state.gameData.ships);
+    replaceChargeDeclarationVisibilityState(state);
+    const test = optedInFixture(state);
+    const baselineResponse = await test.get("spec");
+    assert.equal(baselineResponse.status, 200);
+    const baseline = (await baselineResponse.json()).publicState.thisTurn;
+    assert.equal(baseline.estimatesByPlayerId.p1.withAutocast.damage.total, 9);
+    assert.equal(baseline.estimatesByPlayerId.p1.withAutocast.healing.total, 10);
+    assert.equal(baseline.estimatesByPlayerId.p1.otherSolarPowersPossible, true);
+    const declaration = {
+      contractVersion: 1,
+      declarationId: `public-privacy-${choice}`,
+      ordinaryChargeActions: [],
+      solarCasts: choice === "Ready hold" ? [] : [{ solarPowerId: "SSIP", lockedAmount: 4 }],
+      autocastEnabled: choice === "Siphon on",
+    };
+    const previewFixture = fixture(state);
+    const previewResponse = await chargePreviewRequest(previewFixture.app, state.gameId, {
+      observed: { turnNumber: 5, phaseKey: "battle.charge_declaration" }, declaration,
+    });
+    assert.equal(previewResponse.status, 200);
+    const preview = await previewResponse.json();
+    assert.equal("otherSolarPowersPossible" in preview, false);
+    assert.equal(previewFixture.persistence.writes, 0);
+    for (const viewer of ["p1", "p2", "spec"]) {
+      const body = await (await test.get(viewer)).json();
+      assert.deepEqual(body.publicState.thisTurn, baseline);
+    }
+    const submitted = await test.post({ intentType: "CHARGE_DECLARATION_SUBMIT", payload: declaration });
+    assert.equal(submitted.status, 200);
+    const accepted = await submitted.json();
+    assert.equal(accepted.ok, true);
+    assert.deepEqual(accepted.state.publicState.thisTurn, baseline);
+    const stored = test.persistence.store.get(`game_${state.gameId}`);
+    assert.equal(stored.gameData.currentSubPhase, "charge_declaration");
+    assert.equal(stored.gameData.phaseReadiness.some((entry: any) => entry.playerId === "p1" && entry.isReady), true);
+    assert.equal(stored.gameData.phaseReadiness.some((entry: any) => entry.playerId === "p2" && entry.isReady), false);
+    assert.equal(stored.gameData.ancient.acceptedDeclarationByPlayerId.p1.autocastEnabled, declaration.autocastEnabled);
+    assert.deepEqual(stored.gameData.ancient.energyByPlayerId.p1.pool,
+      choice === "Siphon off" ? { green: 1, red: 1, blue: 2 }
+        : choice === "Siphon on" ? { green: 0, red: 0, blue: 0 }
+        : { green: 5, red: 5, blue: 2 });
+    for (const viewer of ["p1", "p2", "spec"]) {
+      const response = await test.get(viewer);
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.deepEqual(body.publicState.thisTurn, baseline);
+      assert.equal(JSON.stringify(body.requester.thisTurn).includes("otherSolarPowersPossible"), false);
+    }
+  }
+});
+
+for (const shipDefId of ["MER", "PLU"]) {
+  Deno.test(`hidden ${shipDefId} builds change public Autocast only after Reveal`, async () => {
+    const state: any = createState();
+    configureAncientProjectionPlayer(state, "p1");
+    const test = optedInFixture(state);
+    const initialResponse = await test.get("spec");
+    assert.equal(initialResponse.status, 200);
+    const baseline = (await initialResponse.json()).publicState.thisTurn;
+    const submitted = await test.post({
+      intentType: "BUILD_SUBMIT", payload: { builds: [{ shipDefId, count: 1 }] }, nonce: `hidden-${shipDefId}`,
+    });
+    assert.equal(submitted.status, 200);
+    const accepted = await submitted.json();
+    assert.equal(accepted.ok, true);
+    assert.deepEqual(accepted.state.publicState.thisTurn, baseline);
+    const privateAutocast = accepted.state.requester.thisTurn.committedProjection.withAutocast;
+    assert.equal(privateAutocast[shipDefId === "MER" ? "damage" : "healing"].total, 2);
+    for (const viewer of ["p1", "p2", "spec"]) {
+      const body = await (await test.get(viewer)).json();
+      assert.deepEqual(body.publicState.thisTurn, baseline);
+    }
+    const revealedResponse = await test.post({ intentType: "BUILD_SUBMIT", payload: { builds: [] }, nonce: "reveal-other" }, "p2");
+    assert.equal(revealedResponse.status, 200);
+    const revealed = await revealedResponse.json();
+    assert.equal(revealed.ok, true);
+    assert.equal(revealed.state.meta.phaseKey, "battle.reveal");
+    const publicAutocast = revealed.state.publicState.thisTurn.estimatesByPlayerId.p1.withAutocast;
+    assert.equal(publicAutocast.damage.total, shipDefId === "MER" ? 2 : 1);
+    assert.equal(publicAutocast.healing.total, shipDefId === "PLU" ? 2 : 1);
+    for (const viewer of ["p1", "p2", "spec"]) {
+      const body = await (await test.get(viewer)).json();
+      assert.deepEqual(body.publicState.thisTurn, revealed.state.publicState.thisTurn);
+    }
+  });
+}
+
+Deno.test("full GET preserves Base and omits both public Autocast fields when Energy or simulation is unavailable", async () => {
+  for (const failure of ["missing Energy", "stale Energy", "missing dice"]) {
+    const state: any = createState("battle.reveal");
+    configureAncientProjectionPlayer(state, "p1");
+    if (failure === "missing Energy") delete state.gameData.ancient.energyByPlayerId.p1;
+    if (failure === "stale Energy") state.gameData.ancient.energyByPlayerId.p1.battleTurnNumber = 4;
+    if (failure === "missing dice") {
+      delete state.gameData.turnData.effectiveDiceRoll;
+      delete state.gameData.turnData.effectiveDiceRollByPlayerId;
+    }
+    for (const viewer of ["p1", "p2", "spec"]) {
+      const body = await fullStateBody(state, viewer);
+      const estimate = body.publicState.thisTurn.estimatesByPlayerId.p1;
+      assert.equal(estimate.status, "estimated");
+      assert.deepEqual(estimate.damage, { total: 0, rows: [] });
+      assert.deepEqual(estimate.healing, { total: 0, rows: [] });
+      assert.equal(estimate.chargeDeclarationUncertain, true);
+      assert.equal("withAutocast" in estimate, false);
+      assert.equal("otherSolarPowersPossible" in estimate, false);
+    }
   }
 });

@@ -913,7 +913,7 @@ export function projectCurrentTurnFieldsForFullState(args: {
         ...(phaseKey === "build.drawing" ? { drawingMode: "turn_start_baseline" as const } : {}),
       });
       estimateCount++;
-      estimatesByPlayerId[player.id] = toEstimateDto(
+      const publicEstimate = toEstimateDto(
         estimate,
         false,
         undefined,
@@ -921,6 +921,16 @@ export function projectCurrentTurnFieldsForFullState(args: {
         // remain uncertain throughout the unresolved turn, even at zero.
         true,
       );
+      estimatesByPlayerId[player.id] = {
+        ...publicEstimate,
+        ...(estimate.status !== "unavailable" && estimate.withAutocast &&
+            typeof estimate.otherSolarPowersPossible === "boolean"
+          ? {
+            withAutocast: structuredClone(estimate.withAutocast),
+            otherSolarPowersPossible: estimate.otherSolarPowersPossible,
+          }
+          : {}),
+      };
     }
   }
 

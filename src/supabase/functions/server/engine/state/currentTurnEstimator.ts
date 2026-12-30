@@ -27,9 +27,12 @@ import type {
   ShipInstance,
 } from "./GameStateTypes.ts";
 import { resolveSolarCastSequence } from "../ancient/manualSolarDeclaration.ts";
+import { BLACK_HOLE_SOLAR_COST } from "../ancient/blackHoleSolarPower.ts";
 import {
   buildMonoColourAutocastCasts,
   PRODUCTION_MONO_COLOUR_SOLAR_RESOLVERS,
+  SIPHON_MINIMUM_SPEND,
+  VORTEX_SOLAR_COST,
 } from "../ancient/solarPowerResolvers.ts";
 import {
   type Effect,
@@ -112,6 +115,7 @@ export type CurrentTurnEstimateAvailableResult = CurrentTurnEstimateBase & {
   damageRows: LastTurnBreakdownRow[];
   healingRows: LastTurnBreakdownRow[];
   withAutocast?: CurrentTurnHealthProjection;
+  otherSolarPowersPossible?: boolean;
   withSolarSelection?: CurrentTurnHealthProjection & {
     autocastEnabled: boolean;
   };
@@ -509,9 +513,7 @@ function prepareEstimateState(
   const opponent = activePlayers.find((player: any) =>
     player.id !== args.playerId
   )!;
-  let includeAutocast =
-    args.requestingParticipantId === args.playerId &&
-    isAncientPlayer(estimatedPlayer);
+  let includeAutocast = isAncientPlayer(estimatedPlayer);
 
   const drawing = phaseKey === "build.drawing";
   const earlyBuild = phaseKey === "build.dice_roll" ||
@@ -570,7 +572,7 @@ function prepareEstimateState(
   let visibleSource: Readonly<any> = args.state;
   let fleets: Record<string, ShipInstance[]>;
   let estimateStatus: "estimated" | "privacy_frozen" = "estimated";
-  let recordedRequesterAncientEnergy: any = null;
+  let recordedAncientEnergy: any = null;
 
   if (drawing) {
     const projection = projectDrawingPreludeFleetsForViewerWithAvailability(
@@ -636,12 +638,12 @@ function prepareEstimateState(
       if (!ancientProjection.projectionAvailable) {
         includeAutocast = false;
       } else {
-        recordedRequesterAncientEnergy =
+        recordedAncientEnergy =
           ancientProjection.energyByPlayerId[args.playerId] ?? null;
       }
     }
     if (args.solarSelection?.initialEnergy) {
-      recordedRequesterAncientEnergy = {
+      recordedAncientEnergy = {
         battleTurnNumber: turnNumber,
         pool: cloneAncientEnergyPool(args.solarSelection.initialEnergy),
         sources: [],
@@ -651,18 +653,18 @@ function prepareEstimateState(
         args.state,
       );
       if (ancientProjection.projectionAvailable) {
-        recordedRequesterAncientEnergy =
+        recordedAncientEnergy =
           ancientProjection.energyByPlayerId[args.playerId] ?? null;
       }
     }
   } else {
     fleets = structuredClone(args.state.gameData?.ships ?? {});
     if (includeAutocast) {
-      recordedRequesterAncientEnergy =
+      recordedAncientEnergy =
         args.state.gameData?.ancient?.energyByPlayerId?.[args.playerId] ?? null;
     }
     if (args.solarSelection?.initialEnergy) {
-      recordedRequesterAncientEnergy = {
+      recordedAncientEnergy = {
         battleTurnNumber: turnNumber,
         pool: cloneAncientEnergyPool(args.solarSelection.initialEnergy),
         sources: [],
@@ -673,12 +675,12 @@ function prepareEstimateState(
   if (
     (includeAutocast || args.solarSelection !== undefined) &&
     !preReveal &&
-    (!isObject(recordedRequesterAncientEnergy) ||
-      recordedRequesterAncientEnergy.battleTurnNumber !== turnNumber ||
-      !isObject(recordedRequesterAncientEnergy.pool))
+    (!isObject(recordedAncientEnergy) ||
+      recordedAncientEnergy.battleTurnNumber !== turnNumber ||
+      !isObject(recordedAncientEnergy.pool))
   ) {
     includeAutocast = false;
-    recordedRequesterAncientEnergy = null;
+    recordedAncientEnergy = null;
   }
 
   if (activePlayerIds.some((playerId) =>
@@ -813,8 +815,8 @@ function prepareEstimateState(
         },
       ancient: {
         schemaVersion: 1,
-        energyByPlayerId: recordedRequesterAncientEnergy
-          ? { [args.playerId]: structuredClone(recordedRequesterAncientEnergy) }
+        energyByPlayerId: recordedAncientEnergy
+          ? { [args.playerId]: structuredClone(recordedAncientEnergy) }
           : {},
         acceptedDeclarationByPlayerId: {},
         solarLedgerByPlayerId: phaseKey === "battle.charge_declaration"
@@ -1076,24 +1078,25 @@ export function estimateCurrentTurnForPlayer(
     opponentPlayerId: prepared.opponentPlayerId,
   });
   let withAutocast: CurrentTurnHealthProjection | undefined;
+  let otherSolarPowersPossible: boolean | undefined;
   if (prepared.includeAutocast) {
-    const autocastState = prepared.phaseKey === "battle.charge_declaration"
-      ? resolveChargeDeclarationDisposable({
-        state: workingState,
-        playerId: args.playerId,
-        normalized: {
-          contractVersion: 1,
-          declarationId: `current-turn-autocast:${identity.sourceContextKey}`,
-          ordinaryChargeActions: [],
-          solarCasts: [],
-          autocastEnabled: true,
-        },
-      }).state
-      : (() => {
-        const initialEnergy = cloneAncientEnergyPool(
-          workingState.gameData.ancient?.energyByPlayerId?.[args.playerId]?.pool,
-        );
-        return resolveSolarCastSequence({
+    try {
+      const initialEnergy = cloneAncientEnergyPool(
+        workingState.gameData.ancient?.energyByPlayerId?.[args.playerId]?.pool,
+      );
+      const autocastState = prepared.phaseKey === "battle.charge_declaration"
+        ? resolveChargeDeclarationDisposable({
+          state: workingState,
+          playerId: args.playerId,
+          normalized: {
+            contractVersion: 1,
+            declarationId: `current-turn-autocast:${identity.sourceContextKey}`,
+            ordinaryChargeActions: [],
+            solarCasts: [],
+            autocastEnabled: true,
+          },
+        }).state
+        : resolveSolarCastSequence({
           state: structuredClone(workingState),
           playerId: args.playerId,
           declarationId: `current-turn-estimate:${identity.sourceContextKey}`,
@@ -1104,12 +1107,24 @@ export function estimateCurrentTurnForPlayer(
           sourceMode: "autocast",
           initialLedgerOrder: 0,
         }).state;
-      })();
-    withAutocast = evaluateHealthProjection({
-      state: autocastState,
-      playerId: args.playerId,
-      opponentPlayerId: prepared.opponentPlayerId,
-    });
+      withAutocast = evaluateHealthProjection({
+        state: autocastState,
+        playerId: args.playerId,
+        opponentPlayerId: prepared.opponentPlayerId,
+      });
+      otherSolarPowersPossible =
+        (initialEnergy.green >= SIPHON_MINIMUM_SPEND &&
+          initialEnergy.red >= SIPHON_MINIMUM_SPEND) ||
+        [VORTEX_SOLAR_COST, BLACK_HOLE_SOLAR_COST].some((cost) =>
+          initialEnergy.green >= cost.green &&
+          initialEnergy.red >= cost.red &&
+          initialEnergy.blue >= cost.blue
+        );
+    } catch {
+      // An optional Autocast estimate must not invalidate an available Base.
+      withAutocast = undefined;
+      otherSolarPowersPossible = undefined;
+    }
   }
   let withSolarSelection:
     | (CurrentTurnHealthProjection & { autocastEnabled: boolean })
@@ -1206,7 +1221,7 @@ export function estimateCurrentTurnForPlayer(
     healing: baseProjection.healing.total,
     damageRows: baseProjection.damage.rows,
     healingRows: baseProjection.healing.rows,
-    ...(withAutocast ? { withAutocast } : {}),
+    ...(withAutocast ? { withAutocast, otherSolarPowersPossible } : {}),
     ...(withSolarSelection ? { withSolarSelection } : {}),
     ...(withChargeDeclaration ? { withChargeDeclaration } : {}),
     build: {
