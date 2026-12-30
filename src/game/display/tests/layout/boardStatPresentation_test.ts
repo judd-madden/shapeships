@@ -712,6 +712,7 @@ Deno.test('stacked combat rendering keeps one owner total per section and scopes
   presentation.opponent.damage.current = {
     ...valueMetric(13, 'estimated', 4, [{ ...rows[0], label: 'Damage source', amount: 13 }], 'with_autocast'),
     chargeDeclarationUncertain: true,
+    otherSolarPowersPossible: true,
   } as ThisTurnMetricVm;
   presentation.me.healing.current = valueMetric(5, 'estimated', 4, [{ ...rows[0], label: 'Healing source', amount: 5 }]);
   const card = buildCurrentBoardCombatBreakdown({
@@ -724,8 +725,8 @@ Deno.test('stacked combat rendering keeps one owner total per section and scopes
   assertEquals(markup.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/)?.[1].replace(/<[^>]*>/g, ''), 'THIS TURN (ESTIMATE)');
   assertEquals(damage.includes('Opponent Damage') && damage.includes('Damage source'), true);
   assertEquals(healing.includes('Your Healing') && healing.includes('Healing source'), true);
-  assertEquals(damage.includes('(AUTOCAST ESTIMATE)'), true);
-  assertEquals(healing.includes('AUTOCAST'), false);
+  assertEquals(damage.includes('(AUTOCAST ESTIMATE)') && damage.includes('(Might not Autocast)'), true);
+  assertEquals(/autocast/i.test(healing), false);
   assertEquals(markup.split('~13?').length - 1, 1);
   assertEquals(markup.split('~5').length - 1, 1);
   assertEquals(markup.includes('>TOTAL<'), false);

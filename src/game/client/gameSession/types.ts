@@ -394,6 +394,8 @@ export type ThisTurnMetricVm =
         | 'final_actual';
       estimateMode?: 'base' | 'with_autocast';
       chargeDeclarationUncertain?: boolean;
+      /** Another Solar Power is affordable, so this Autocast estimate may not happen. */
+      otherSolarPowersPossible?: boolean;
       chargeDeclarationIdentity?: {
         declarationFingerprint: string;
         sourceContextKey: string;

@@ -328,6 +328,7 @@ function metric(
     declarationFingerprint: string;
     sourceContextKey: string;
   },
+  otherSolarPowersPossible = false,
 ): ThisTurnMetricVm {
   if (!input) {
     return fallback === 'unavailable' && unavailableReason
@@ -341,6 +342,7 @@ function metric(
     ...(estimateMode ? { estimateMode } : {}),
     ...(chargeDeclarationUncertain ? { chargeDeclarationUncertain: true } : {}),
     ...(chargeDeclarationIdentity ? { chargeDeclarationIdentity } : {}),
+    ...(otherSolarPowersPossible ? { otherSolarPowersPossible: true } : {}),
     total: input.total,
     rows: input.rows,
   };
@@ -352,6 +354,7 @@ type NormalizedEstimate =
       source: 'estimated' | 'turn_start_baseline' | 'privacy_frozen';
       estimateMode: 'base' | 'with_autocast';
       chargeDeclarationUncertain: boolean;
+      otherSolarPowersPossible: boolean;
       chargeDeclarationIdentity?: {
         declarationFingerprint: string;
         sourceContextKey: string;
@@ -436,6 +439,7 @@ function estimateFor(
         : 'base',
     chargeDeclarationUncertain:
       !useChargeDeclaration && value.chargeDeclarationUncertain === true,
+    otherSolarPowersPossible: useAutocast && value.otherSolarPowersPossible === true,
     ...(useChargeDeclaration
       ? {
           chargeDeclarationIdentity: {
@@ -799,8 +803,12 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
     undefined,
     ownEstimateMode,
   );
+  // A player's own Base view follows their Autocast preference. Everyone else
+  // sees the public Autocast estimate when the server sends one.
   const publicOwn = estimateFor(
     args.mePlayerId ? publicEstimates[args.mePlayerId] : null,
+    undefined,
+    args.viewerRole === 'player' ? 'base' : 'with_autocast',
   );
   const chargePreview = activePreview?.kind === 'estimated'
     ? estimateFor(activePreview.estimate, undefined, 'charge_declaration')
@@ -828,6 +836,8 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
       : publicOwn;
   const opponent = estimateFor(
     args.opponentPlayerId ? publicEstimates[args.opponentPlayerId] : null,
+    undefined,
+    'with_autocast',
   );
   const ownAvailable = own?.status === 'estimated' || own?.status === 'privacy_frozen'
     ? own
@@ -876,6 +886,7 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
         ownAvailable?.estimateMode,
         args.viewerRole !== 'player' && ownAvailable?.chargeDeclarationUncertain === true,
         ownAvailable?.chargeDeclarationIdentity,
+        args.viewerRole !== 'player' && ownAvailable?.otherSolarPowersPossible === true,
       ),
       healing: metric(
         ownAvailable?.healing ?? null,
@@ -886,6 +897,7 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
         ownAvailable?.estimateMode,
         args.viewerRole !== 'player' && ownAvailable?.chargeDeclarationUncertain === true,
         ownAvailable?.chargeDeclarationIdentity,
+        args.viewerRole !== 'player' && ownAvailable?.otherSolarPowersPossible === true,
       ),
     },
     opponent: {
@@ -898,6 +910,7 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
         opponentAvailable?.estimateMode,
         opponentAvailable?.chargeDeclarationUncertain === true,
         opponentAvailable?.chargeDeclarationIdentity,
+        opponentAvailable?.otherSolarPowersPossible === true,
       ),
       healing: metric(
         opponentAvailable?.healing ?? null,
@@ -908,6 +921,7 @@ function currentMetrics(args: ThisTurnPresentationArgs): {
         opponentAvailable?.estimateMode,
         opponentAvailable?.chargeDeclarationUncertain === true,
         opponentAvailable?.chargeDeclarationIdentity,
+        opponentAvailable?.otherSolarPowersPossible === true,
       ),
     },
   };
@@ -1022,7 +1036,9 @@ function retainSafeCurrentMetric(
     }
   }
 
+  // Public metrics have one source, so their mode can't disagree with a selection.
   if (
+    !isPublicMetric &&
     selectedMode !== 'charge_declaration' &&
     previousMetric &&
     (previousMetric.state === 'zero' || previousMetric.state === 'value') &&

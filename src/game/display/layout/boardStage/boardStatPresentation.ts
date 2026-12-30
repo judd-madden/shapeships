@@ -12,6 +12,7 @@ export interface BoardStatHoverSectionVm {
   heading: 'THIS TURN' | 'LAST TURN' | 'FINAL TURN';
   showEstimateQualifier: boolean;
   estimateQualifierText?: 'AUTOCAST ESTIMATE';
+  estimateNoteText?: 'Might not Autocast';
   totalText: string;
   rows: BoardStatBreakdownRowVm[];
 }
@@ -171,7 +172,12 @@ export function buildBoardStatHoverSections(
       heading: 'THIS TURN',
       showEstimateQualifier: isEstimate,
       ...(isEstimate && current.estimateMode === 'with_autocast'
-        ? { estimateQualifierText: 'AUTOCAST ESTIMATE' as const }
+        ? {
+            estimateQualifierText: 'AUTOCAST ESTIMATE' as const,
+            ...(current.otherSolarPowersPossible
+              ? { estimateNoteText: 'Might not Autocast' as const }
+              : {}),
+          }
         : {}),
       totalText: `${isEstimate ? '~' : ''}${current.total}${
         current.chargeDeclarationUncertain ? '?' : ''

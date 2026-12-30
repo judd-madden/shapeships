@@ -85,6 +85,9 @@ function CombatSection({ column }: { column: BoardCombatColumnVm }) {
           {column.section?.showEstimateQualifier && column.section.estimateQualifierText ? (
             <span className="block font-normal">({column.section.estimateQualifierText})</span>
           ) : null}
+          {column.section?.estimateNoteText ? (
+            <span className="block font-normal normal-case">({column.section.estimateNoteText})</span>
+          ) : null}
         </p>
         <p className={`shrink-0 text-[14px] leading-[15px] font-black ${toneClass}`}>
           {column.totalText}

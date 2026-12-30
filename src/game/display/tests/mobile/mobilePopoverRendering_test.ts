@@ -444,16 +444,32 @@ describe('paired mobile inspection', () => {
     expect(render({ ...board, presentedFleetValue: { my: 0, opponent: 0 } })).toContain('Fleet Value');
   });
 
-  it('renders contribution ownership, one formatted total and simplified estimate wording', () => {
+  it('renders contribution ownership, one formatted total and Autocast wording on This Turn only', () => {
     const cards = frames().map((frame) => renderToStaticMarkup(frame.props.children));
     expect(cards[0].indexOf('Your Damage')).toBeLessThan(cards[0].indexOf('Opponent Healing'));
     expect(cards[1].indexOf('Opponent Damage')).toBeLessThan(cards[1].indexOf('Your Healing'));
     expect(cards[0]).toContain('THIS TURN (ESTIMATE)');
     expect(cards[0].match(/~13\?/g)).toHaveLength(1);
-    expect(cards.join('')).not.toMatch(/AUTOCAST|TOTAL|Health Change/);
+    expect(cards[0].match(/\(AUTOCAST ESTIMATE\)/g)).toHaveLength(2);
+    expect(cards.join('')).not.toMatch(/Might not Autocast|TOTAL|Health Change/);
     const historical = renderToStaticMarkup(createElement(MobileStatBreakdownPopovers, props({ period: 'last' })));
     expect(historical).toContain('Previous source');
     expect(historical).not.toContain('Current source');
+    expect(historical).not.toContain('(AUTOCAST ESTIMATE)');
+  });
+
+  it('labels only the Autocast column, with a note when other powers are possible', () => {
+    const current = presentation.opponent.damage.current;
+    const plain = { ...presentation.me.healing.current, estimateMode: 'base' } as ThisTurnMetricVm;
+    const cards = frames(props({ thisTurn: {
+      ...presentation,
+      me: { ...presentation.me, healing: { ...presentation.me.healing, current: plain } },
+      opponent: { ...presentation.opponent, damage: { ...presentation.opponent.damage,
+        current: { ...current, otherSolarPowersPossible: true } as ThisTurnMetricVm } },
+    } })).map((frame) => renderToStaticMarkup(frame.props.children));
+    expect(cards[1].match(/\(AUTOCAST ESTIMATE\)/g)).toHaveLength(1);
+    expect(cards[1].match(/\(Might not Autocast\)/g)).toHaveLength(1);
+    expect(cards[1].indexOf('(Might not Autocast)')).toBeLessThan(cards[1].indexOf('Your Healing'));
   });
 
   it('preserves spectator labels and reveals an available column beside a concealed column', () => {

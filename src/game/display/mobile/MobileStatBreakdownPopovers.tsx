@@ -60,6 +60,8 @@ interface StatSectionVm {
   secondaryRows?: Array<{ label: string; amountText: string; purple?: boolean }>;
   signlessContributions?: boolean;
   unavailableText?: string;
+  estimateQualifierText?: string;
+  estimateNoteText?: string;
   streakBonusCount?: number;
 }
 
@@ -183,6 +185,8 @@ function MobileInspectionCardContent({
           key: column.tone, title: column.label, totalText: column.totalText,
           tone: column.tone, rows: column.section?.rows ?? [],
           signlessContributions: true, unavailableText: column.unavailableText,
+          estimateQualifierText: column.section?.estimateQualifierText,
+          estimateNoteText: column.section?.estimateNoteText,
         }))}
         className=""
       />
@@ -381,6 +385,13 @@ function BreakdownSection({
           {section.totalText}
         </span>
       </div>
+
+      {section.estimateQualifierText ? (
+        <p className="mb-[4px] text-[12px] leading-[15px] text-[var(--shapeships-grey-20)]">
+          ({section.estimateQualifierText})
+          {section.estimateNoteText ? <span className="block">({section.estimateNoteText})</span> : null}
+        </p>
+      ) : null}
 
       {section.unavailableText ? (
         <p className="text-[12px] leading-[15px] text-[var(--shapeships-grey-20)]">

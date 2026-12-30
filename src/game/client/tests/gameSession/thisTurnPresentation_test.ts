@@ -1887,6 +1887,68 @@ Deno.test('early own estimates select requester Autocast and never append public
   }
 });
 
+function publicAncientDto(phaseKey: string, otherSolarPowersPossible: boolean) {
+  const dto = publicBaselineDto(phaseKey);
+  return {
+    ...dto,
+    estimatesByPlayerId: {
+      ...dto.estimatesByPlayerId,
+      p2: {
+        ...dto.estimatesByPlayerId.p2,
+        withAutocast: {
+          damage: { total: 9, rows: [{ rowKind: 'solar_power', solarPowerId: 'SSUP', label: 'Supernova', amount: 9 }] },
+          healing: { total: 10, rows: [{ rowKind: 'solar_power', solarPowerId: 'SSTA', label: 'Star Birth', amount: 10 }] },
+        },
+        otherSolarPowersPossible,
+      },
+    },
+  };
+}
+
+Deno.test('opponents and spectators see the public Autocast estimate, with a note only when other powers are possible', () => {
+  for (const phase of ['build.dice_roll', 'build.line_generation', 'build.drawing', 'battle.reveal', 'battle.first_strike', 'battle.charge_declaration']) {
+    for (const otherSolarPowersPossible of [true, false]) {
+      const publicThisTurn = publicAncientDto(phase, otherSolarPowersPossible);
+      const views = [
+        base({ kind: 'idle' }, phase, 'player', false, { publicThisTurn }).opponent,
+        base({ kind: 'idle' }, phase, 'spectator', false, { publicThisTurn }).opponent,
+        base({ kind: 'idle' }, phase, 'spectator', false, {
+          publicThisTurn, mePlayerId: 'p2', opponentPlayerId: 'p1',
+        }).me,
+      ];
+      for (const view of views) {
+        assert(formatBoardStatMetric(view.damage.current, 'current') === '9?');
+        assert(formatBoardStatMetric(view.healing.current, 'current') === '10?');
+        for (const section of [buildBoardStatHoverSections(view.damage)[0], buildBoardStatHoverSections(view.healing)[0]]) {
+          assert(section.estimateQualifierText === 'AUTOCAST ESTIMATE');
+          assert(section.estimateNoteText === (otherSolarPowersPossible ? 'Might not Autocast' : undefined));
+        }
+      }
+    }
+  }
+});
+
+Deno.test('the public Autocast estimate never replaces an Ancient player own view with Autocast off', () => {
+  const vm = base({ kind: 'idle' }, 'battle.reveal', 'player', false, {
+    publicThisTurn: publicAncientDto('battle.reveal', true),
+    mePlayerId: 'p2', opponentPlayerId: 'p1', ownEstimateMode: 'base',
+  });
+  assert(formatBoardStatMetric(vm.me.damage.current, 'current') === '1');
+  const section = buildBoardStatHoverSections(vm.me.damage)[0];
+  assert(section.estimateQualifierText === undefined && section.estimateNoteText === undefined);
+});
+
+Deno.test('a public Autocast estimate survives a same-phase gap in the public estimates', () => {
+  const phase = 'battle.reveal';
+  const publicThisTurn = publicAncientDto(phase, true);
+  const previous = base({ kind: 'idle' }, phase, 'player', false, { publicThisTurn });
+  const next = base({ kind: 'idle' }, phase, 'player', false, {
+    publicThisTurn: { ...publicThisTurn, estimatesByPlayerId: {} },
+    previousPresentation: { gameId: 'game-1', presentation: previous },
+  });
+  assert(formatBoardStatMetric(next.opponent.damage.current, 'current') === '9?');
+});
+
 Deno.test('missing, invalid, or stale public baselines never become numeric zero or borrow private metrics', () => {
   const phase = 'build.drawing';
   const dto = publicBaselineDto(phase);
