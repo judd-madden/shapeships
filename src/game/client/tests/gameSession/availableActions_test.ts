@@ -4,9 +4,11 @@ declare const Deno: {
 
 import {
   decideAutoPanelRouting,
+  decideFirstPanel,
   decideStaleWorkflowPanelRouting,
   getDefaultChoiceIdForRenderableAction,
   getSelectedChoiceIdForRenderableAction,
+  STARTING_PANEL_ID,
   type RenderableServerAction,
 } from '../../gameSession/availableActions';
 
@@ -128,6 +130,22 @@ Deno.test('Carrier Drawing prelude routing remains independent of dice presentat
       'Carrier should route to its prelude action panel'
     );
   }
+});
+
+Deno.test('a reload replaces only the starting panel, with the player own catalogue', () => {
+  const first = (overrides: Partial<Parameters<typeof decideFirstPanel>[0]>) => decideFirstPanel({
+    phaseKey: 'build.drawing', activePanelId: STARTING_PANEL_ID, mySpecies: 'ancient',
+    isPlayerViewer: true, ...overrides,
+  });
+  for (const phaseKey of ['build.dice_roll', 'build.drawing', 'battle.first_strike', 'battle.charge_declaration'] as const) {
+    for (const mySpecies of ['human', 'xenite', 'centaur', 'ancient'] as const) {
+      assertEquals(first({ phaseKey, mySpecies }), `ap.catalog.ships.${mySpecies}`, `${phaseKey} ${mySpecies}`);
+    }
+  }
+  assertEquals(first({ activePanelId: 'ap.menu.root' }), 'ap.menu.root', 'another panel stays');
+  assertEquals(first({ phaseKey: 'setup.species_selection' }), STARTING_PANEL_ID, 'species selection routes itself');
+  assertEquals(first({ mySpecies: null }), null, 'waits for the species');
+  assertEquals(first({ isPlayerViewer: false }), null, 'spectators keep their own routing');
 });
 
 Deno.test('stale workflow routing falls back to the player self catalogue', () => {

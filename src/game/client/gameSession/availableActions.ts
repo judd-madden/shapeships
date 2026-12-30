@@ -251,6 +251,27 @@ export function speciesToCataloguePanelId(species: SpeciesId): ActionPanelId {
   }
 }
 
+/** The active panel's starting value, before the game and the player's species are known. */
+export const STARTING_PANEL_ID: ActionPanelId = 'ap.catalog.ships.human';
+
+/**
+ * Species selection normally moves a player off the starting panel. A reload skips it,
+ * so open their own catalogue instead. Returns null until that can be decided.
+ */
+export function decideFirstPanel(input: {
+  phaseKey: PhaseKey;
+  activePanelId: ActionPanelId;
+  mySpecies: SpeciesId | null;
+  isPlayerViewer: boolean;
+}): ActionPanelId | null {
+  const { phaseKey, activePanelId, mySpecies, isPlayerViewer } = input;
+  if (phaseKey === 'setup.species_selection') return activePanelId;
+  if (!isPlayerViewer || !mySpecies) return null;
+  return activePanelId === STARTING_PANEL_ID
+    ? speciesToCataloguePanelId(mySpecies)
+    : activePanelId;
+}
+
 export function decideStaleWorkflowPanelRouting(
   input: StaleWorkflowPanelRoutingInput
 ): AutoPanelRoutingDecision {

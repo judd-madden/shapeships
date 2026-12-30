@@ -348,6 +348,7 @@ import {
   type BuildDrawingRouteRequest,
   classifyRenderableFirstStrikeActions,
   decideAutoPanelRouting,
+  decideFirstPanel,
   decideStaleWorkflowPanelRouting,
   FIRST_STRIKE_MANDATORY_FAMILIES,
   getDefaultChoiceIdForRenderableAction,
@@ -362,6 +363,7 @@ import {
   isRenderableTargetedActionComplete,
   orderFirstStrikeFamilies,
   speciesToCataloguePanelId,
+  STARTING_PANEL_ID,
 } from './gameSession/availableActions';
 import { getCubeDiceChoiceIdForPhase } from './gameSession/cubeDiceChoice';
 import { buildMessageAction } from './gameSession/powerIntents';
@@ -1130,7 +1132,8 @@ export function useGameSession(
   const isChatAliveRef = useRef(true);
   
   // Client-only active panel tracking
-  const [activePanelId, setActivePanelId] = useState<ActionPanelId>('ap.catalog.ships.human');
+  const [activePanelId, setActivePanelId] = useState<ActionPanelId>(STARTING_PANEL_ID);
+  const firstPanelGameIdRef = useRef<string | null>(null);
   const [centaurChargeSubTabByPhaseInstanceKey, setCentaurChargeSubTabByPhaseInstanceKey] =
     useState<Record<string, CentaurChargeSubTabId>>({});
   const [buildDrawingFamilyByPhaseInstanceKey, setBuildDrawingFamilyByPhaseInstanceKey] =
@@ -6836,6 +6839,33 @@ useEffect(() => {
   // Default to Actions on phase entry if actions are available.
   // Respect user panel clicks within the same phase.
   // ============================================================================
+
+  // Once per game, before the routing below treats the starting panel as a choice.
+  useLayoutEffect(() => {
+    if (!effectiveGameId || !hasMatchingAuthoritativeGameId) return;
+    if (!phaseKey || isFinished || isBootstrapping) return;
+    if (firstPanelGameIdRef.current === effectiveGameId) return;
+
+    const firstPanelId = decideFirstPanel({
+      phaseKey,
+      activePanelId,
+      mySpecies,
+      isPlayerViewer: myRole === 'player',
+    });
+    if (firstPanelId === null) return;
+
+    firstPanelGameIdRef.current = effectiveGameId;
+    if (firstPanelId !== activePanelId) setActivePanelId(firstPanelId);
+  }, [
+    activePanelId,
+    effectiveGameId,
+    hasMatchingAuthoritativeGameId,
+    isBootstrapping,
+    isFinished,
+    myRole,
+    mySpecies,
+    phaseKey,
+  ]);
 
   useLayoutEffect(() => {
     if (!phaseKey || isFinished || isBootstrapping) return;
