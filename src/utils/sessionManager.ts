@@ -32,7 +32,7 @@ const SESSION_STORAGE = 'sessionStorage'; // tab-isolated (not shared across tab
 const isDev = typeof import.meta !== 'undefined' && import.meta.env?.DEV;
 
 // Storage selector: honor SESSION_STORAGE setting
-const storage = SESSION_STORAGE === 'sessionStorage' ? sessionStorage : localStorage;
+const getStorage = () => (SESSION_STORAGE === 'sessionStorage' ? sessionStorage : localStorage);
 
 let sessionGeneration = 0;
 type SessionData = { sessionToken: string; sessionId: string; displayName: string | null };
@@ -156,9 +156,9 @@ export function ensureSession(displayName?: string): Promise<SessionData> {
 async function ensureSessionUncached(displayName?: string): Promise<SessionData> {
   let generation = sessionGeneration;
   // Step A: Check for cached session in storage
-  const existingToken = storage.getItem(SESSION_TOKEN_KEY);
-  const existingSessionId = storage.getItem(SESSION_ID_KEY);
-  const existingDisplayName = storage.getItem(DISPLAY_NAME_KEY);
+  const existingToken = getStorage().getItem(SESSION_TOKEN_KEY);
+  const existingSessionId = getStorage().getItem(SESSION_ID_KEY);
+  const existingDisplayName = getStorage().getItem(DISPLAY_NAME_KEY);
   
   // Step A: If we have cached token + sessionId, return immediately (idempotent)
   if (existingToken && existingSessionId) {
@@ -196,9 +196,9 @@ async function ensureSessionUncached(displayName?: string): Promise<SessionData>
         assertCurrentSession(generation);
         
         // Cache sessionId and displayName for future calls
-        storage.setItem(SESSION_ID_KEY, data.sessionId);
+        getStorage().setItem(SESSION_ID_KEY, data.sessionId);
         if (data.displayName) {
-          storage.setItem(DISPLAY_NAME_KEY, data.displayName);
+          getStorage().setItem(DISPLAY_NAME_KEY, data.displayName);
         }
         
         if (isDev) {
@@ -280,10 +280,10 @@ async function ensureSessionUncached(displayName?: string): Promise<SessionData>
     }
 
     // Step A: Store token, sessionId, and displayName in storage
-    storage.setItem(SESSION_TOKEN_KEY, sessionToken);
-    storage.setItem(SESSION_ID_KEY, sessionId);
+    getStorage().setItem(SESSION_TOKEN_KEY, sessionToken);
+    getStorage().setItem(SESSION_ID_KEY, sessionId);
     if (returnedDisplayName) {
-      storage.setItem(DISPLAY_NAME_KEY, returnedDisplayName);
+      getStorage().setItem(DISPLAY_NAME_KEY, returnedDisplayName);
     }
     if (isDev) {
       console.log(`[Session] new session created and stored${returnedDisplayName ? ` (${returnedDisplayName})` : ''}`);
@@ -301,12 +301,12 @@ async function ensureSessionUncached(displayName?: string): Promise<SessionData>
  * @returns {string | null} The session token if it exists, null otherwise
  */
 export function getSessionToken(): string | null {
-  return storage.getItem(SESSION_TOKEN_KEY);
+  return getStorage().getItem(SESSION_TOKEN_KEY);
 }
 
 /** The stored session-bound name, without a caller-provided fallback. */
 export function getSessionDisplayName(): string | null {
-  return storage.getItem(DISPLAY_NAME_KEY);
+  return getStorage().getItem(DISPLAY_NAME_KEY);
 }
 
 /** Lets a mounted game fence deferred work after its tab identity has been cleared. */
@@ -322,9 +322,9 @@ export function clearSession(): void {
   sessionGeneration++;
   pendingSession = null;
   pendingResume = null;
-  storage.removeItem(SESSION_TOKEN_KEY);
-  storage.removeItem(SESSION_ID_KEY);
-  storage.removeItem(DISPLAY_NAME_KEY);
+  getStorage().removeItem(SESSION_TOKEN_KEY);
+  getStorage().removeItem(SESSION_ID_KEY);
+  getStorage().removeItem(DISPLAY_NAME_KEY);
   if (isDev) {
     console.log('🗑️ [Session] token cleared');
   }

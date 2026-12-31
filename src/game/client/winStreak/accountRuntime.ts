@@ -5,6 +5,7 @@ import type { AccountResult, AccountStreakApi, AccountStreakSnapshot, GuestStrea
 import { getWinStreakProfileStore, type WinStreakProfileStore } from './profile';
 import { ACCOUNT_STREAK_ACTION_FAILED, ACCOUNT_STREAK_UNAVAILABLE, type WinStreakProfile } from './types';
 import { isStreakOutage, streakErrorMessage } from './accountWorkflow';
+import { authenticatedFetch, getSessionToken } from '../../../utils/sessionManager';
 
 export interface CapturedGuestStreak extends GuestStreakCandidate { readonly generation: number }
 export function deriveGuestStreakCandidate(profile: WinStreakProfile): CapturedGuestStreak | null {
@@ -237,12 +238,8 @@ export function getAccountWinStreakRuntime(): AccountWinStreakRuntime {
   if (!singleton) {
     const accounts = getAccountStore();
     singleton = createAccountWinStreakRuntime({ accounts, guest: getWinStreakProfileStore(),
-      api: createAccountStreakApi(async (...args) => {
-        const { authenticatedFetch } = await import('../../../utils/sessionManager');
-        return authenticatedFetch(...args);
-      }),
+      api: createAccountStreakApi(authenticatedFetch),
       onAuthorityError: async (code) => {
-        const { getSessionToken } = await import('../../../utils/sessionManager');
         const token = getSessionToken();
         if (accounts.getSnapshot().status !== 'signedIn') return;
         await accounts.resume(token ?? undefined);

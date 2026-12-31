@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { isAccountAuthorityError } from '../../account/preferenceSync';
 import { isNameAssignmentRefusal, readGameErrorCode } from '../accountSessionWiring';
+import { isExpiredSessionResponse } from '../../../../utils/sessionManager';
 import type React from 'react';
 import type { UntimedPollingMode } from './useUntimedPollingThrottle';
 import type { ShipEffectSyncObservation } from './useShipEffectPresentation';
@@ -63,7 +64,6 @@ export async function classifyGameLoadFailure(response?: Response): Promise<Game
   if (!response) return 'loadFailed';
   if (isGameEntryError(await readGameErrorCode(response))) return null;
   if (response.status === 401) {
-    const { isExpiredSessionResponse } = await import('../../../../utils/sessionManager');
     if (await isExpiredSessionResponse(response)) return 'sessionExpired';
     const body = await response.clone().json().catch(() => null);
     if (body?.message === 'Missing X-Session-Token header. Session token required for this endpoint.') {

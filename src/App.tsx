@@ -5,9 +5,7 @@ import { Button } from './components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card';
 import { Badge } from './components/ui/badge';
 import { Separator } from './components/ui/separator';
-import { Toaster } from './components/ui/sonner';
 import { Input } from './components/ui/input';
-import { supabase } from './utils/supabase/client';
 import { projectId, publicAnonKey } from './utils/supabase/info';
 import { gameFunctionBaseUrl } from './utils/supabase/runtimeConfig';
 import { gameFunctionFetch } from './utils/supabase/gameFunctionFetch';
@@ -28,11 +26,12 @@ import { useWinStreakMenu } from './game/client/winStreak/useWinStreakProfile';
 import { accountStreakRequestBody } from './game/client/winStreak/accountWorkflow';
 import { WIN_STREAK_RECONCILIATION_TIMEOUT_MS } from './game/client/winStreak/workflow';
 
-const GraphicsTest = React.lazy(() => import('./components/dev/GraphicsTest'));
-const BuildKitShowcase = React.lazy(() =>
+// Unused in production. The annotations let the build drop these screens completely.
+const GraphicsTest = /* @__PURE__ */ React.lazy(() => import('./components/dev/GraphicsTest'));
+const BuildKitShowcase = /* @__PURE__ */ React.lazy(() =>
   import('./components/dev/BuildKitShowcase').then(({ BuildKitShowcase }) => ({ default: BuildKitShowcase }))
 );
-const ActionPanelsGallery = React.lazy(() =>
+const ActionPanelsGallery = /* @__PURE__ */ React.lazy(() =>
   import('./components/dev/ActionPanelsGallery').then(({ ActionPanelsGallery }) => ({ default: ActionPanelsGallery }))
 );
 
@@ -565,7 +564,6 @@ export default function App() {
   if (mode === 'player') {
     return (
       <>
-        <Toaster />
         <ScreenManager
           key={entryRevision}
           player={player}
@@ -593,10 +591,11 @@ export default function App() {
     );
   }
 
+  // The dashboard exists only on localhost. Stopping here lets the production build drop it.
+  if (!IS_LOCAL_VITE_DEV) return null;
+
   return (
     <div className="min-h-screen bg-gray-50">
-      <Toaster />
-      
       {/* Header */}
       <div className="bg-white border-b border-gray-200 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -799,6 +798,7 @@ function DeploymentTestView({
   const handleSupabaseTest = async () => {
     setSupabaseTest(null);
     try {
+      const { supabase } = await import('./utils/supabase/client');
       const { data, error } = await supabase.from('kv_store_825e19ab').select('*').limit(1);
       
       if (error) {

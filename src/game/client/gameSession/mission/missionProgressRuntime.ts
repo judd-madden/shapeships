@@ -5,6 +5,7 @@ import type { AccountMissionApi, AccountMissionProgress, AccountResult } from '.
 import { gameFunctionBaseUrl } from '../../../../utils/supabase/runtimeConfig';
 import { gameFunctionFetch } from '../../../../utils/supabase/gameFunctionFetch';
 import { publicAnonKey } from '../../../../utils/supabase/info';
+import { getSessionToken } from '../../../../utils/sessionManager';
 import {
   clearMissionProgress, migrateMissionProgressStorage, readCompletedMissionIds,
   readCompletedMissionFindingIds, recordCompletedMissionId, recordCompletedMissionFindingIds,
@@ -257,13 +258,8 @@ export function getMissionProgressRuntime(): MissionProgressRuntime {
     singleton = createMissionProgressRuntime({ accounts, storage, sessionStorage, eventTarget,
       api: createAccountMissionApi({ baseUrl: gameFunctionBaseUrl, anonKey: publicAnonKey, fetch: gameFunctionFetch, timeoutMs: 12000 }),
       onAuthorityError: async () => {
-        const captured = accounts.getSnapshot();
-        if (captured.status !== 'signedIn') return;
-        const { getSessionToken } = await import('../../../../utils/sessionManager');
-        const current = accounts.getSnapshot();
-        if (current.status === 'signedIn' && current.identity.id === captured.identity.id) {
-          await accounts.resume(getSessionToken() ?? undefined);
-        }
+        if (accounts.getSnapshot().status !== 'signedIn') return;
+        await accounts.resume(getSessionToken() ?? undefined);
       },
     });
   }
