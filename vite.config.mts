@@ -71,6 +71,8 @@ export default defineConfig(() => ({
     build: {
         target: 'esnext',
         outDir: 'build',
+        // Two files by design: Entry and menus, then the game (about 800 kB before compression).
+        chunkSizeWarningLimit: 1000,
     },
     server: {
         port: 3000,

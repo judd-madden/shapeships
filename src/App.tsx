@@ -12,7 +12,7 @@ import { gameFunctionFetch } from './utils/supabase/gameFunctionFetch';
 import { ensureSession, authenticatedFetch, authenticatedGet, authenticatedPostWithSessionRecovery, getSessionToken, getSessionDisplayName, getSessionGeneration, clearSession, subscribeSessionEntryRequired, SessionRequestError } from './utils/sessionManager';
 import ScreenManager from './components/ScreenManager';
 import type { CreatePrivateGameSettings } from './components/panels/CreatePrivateGamePanel';
-import GameScreen from './game/display/GameScreen';
+import { GameScreenLoader, preloadGameScreen } from './game/display/GameScreenLoader';
 import { usePlayer } from './game/hooks/usePlayer';
 import { getAccountStore } from './game/client/account/accountStore';
 import { useAccountState } from './game/client/account/useAccountState';
@@ -173,6 +173,7 @@ function pushUrl(params: URLSearchParams) {
 
 export default function App() {
   useEffect(() => { getMissionProgressRuntime(); }, []);
+  useEffect(preloadGameScreen, []);
   const [accountStore] = useState(getAccountStore);
   const account = useAccountState();
   const hasRememberedAccountToken = accountStore.hasRememberedToken();
@@ -549,7 +550,7 @@ export default function App() {
     
     return (
       <div className="fixed inset-0 overflow-hidden bg-black">
-        <GameScreen
+        <GameScreenLoader
           key={gameId}
           gameId={gameId}
           playerName={player!.name}

@@ -24,7 +24,7 @@ import { type GameSessionViewModel, useGameSession } from '../client/useGameSess
 import { LeftRail } from './layout/LeftRail';
 import { MainStage } from './layout/MainStage';
 import { StarsBackground } from './graphics/StarsBackground';
-import { GameMenuButton } from '../../components/ui/primitives/buttons/GameMenuButton';
+import { GAME_LOAD_FAILED_MESSAGE, GameLoadFailureView, GameLoadingView } from './GameLoadViews';
 import { MobileGameLayout } from './mobile/MobileGameLayout';
 import { useMobileGameLayout } from './mobile/useMobileGameLayout';
 import { useMatchupIntroPresentation } from './matchup/useMatchupIntroPresentation';
@@ -178,7 +178,8 @@ function DiagnosticGameScreen(props: GameScreenProps) {
 }
 
 function react185DiagnosticsEnabled(): boolean {
-  try { return new URLSearchParams(window.location.search).get('react185Diagnostic') === '1'; }
+  // The address the page was opened with. This file may load after the app has changed the URL.
+  try { return new URL(performance.getEntriesByType('navigation')[0].name).searchParams.get('react185Diagnostic') === '1'; }
   catch { return false; }
 }
 
@@ -305,37 +306,17 @@ function GameScreenContent({ gameId, playerName, onBack, onReturnAfterSessionExp
       ? "This game couldn't be found."
       : loadFailure === 'sessionExpired'
         ? 'Your session has expired.'
-        : "Couldn't load the game. Please try again.";
-    const buttonClassName = 'max-[768px]:h-[54px] max-[768px]:w-[260px] max-[768px]:max-w-full';
+        : GAME_LOAD_FAILED_MESSAGE;
     return (
-      <div className="w-full h-full min-h-0 overflow-hidden flex flex-col items-center justify-center bg-black px-6 text-center">
-        <p className="text-[18px] leading-7 text-white">{message}</p>
-        <div className="mt-[24px] flex max-w-full flex-col items-center gap-[16px] min-[768px]:flex-row">
-          {loadFailure === 'loadFailed' ? (
-            <GameMenuButton className={buttonClassName} onClick={retryInitialLoad} pendingLabel="LOADING...">
-              Try Again
-            </GameMenuButton>
-          ) : null}
-          <GameMenuButton
-            className={buttonClassName}
-            onClick={loadFailure === 'sessionExpired' ? onReturnAfterSessionExpired : onBack}
-          >
-            Return to Main Menu
-          </GameMenuButton>
-        </div>
-      </div>
+      <GameLoadFailureView
+        message={message}
+        onTryAgain={loadFailure === 'loadFailed' ? retryInitialLoad : undefined}
+        onReturn={loadFailure === 'sessionExpired' ? onReturnAfterSessionExpired : onBack}
+      />
     );
   }
 
-  if (vm.isBootstrapping) {
-    return (
-      <div className="w-full h-full min-h-0 overflow-hidden flex items-center justify-center bg-black">
-        <div className="text-sm font-bold tracking-wide text-white">
-          LOADING GAME
-        </div>
-      </div>
-    );
-  }
+  if (vm.isBootstrapping) return <GameLoadingView />;
 
   if (isMobileLandscapeBlocked) {
     return (
