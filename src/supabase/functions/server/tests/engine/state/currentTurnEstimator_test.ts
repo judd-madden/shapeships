@@ -349,8 +349,8 @@ Deno.test("Drawing simulation includes automatic SOL Reveal spending and deplete
     { from: 1, to: 0, count: 1 },
     { from: 4, to: 3, count: 1 },
   ]);
-  assert.equal(result.healing, 4);
-  assert.equal(result.healingRows.reduce((sum, row) => sum + row.amount, 0), 4);
+  assert.equal(result.healing, 6);
+  assert.equal(result.healingRows.reduce((sum, row) => sum + row.amount, 0), 6);
   assert.equal(
     result.damageRows.reduce((sum, row) => sum + row.amount, 0),
     result.damage,
@@ -450,8 +450,8 @@ Deno.test("post-Reveal public Autocast uses recorded Reveal energy", () => {
   assert.notEqual(result.status, "unavailable");
   if (result.status === "unavailable") return;
   assert.ok(result.withAutocast);
-  assert.equal(result.healing, 2);
-  assert.equal(result.withAutocast.healing.total, 10);
+  assert.equal(result.healing, 3);
+  assert.equal(result.withAutocast.healing.total, 11);
   assert.equal(result.withAutocast.damage.total, 7);
 
   const publicOnly = estimateCurrentTurnForPlayer({
@@ -497,7 +497,7 @@ const publicAutocastCases: Array<{
   {
     name: "Solar Grid with 0 charges",
     fleet: [ship("sol", "SOL", { chargesCurrent: 0 })],
-    damage: 0, healing: 2, otherSolarPowersPossible: false,
+    damage: 0, healing: 3, otherSolarPowersPossible: false,
   },
   {
     name: "Cube only",
@@ -696,7 +696,7 @@ Deno.test("turn-start baseline preserves once-only memory and simulates canonica
 
   const baseline = estimateTurnStart(state);
   assert.equal(baseline.damage, 0);
-  assert.equal(baseline.healing, 2);
+  assert.equal(baseline.healing, 3);
   assert.deepEqual(baseline.reveal.solarGridChargeTransitions, [{
     from: 1,
     to: 0,
@@ -725,7 +725,7 @@ Deno.test("post-Reveal estimates use public SOL charges without simulating Revea
 
   const result = estimatePublic(state) as CurrentTurnEstimateAvailableResult;
   assert.equal(result.status, "estimated");
-  assert.equal(result.healing, 2);
+  assert.equal(result.healing, 3);
   assert.deepEqual(result.reveal.solarGridChargeTransitions, []);
 });
 

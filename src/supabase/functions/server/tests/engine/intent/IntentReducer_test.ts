@@ -1568,7 +1568,7 @@ Deno.test('atomic declaration routing rejects stale turns, wrong phases, and mal
   assert.equal(malformedResult.rejected?.code, 'BAD_PAYLOAD');
 });
 
-Deno.test('automatic final SOL charge produces its depleted Heal 2 in the same turn', async () => {
+Deno.test('automatic final SOL charge produces its depleted Heal 3 in the same turn', async () => {
   let state = createAtomicChargeState({ solCharges: 1 });
   const declaration = await applyIntent(
     state,
@@ -1584,7 +1584,7 @@ Deno.test('automatic final SOL charge produces its depleted Heal 2 in the same t
 
   const resolved = await applyIntent(state, 'p2', readyIntent(state.gameId, 'p2'), 1001);
   assert.equal(resolved.ok, true);
-  assert.equal(resolved.state.players.find((player: any) => player.id === 'p1').health, 22);
+  assert.equal(resolved.state.players.find((player: any) => player.id === 'p1').health, 23);
   assert.equal(
     resolved.state.gameData.ships.p1.find((ship: any) => ship.instanceId === 'sol-1').chargesCurrent,
     0,

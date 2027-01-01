@@ -70,7 +70,7 @@ export const COMPUTED_EFFECTS_AUDIT = [
   { shipDefId: 'MER', mechanic: 'energy gain each battle phase' },
   { shipDefId: 'PLU', mechanic: 'energy gain each battle phase' },
   { shipDefId: 'NEP', mechanic: 'energy gain each battle phase' },
-  { shipDefId: 'SOL', mechanic: 'automatic Battle Reveal charge-to-Energy generation + recurring depleted Automatic Heal 2' },
+  { shipDefId: 'SOL', mechanic: 'automatic Battle Reveal charge-to-Energy generation + recurring depleted Automatic Heal 3' },
 ] as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1208,7 +1208,7 @@ export function computePhaseComputedEffects(
     }
   }
 
-  // === SOLAR GRID (SOL): every live depleted source heals its current controller for 2 ===
+  // === SOLAR GRID (SOL): every live depleted source heals its current controller for 3 ===
   for (const player of activePlayers) {
     const ownerPlayerId = player.id;
     for (const ship of getShips(state, ownerPlayerId)) {
@@ -1222,10 +1222,10 @@ export function computePhaseComputedEffects(
         survivability: SurvivabilityRule.DiesWithSource,
         target: { playerId: ownerPlayerId },
         kind: EffectKind.Heal,
-        amount: 2,
+        amount: 3,
       });
       debugLog(
-        `[computePhaseComputedEffects] Solar Grid automatic: controller=${ownerPlayerId} instance=${ship.instanceId} heal=2`
+        `[computePhaseComputedEffects] Solar Grid automatic: controller=${ownerPlayerId} instance=${ship.instanceId} heal=3`
       );
     }
   }

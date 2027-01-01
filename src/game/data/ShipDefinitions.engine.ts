@@ -367,7 +367,7 @@ const MANUAL_POWER_OVERRIDES: Record<string, Record<number, Partial<EngineShipPo
     },
     1: {
       kind: EffectKind.HEAL,
-      baseAmount: 2,
+      baseAmount: 3,
       specialLogic: {
         condition: 'charges_depleted'
       }

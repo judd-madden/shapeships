@@ -1411,7 +1411,7 @@ export const SHIP_DEFINITIONS_JSON = [
       },
       {
         "subphase": "Automatic",
-        "text": "When all charges have been used, heal 2 each turn."
+        "text": "When all charges have been used, heal 3 each turn."
       }
     ],
     "energyCost": null,

@@ -595,7 +595,7 @@ export function automaticPowers(side: Side, opponent: Side, die: number): {
   // Ancient
   if (side[SPI]) healing += side[SPI] * side[SPI];
   if (side[CUB] && side[CUBE_DIE_USED]) damage += 4 * side[CUB];
-  if (side[SOL]) healing += 2 * side[CHARGE_SLOT[SOL]];
+  if (side[SOL]) healing += 3 * side[CHARGE_SLOT[SOL]];
   // Science Vessels double automatic amounts
   if (side[SCI] >= 1) healing *= 2;
   if (side[SCI] >= 3) damage *= 2;
