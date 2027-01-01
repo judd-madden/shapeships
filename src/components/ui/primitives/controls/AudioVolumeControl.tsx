@@ -9,16 +9,19 @@ interface AudioVolumeControlProps extends Omit<ComponentProps<typeof VolumeSlide
   labelClassName: string;
   gapClassName: string;
   sliderClassName: string;
+  className?: string;
+  toggleClassName?: string;
 }
 
 export function AudioVolumeControl({
-  enabled, onToggle, label, iconClassName, labelClassName, gapClassName, sliderClassName, ...sliderProps
+  enabled, onToggle, label, iconClassName, labelClassName, gapClassName, sliderClassName,
+  className = '', toggleClassName = '', ...sliderProps
 }: AudioVolumeControlProps) {
   return (
-    <div className="flex shrink-0 flex-col items-start">
+    <div className={`flex shrink-0 flex-col items-start ${className}`}>
       <AudioToggle
         enabled={enabled} onToggle={onToggle} label={label}
-        iconClassName={iconClassName} labelClassName={labelClassName} gapClassName={gapClassName}
+        iconClassName={iconClassName} labelClassName={labelClassName} gapClassName={gapClassName} className={toggleClassName}
       />
       <VolumeSlider {...sliderProps} label={`${label} volume`} className={sliderClassName} />
     </div>
