@@ -183,18 +183,16 @@ Deno.test('destroyed Cube queues the stable lowest-cost Basic candidate without 
   const nextTurnState = structuredClone(result.state);
   nextTurnState.gameData.turnNumber = 4;
   nextTurnState.gameData.turnData!.turnNumber = 4;
+  const ids = ['cube-copy-1', 'cube-copy-2'];
   const materialized = materializeQueuedSimulacrumCopiesAtTurnStart(
     nextTurnState,
     4,
     100,
-    () => 'cube-triggered-copy',
+    () => ids.shift()!,
   );
-  assert.equal(
-    materialized.state.gameData.ships?.p1?.some((candidate) =>
-      candidate.instanceId === 'cube-triggered-copy' &&
-      candidate.shipDefId === 'AST'
-    ),
-    true,
+  assert.deepEqual(
+    materialized.state.gameData.ships?.p1?.map((copy) => [copy.instanceId, copy.shipDefId]),
+    [['cube-copy-1', 'AST'], ['cube-copy-2', 'AST']],
   );
   assert.deepEqual(
     deriveMaterializedSimulacrumLedgerEntryIdsByPlayerId(materialized.state),
@@ -213,7 +211,7 @@ Deno.test('destroyed Cube queues the stable lowest-cost Basic candidate without 
     retried.state.gameData.ships?.p1?.filter((candidate) =>
       candidate.shipDefId === 'AST'
     ).length,
-    1,
+    2,
   );
 });
 
@@ -317,11 +315,7 @@ Deno.test('multiple Cube destructions reserve distinct targets in effect order',
   );
 });
 
-Deno.test('Cube trigger uses fresh charges and current permanent configuration', () => {
-  const configuredTarget = {
-    ...ship('quantum-target', 'QUA'),
-    permanentConfiguration: { selectedNumber: 2 },
-  };
+Deno.test('Cube trigger skips Ancient ships and copies with fresh charges', () => {
   const chargedTarget = {
     ...ship('interceptor-target', 'INT'),
     chargesCurrent: 1,
@@ -331,13 +325,9 @@ Deno.test('Cube trigger uses fresh charges and current permanent configuration',
     chargesCurrent: 4,
   };
   const state = initializeCubeTriggerState(createState({
-    p1Ships: [ship('cube-1', 'CUB'), ship('cube-2', 'CUB'), ship('cube-3', 'CUB')],
-    p2Ships: [configuredTarget, chargedTarget, multiChargedTarget],
+    p1Ships: [ship('cube-1', 'CUB'), ship('cube-2', 'CUB')],
+    p2Ships: [ship('stolen-pluto', 'PLU'), chargedTarget, multiChargedTarget],
   }));
-  state.gameData.ships!.p2[0] = {
-    ...state.gameData.ships!.p2[0],
-    permanentConfiguration: { selectedNumber: 5 },
-  };
   state.gameData.ships!.p2[1] = {
     ...state.gameData.ships!.p2[1],
     chargesCurrent: 0,
@@ -350,39 +340,27 @@ Deno.test('Cube trigger uses fresh charges and current permanent configuration',
   const result = applyEffects(state, [
     destroyEffect('p1', 'cube-1'),
     destroyEffect('p1', 'cube-2'),
-    destroyEffect('p1', 'cube-3'),
   ]);
   const pending = result.state.gameData.ancient?.pendingSimulacrumCopies ?? [];
 
-  assert.equal(pending[0]?.capturedStartOfBattleCharges, 1);
-  assert.deepEqual(pending[1]?.permanentConfiguration, { selectedNumber: 5 });
-  assert.equal(pending[2]?.capturedStartOfBattleCharges, 6);
+  assert.deepEqual(
+    pending.map((copy) => [copy.copiedShipDefId, copy.capturedStartOfBattleCharges]),
+    [['INT', 1], ['CAR', 6]],
+  );
 
   const nextTurnState = structuredClone(result.state);
   nextTurnState.gameData.turnNumber = 4;
   nextTurnState.gameData.turnData!.turnNumber = 4;
-  const ids = ['cube-copy-int', 'cube-copy-qua', 'cube-copy-car'];
+  const ids = ['int-1', 'int-2', 'car-1', 'car-2'];
   const materialized = materializeQueuedSimulacrumCopiesAtTurnStart(
     nextTurnState,
     4,
     100,
     () => ids.shift()!,
   ).state;
-  const copiedFleet = materialized.gameData.ships!.p1;
-  assert.equal(
-    copiedFleet.find((candidate) => candidate.instanceId === 'cube-copy-int')
-      ?.chargesCurrent,
-    1,
-  );
   assert.deepEqual(
-    copiedFleet.find((candidate) => candidate.instanceId === 'cube-copy-qua')
-      ?.permanentConfiguration,
-    { selectedNumber: 5 },
-  );
-  assert.equal(
-    copiedFleet.find((candidate) => candidate.instanceId === 'cube-copy-car')
-      ?.chargesCurrent,
-    6,
+    materialized.gameData.ships!.p1.map((copy) => [copy.instanceId, copy.chargesCurrent]),
+    [['int-1', 1], ['int-2', 1], ['car-1', 6], ['car-2', 6]],
   );
 });
 

@@ -13,9 +13,8 @@ import {
   ANCIENT_SIPHON_MINIMUM_SPEND,
   isValidAncientSiphonSpend,
 } from '../../../data/ancientSiphonRules';
-import { isShipDefId } from '../../../data/ShipDefinitions.core';
-import { getShipDefinitionById } from '../../../data/ShipDefinitions.engine';
-import { ShipType, type ShipDefId } from '../../../types/ShipTypes.engine';
+import { getSimulacrumBlueCost } from '../../../data/ancientSimulacrumRules';
+import type { ShipDefId } from '../../../types/ShipTypes.engine';
 import {
   ANCIENT_BLACK_HOLE_PREVIEW_COST,
   ANCIENT_VORTEX_PREVIEW_COST,
@@ -266,19 +265,12 @@ export function replayAncientManualSolarCasts(args: {
         new Set(targetInstanceIds).size === targetInstanceIds.length;
       cost = validTargets ? ANCIENT_BLACK_HOLE_PREVIEW_COST : null;
     } else if (cast.solarPowerId === 'SSIM') {
-      const definition = isShipDefId(cast.copiedShipDefId)
-        ? getShipDefinitionById(cast.copiedShipDefId)
-        : undefined;
       const validTarget =
         typeof cast.targetInstanceId === 'string' &&
         cast.targetInstanceId.length > 0 &&
         !seenSimulacrumTargetInstanceIds.has(cast.targetInstanceId);
       const validPreviewCost =
-        Number.isFinite(cast.previewBlueCost) &&
-        Number.isInteger(cast.previewBlueCost) &&
-        cast.previewBlueCost > 0 &&
-        definition?.type === ShipType.BASIC &&
-        definition.basicCost?.totalLines === cast.previewBlueCost;
+        cast.previewBlueCost === getSimulacrumBlueCost(cast.copiedShipDefId);
       cost = validTarget && validPreviewCost
         ? { green: 0, red: 0, blue: cast.previewBlueCost }
         : null;

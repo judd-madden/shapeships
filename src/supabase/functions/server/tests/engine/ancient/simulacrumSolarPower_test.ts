@@ -24,11 +24,6 @@ import { computeLineBonusesForPlayer } from "../../../engine/lines/computeLineBo
 import { projectDrawingPreludeCarrierActions } from "../../../engine/state/drawingPreludeProjection.ts";
 import { createDrawingPreludeInitializationCandidate } from "../../../engine/state/drawingPreludeState.ts";
 import { resolveChargeDeclarationSubmission } from "../../../engine/intent/chargeDeclarationResolution.ts";
-import {
-  applyIntent,
-  type IntentRequest,
-} from "../../../engine/intent/IntentReducer.ts";
-import { rollLockedCubeDiceByPlayerId } from "../../../engine/phase/cubeDiceManipulation.ts";
 import { replaceChargeDeclarationVisibilityState } from "../../../engine/state/chargeDeclarationVisibility.ts";
 
 function ship(
@@ -140,8 +135,8 @@ function enterDrawing(
   ) as { state: GameState; events: any[] };
 }
 
-Deno.test("Simulacrum canonical target classification accepts all Basics including Cube and rejects non-Basics", () => {
-  for (const shipDefId of ["DEF", "OXI", "AST", "CUB"]) {
+Deno.test("Simulacrum canonical target classification accepts every non-Ancient Basic and rejects the rest", () => {
+  for (const shipDefId of ["DEF", "OXI", "AST", "LEG"]) {
     const state = createState({
       p2Snapshot: [ship(`target-${shipDefId}`, shipDefId)],
     });
@@ -153,7 +148,7 @@ Deno.test("Simulacrum canonical target classification accepts all Basics includi
     );
   }
 
-  for (const shipDefId of ["GUA", "QUE", "SLIF"]) {
+  for (const shipDefId of ["GUA", "QUE", "SLIF", "PLU", "MER", "NEP", "QUA", "SPI", "SOL", "CUB"]) {
     const state = createState({
       p2Snapshot: [ship(`target-${shipDefId}`, shipDefId)],
     });
@@ -165,245 +160,37 @@ Deno.test("Simulacrum canonical target classification accepts all Basics includi
   }
 });
 
-Deno.test("Simulacrum copies Cube through the ordinary primary queue and materialization path", () => {
-  const cubCost = getShipById("CUB")!.totalLineCost as number;
-  const state = createState({
-    p2Snapshot: [ship("cube-target", "CUB")],
-  });
-  const resolved = resolve(state, ["cube-target"], cubCost);
+Deno.test("one cast pays the line cost + 1 and makes two copies, with or without a Chronoswarm", () => {
+  for (const p1Ships of [[], [ship("controlled-chr", "CHR", { createdTurn: 1 })]]) {
+    const state = createState({ p1Ships, p2Snapshot: [ship("target", "FIG")] });
+    const cast = resolve(state, ["target"], 4);
+    assert.deepEqual(cast.remainingEnergy, { green: 0, red: 0, blue: 0 });
+    assert.deepEqual(cast.ledgerEntries[0].paidEnergy, { green: 0, red: 0, blue: 4 });
+    assert.throws(() => resolve(state, ["target"], 3), /Insufficient blue Energy/);
 
-  assert.deepEqual(resolved.remainingEnergy, { green: 0, red: 0, blue: 0 });
-  assert.deepEqual(resolved.ledgerEntries.map((entry) => ({
-    solarPowerId: entry.solarPowerId,
-    sourceMode: entry.sourceMode,
-    paidEnergy: entry.paidEnergy,
-    copiedShipDefId: entry.simulacrum?.copiedShipDefId,
-  })), [{
-    solarPowerId: "SSIM",
-    sourceMode: "manual",
-    paidEnergy: { green: 0, red: 0, blue: cubCost },
-    copiedShipDefId: "CUB",
-  }]);
-  assert.deepEqual(
-    resolved.state.gameData.ancient!.pendingSimulacrumCopies.map((
-      record: AncientPendingSimulacrumCopy,
-    ) => ({
-      copiedShipDefId: record.copiedShipDefId,
-      sourceMode: record.sourceMode,
-      status: record.status,
-    })),
-    [{ copiedShipDefId: "CUB", sourceMode: "primary", status: "queued" }],
-  );
-
-  const materialized = materializeQueuedSimulacrumCopiesAtTurnStart(
-    resolved.state,
-    5,
-    1234,
-  );
-  assert.equal(
-    materialized.state.gameData.ships?.["z-owner"].some((entry) =>
-      entry.shipDefId === "CUB"
-    ),
-    true,
-  );
-  assert.equal(
-    materialized.state.gameData.ancient!.pendingSimulacrumCopies[0].status,
-    "materialized",
-  );
+    const ids = ["fig-1", "fig-2"];
+    const arrived = materializeQueuedSimulacrumCopiesAtTurnStart(cast.state, 5, 100, () => ids.shift()!);
+    assert.deepEqual(
+      arrived.state.gameData.ships!["z-owner"].filter((entry) => entry.shipDefId === "FIG")
+        .map((entry) => entry.instanceId),
+      ["fig-1", "fig-2"],
+    );
+  }
 });
 
-Deno.test("accepted Simulacrum Cube survives reload through materialization and Dice Manipulation", async () => {
-  const cubCost = getShipById("CUB")!.totalLineCost as number;
-  const state: any = createState({
-    p2Ships: [],
-    p2Snapshot: [ship("cube-target", "CUB", { chargesCurrent: 0 })],
-  });
-  state.gameData.phaseReadiness = [];
-  state.gameData.turnData.currentMajorPhase = "battle";
-  state.gameData.turnData.currentSubPhase = "charge_declaration";
-  state.gameData.turnData.chargeDeclarationEligibleSourceIdsByPlayerId = {
-    "z-owner": [],
-    "a-owner": [],
-  };
-  state.gameData.ancient.energyByPlayerId["z-owner"] = {
-    battleTurnNumber: 4,
-    pool: { green: 0, red: 0, blue: cubCost },
-    sources: [],
-  };
-  assert.equal(
-    state.gameData.ships?.["a-owner"].some((entry: ShipInstance) =>
-      entry.instanceId === "cube-target"
-    ),
-    false,
-  );
-  assert.equal(
-    state.gameData.turnData?.chargeDeclarationFleetSnapshotByPlayerId?.[
-      "a-owner"
-    ]?.some((entry: ShipInstance) => entry.instanceId === "cube-target"),
-    true,
-  );
-
-  const committed = resolveChargeDeclarationSubmission({
-    state,
-    playerId: "z-owner",
-    payload: {
-      contractVersion: 1,
-      declarationId: "simulacrum-cube-reload",
-      ordinaryChargeActions: [],
-      solarCasts: [{
-        solarPowerId: "SSIM",
-        targetInstanceId: "cube-target",
-      }],
-      autocastEnabled: false,
-    },
-    nowMs: 1000,
-  });
-  const queued = committed.state.gameData.ancient.pendingSimulacrumCopies[0];
-  const copyBatches = committed.state.gameData.turnData.shipActivationCueBatches;
-  assert.equal(copyBatches.length, 1);
-  assert.deepEqual(copyBatches[0].sources, []);
-  assert.equal(copyBatches[0].resolvedOutcomes[0].source.pendingCopyId, queued.pendingCopyId);
-  assert.equal(
-    committed.state.gameData.ancient.acceptedDeclarationByPlayerId["z-owner"]
-      .declarationId,
-    "simulacrum-cube-reload",
-  );
-  assert.deepEqual({
-    copiedShipDefId: queued.copiedShipDefId,
-    capturedStartOfBattleCharges: queued.capturedStartOfBattleCharges,
-    permanentConfiguration: queued.permanentConfiguration,
-    status: queued.status,
-  }, {
-    copiedShipDefId: "CUB",
-    capturedStartOfBattleCharges: 0,
-    permanentConfiguration: {},
-    status: "queued",
-  });
-
-  const reloaded: any = JSON.parse(JSON.stringify(committed.state));
-  const reloadedQueued =
-    reloaded.gameData.ancient.pendingSimulacrumCopies[0];
-  assert.deepEqual({
-    copiedShipDefId: reloadedQueued.copiedShipDefId,
-    capturedStartOfBattleCharges: reloadedQueued.capturedStartOfBattleCharges,
-    permanentConfiguration: reloadedQueued.permanentConfiguration,
-    status: reloadedQueued.status,
-  }, {
-    copiedShipDefId: "CUB",
-    capturedStartOfBattleCharges: 0,
-    permanentConfiguration: {},
-    status: "queued",
-  });
-
-  reloaded.turnNumber = 5;
-  reloaded.gameData.turnNumber = 5;
-  reloaded.gameData.currentPhase = "build";
-  reloaded.gameData.currentSubPhase = "dice_roll";
-  Object.assign(reloaded.gameData.turnData, {
+Deno.test("copies queued before the rule changed arrive as one ship, Ancient ships included", () => {
+  const state = createState({
     turnNumber: 5,
-    currentMajorPhase: "build",
-    currentSubPhase: "dice_roll",
-    diceRolled: false,
-    diceFinalized: false,
+    p1Ships: [ship("controlled-chr", "CHR", { createdTurn: 1 })],
   });
-  const entered = onEnterPhase(
-    reloaded,
-    "battle.end_of_turn_resolution",
-    "build.dice_roll",
-    1100,
-  );
-  const materializedRecord =
-    entered.state.gameData.ancient!.pendingSimulacrumCopies[0];
-  assert.deepEqual(entered.state.gameData.turnData!.shipActivationCueBatches, copyBatches);
-  const materializedInstanceId = materializedRecord.materializedInstanceId!;
-  assert.equal(materializedRecord.status, "materialized");
-  assert.equal(
-    entered.events.filter((event) =>
-      event.type === "SIMULACRUM_COPY_MATERIALIZED"
-    ).length,
-    1,
-  );
-  assert.equal(
-    entered.state.gameData.ships!["z-owner"].filter((candidate: ShipInstance) =>
-      candidate.instanceId === materializedInstanceId &&
-      candidate.shipDefId === "CUB"
-    ).length,
-    1,
-  );
-
-  const deterministicCubeRolls = rollLockedCubeDiceByPlayerId(
-    entered.state,
-    () => 5,
-  );
-  entered.state.gameData.turnData!.cubeDiceRollsByPlayerId =
-    deterministicCubeRolls;
-  entered.state.gameData.turnData!.visibleCubeDiceValueByPlayerId = {
-    "z-owner": 5,
-  };
-  const chooseCube: IntentRequest = {
-    gameId: "simulacrum-test",
-    intentType: "ACTION",
-    turnNumber: 5,
-    nonce: "choose-materialized-cube",
-    payload: {
-      actionType: "power",
-      actionId: "CUB#0",
-      sourceInstanceId: materializedInstanceId,
-      choiceId: `cube:${materializedInstanceId}`,
-    },
-  };
-  const chosen = await applyIntent(
-    entered.state,
-    "z-owner",
-    chooseCube,
-    1200,
-  );
-  assert.equal(chosen.ok, true);
-  const readied = await applyIntent(
-    chosen.state,
-    "z-owner",
-    {
-      gameId: "simulacrum-test",
-      intentType: "DECLARE_READY",
-      turnNumber: 5,
-      nonce: "ready-materialized-cube",
-      payload: {},
-    },
-    1300,
-  );
-  assert.equal(readied.ok, true);
+  state.gameData.ancient!.pendingSimulacrumCopies = [
+    pending({ pendingCopyId: "old-sol", copiedShipDefId: "SOL", capturedStartOfBattleCharges: 4 }),
+    pending({ pendingCopyId: "old-fig", queueOrder: 1 }),
+  ];
+  const arrived = materializeQueuedSimulacrumCopiesAtTurnStart(state, 5, 100);
   assert.deepEqual(
-    readied.state.gameData.turnData.cubeDiceSelectionByPlayerId["z-owner"],
-    {
-      choiceId: `cube:${materializedInstanceId}`,
-      value: 5,
-      sourceInstanceId: materializedInstanceId,
-    },
-  );
-  assert.equal(
-    readied.state.gameData.turnData.effectiveDiceRollByPlayerId["z-owner"],
-    5,
-  );
-
-  const completedReload: any = JSON.parse(JSON.stringify(readied.state));
-  const repeated = onEnterPhase(
-    completedReload,
-    "build.dice_roll",
-    "build.dice_roll",
-    1400,
-  );
-  assert.equal(
-    repeated.state.gameData.ships!["z-owner"].filter((candidate: any) =>
-      candidate.instanceId === materializedInstanceId
-    ).length,
-    1,
-  );
-  assert.equal(
-    repeated.events.some((event) =>
-      event.type === "SIMULACRUM_COPY_MATERIALIZED" ||
-      event.type === "BATTLE_LOG_CAPTURE_BUILD_PRODUCED"
-    ),
-    false,
+    arrived.state.gameData.ships!["z-owner"].map((entry) => entry.shipDefId),
+    ["CHR", "SOL", "FIG"],
   );
 });
 
@@ -412,7 +199,7 @@ Deno.test("Simulacrum outcomes survive next-Reveal ledger reset and completed qu
     p2Ships: [ship("copy-target", "DEF")],
     p2Snapshot: [ship("copy-target", "DEF")],
   });
-  state.gameData.ancient.energyByPlayerId["z-owner"].pool.blue = 2;
+  state.gameData.ancient.energyByPlayerId["z-owner"].pool.blue = 3;
   const committed = resolveChargeDeclarationSubmission({
     state, playerId: "z-owner",
     payload: { contractVersion: 1, declarationId: "retained-copy", ordinaryChargeActions: [],
@@ -430,49 +217,40 @@ Deno.test("Simulacrum outcomes survive next-Reveal ledger reset and completed qu
 });
 
 Deno.test("Simulacrum ledger and pending records share fresh initial charges without sharing configuration references", () => {
-  const snapshotQua = ship("qua-target", "QUA", {
-    permanentConfiguration: { selectedNumber: 5 },
-  });
   const snapshotCarThree = ship("car-three", "CAR", { chargesCurrent: 3 });
   const snapshotCarZero = ship("car-zero", "CAR", { chargesCurrent: 0 });
   const snapshotIntZero = ship("int-zero", "INT", { chargesCurrent: 0 });
   const snapshotDef = ship("def-target", "DEF");
   const state = createState({
     p2Ships: [
-      ship("qua-target", "QUA", {
-        permanentConfiguration: { selectedNumber: 2 },
-      }),
       ship("car-three", "CAR", { chargesCurrent: 5 }),
       ship("car-zero", "CAR", { chargesCurrent: 4 }),
       ship("int-zero", "INT", { chargesCurrent: 1 }),
       ship("def-target", "DEF"),
     ],
     p2Snapshot: [
-      snapshotQua,
       snapshotCarThree,
       snapshotCarZero,
       snapshotIntZero,
       snapshotDef,
     ],
   });
-  const quaCost = getShipById("QUA")!.totalLineCost as number;
   const carCost = getShipById("CAR")!.totalLineCost as number;
   const intCost = getShipById("INT")!.totalLineCost as number;
   const defCost = getShipById("DEF")!.totalLineCost as number;
   const result = resolve(
     state,
-    ["qua-target", "car-three", "car-zero", "int-zero", "def-target"],
+    ["car-three", "car-zero", "int-zero", "def-target"],
   );
   const queued = result.state.gameData.ancient!.pendingSimulacrumCopies;
 
   assert.deepEqual(
     queued.map((record: AncientPendingSimulacrumCopy) => record.queueOrder),
-    [0, 1, 2, 3, 4],
+    [0, 1, 2, 3],
   );
   assert.deepEqual(queued.map((record: AncientPendingSimulacrumCopy) =>
     record.capturedStartOfBattleCharges
   ), [
-    0,
     6,
     6,
     1,
@@ -482,17 +260,11 @@ Deno.test("Simulacrum ledger and pending records share fresh initial charges wit
     queued.map((record: AncientPendingSimulacrumCopy) =>
       record.permanentConfiguration
     ),
-    [{ selectedNumber: 5 }, {}, {}, {}, {}],
+    [{}, {}, {}, {}],
   );
   assert.deepEqual(
     result.ledgerEntries.map((entry) => entry.simulacrum),
     [
-      {
-        sourceTargetInstanceId: "qua-target",
-        copiedShipDefId: "QUA",
-        capturedStartOfBattleCharges: 0,
-        permanentConfiguration: { selectedNumber: 5 },
-      },
       {
         sourceTargetInstanceId: "car-three",
         copiedShipDefId: "CAR",
@@ -521,25 +293,17 @@ Deno.test("Simulacrum ledger and pending records share fresh initial charges wit
   );
   assert.notEqual(
     queued[0].permanentConfiguration,
-    snapshotQua.permanentConfiguration,
-  );
-  assert.notEqual(
-    queued[0].permanentConfiguration,
     result.ledgerEntries[0].simulacrum?.permanentConfiguration,
-  );
-  assert.notEqual(
-    result.ledgerEntries[0].simulacrum?.permanentConfiguration,
-    snapshotQua.permanentConfiguration,
   );
   assert.deepEqual(result.remainingEnergy, {
     green: 0,
     red: 0,
-    blue: 100 - quaCost - (carCost * 2) - intCost - defCost,
+    blue: 100 - ((carCost + 1) * 2) - (intCost + 1) - (defCost + 1),
   });
 
   const before = structuredClone(state);
   assert.throws(
-    () => resolve(state, ["qua-target", "qua-target"]),
+    () => resolve(state, ["car-three", "car-three"]),
     /primary target already selected/,
   );
   assert.deepEqual(state, before);
@@ -550,7 +314,7 @@ Deno.test("later unaffordable Simulacrum leaves the input state unchanged", () =
     p2Snapshot: [ship("def-target", "DEF"), ship("fig-target", "FIG")],
   });
   const before = structuredClone(state);
-  const firstCost = getShipById("DEF")!.totalLineCost as number;
+  const firstCost = (getShipById("DEF")!.totalLineCost as number) + 1;
   assert.throws(
     () => resolve(state, ["def-target", "fig-target"], firstCost),
     /Insufficient blue Energy/,
@@ -558,41 +322,20 @@ Deno.test("later unaffordable Simulacrum leaves the input state unchanged", () =
   assert.deepEqual(state, before);
 });
 
-Deno.test("Simulacrum declaration rejects a mandatory Chronoswarm repeat that would exceed capacity", () => {
-  const state = createState({
-    p1Ships: [
-      ship("controlled-chr", "CHR", { createdTurn: 1 }),
-      ship("spi-1", "SPI", { createdTurn: 1 }),
-      ship("spi-2", "SPI", { createdTurn: 1 }),
-    ],
-    p2Snapshot: [ship("target-spi", "SPI")],
-  });
-  const before = structuredClone(state);
-
-  assert.throws(
-    () => resolve(state, ["target-spi"]),
-    /Simulacrum would exceed canonical maximum quantity for SPI/,
-  );
-  assert.deepEqual(state, before);
-  assert.deepEqual(state.gameData.ancient!.pendingSimulacrumCopies, []);
-});
-
-Deno.test("existing queued Simulacrum records reserve their Chronoswarm multiplicity", () => {
-  const state = createState({
-    p1Ships: [ship("controlled-chr", "CHR", { createdTurn: 1 })],
-    p2Snapshot: [
-      ship("target-spi-1", "SPI"),
-      ship("target-spi-2", "SPI"),
-    ],
-  });
-  const before = structuredClone(state);
-
-  assert.throws(
-    () => resolve(state, ["target-spi-1", "target-spi-2"]),
-    /Simulacrum would exceed canonical maximum quantity for SPI/,
-  );
-  assert.deepEqual(state, before);
-  assert.deepEqual(state.gameData.ancient!.pendingSimulacrumCopies, []);
+Deno.test("a cast needs room for both copies, and queued copies hold their room", () => {
+  for (const [shipDefId, maximum] of [["ORB", 6], ["VIG", 4]] as const) {
+    const withRoomFor = (room: number) => createState({
+      p1Ships: Array.from({ length: maximum - room }, (_, index) => ship(`own-${index}`, shipDefId)),
+      p2Snapshot: [ship("target-1", shipDefId), ship("target-2", shipDefId)],
+    });
+    assert.doesNotThrow(() => resolve(withRoomFor(2), ["target-1"]), shipDefId);
+    for (const [room, targets] of [[1, ["target-1"]], [3, ["target-1", "target-2"]]] as const) {
+      const state = withRoomFor(room);
+      const before = structuredClone(state);
+      assert.throws(() => resolve(state, [...targets]), /would exceed canonical maximum quantity/, shipDefId);
+      assert.deepEqual(state, before);
+    }
+  }
 });
 
 Deno.test("Simulacrum aggregate quantity counts queued primary reservations without double-counting represented records", () => {
@@ -705,12 +448,12 @@ Deno.test("turn start materializes in active seat and numeric queue order with e
   ]);
 });
 
-Deno.test("a live controlled CHR snapshot commits two deterministic Simulacrum slots and retries without a third copy", () => {
+Deno.test("two copies commit to deterministic Simulacrum slots and a retry makes no third", () => {
   const state = createState({
     turnNumber: 5,
-    p1Ships: [ship("controlled-chr", "CHR", { createdTurn: 1 })],
+    p1Ships: [],
   });
-  state.gameData.ancient!.pendingSimulacrumCopies = [pending({ copiedShipDefId: "FIG" })];
+  state.gameData.ancient!.pendingSimulacrumCopies = [pending({ copiedShipDefId: "FIG", materializationMultiplicity: 2 })];
   const ids = ["fig-slot-1", "fig-slot-2"];
 
   const first = materializeQueuedSimulacrumCopiesAtTurnStart(
@@ -751,32 +494,7 @@ Deno.test("a live controlled CHR snapshot commits two deterministic Simulacrum s
   );
 });
 
-Deno.test("species and stale Chronoswarm metadata do not qualify a Simulacrum repeat", () => {
-  const state = createState({
-    turnNumber: 5,
-    p1Ships: [],
-    players: [
-      { id: "z-owner", role: "player", faction: "xenite", health: 25 },
-      { id: "a-owner", role: "player", faction: "human", health: 25 },
-    ],
-  });
-  (state.gameData.turnData as any).chronoswarmRolls = [4, 5];
-  (state.gameData.turnData as any).chronoswarmCountByPlayerId = { "z-owner": 2 };
-  state.gameData.ancient!.pendingSimulacrumCopies = [pending({ copiedShipDefId: "FIG" })];
-  const result = materializeQueuedSimulacrumCopiesAtTurnStart(
-    state,
-    5,
-    100,
-    () => "single-fig",
-  );
-  assert.equal(
-    result.state.gameData.ancient!.pendingSimulacrumCopies[0].materializationMultiplicity,
-    1,
-  );
-  assert.equal(result.state.gameData.ships!["z-owner"].length, 1);
-});
-
-Deno.test("an impossible queued CHR is rejected atomically before it could affect same-batch qualification", () => {
+Deno.test("an impossible queued CHR is rejected atomically", () => {
   const state = createState({ turnNumber: 5, p1Ships: [] });
   state.gameData.ancient!.pendingSimulacrumCopies = [
     pending({ pendingCopyId: "defensive-invalid-chr", copiedShipDefId: "CHR", queueOrder: 0 }),
@@ -791,17 +509,16 @@ Deno.test("an impossible queued CHR is rejected atomically before it could affec
 });
 
 Deno.test("two-slot aggregate capacity failure leaves the authoritative state unchanged", () => {
-  const maximum = getShipById("SPI")!.maxQuantity as number;
+  const maximum = getShipById("ORB")!.maxQuantity as number;
   const state = createState({
     turnNumber: 5,
     p1Ships: [
-      ship("controlled-chr", "CHR", { createdTurn: 1 }),
       ...Array.from({ length: maximum - 1 }, (_, index) =>
-        ship(`spi-${index}`, "SPI", { createdTurn: 1 })
+        ship(`orb-${index}`, "ORB", { createdTurn: 1 })
       ),
     ],
   });
-  state.gameData.ancient!.pendingSimulacrumCopies = [pending({ copiedShipDefId: "SPI" })];
+  state.gameData.ancient!.pendingSimulacrumCopies = [pending({ copiedShipDefId: "ORB", materializationMultiplicity: 2 })];
   const before = structuredClone(state);
   assert.throws(
     () => materializeQueuedSimulacrumCopiesAtTurnStart(state, 5, 100),
@@ -810,13 +527,12 @@ Deno.test("two-slot aggregate capacity failure leaves the authoritative state un
   assert.deepEqual(state, before);
 });
 
-Deno.test("both repeated direct copies are eligible frozen Drawing-prelude sources", () => {
+Deno.test("both copies are eligible frozen Drawing-prelude sources", () => {
   const state = createState({
     turnNumber: 5,
-    p1Ships: [ship("controlled-chr", "CHR", { createdTurn: 1 })],
   });
   state.gameData.ancient!.pendingSimulacrumCopies = [
-    pending({ copiedShipDefId: "BUG", capturedStartOfBattleCharges: 2 }),
+    pending({ copiedShipDefId: "BUG", capturedStartOfBattleCharges: 2, materializationMultiplicity: 2 }),
   ];
   const ids = ["bug-slot-1", "bug-slot-2"];
   const materialized = materializeQueuedSimulacrumCopiesAtTurnStart(

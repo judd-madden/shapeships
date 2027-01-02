@@ -1110,6 +1110,7 @@ export function MobileGameLayout({
       {!isMissionInteractionLocked && activeTakeover === null && activeSolarModalId ? (
         <MobileSolarPowerModal
           solarPowerId={activeSolarModalId}
+          isAncientMirror={simulacrumSpecies === 'ancient'}
           declarationVm={actionPanelVm.ancientChargeDeclaration}
           isDeclarationStageActive={
             actionPanelVm.menu.phaseKey === 'battle.charge_declaration'

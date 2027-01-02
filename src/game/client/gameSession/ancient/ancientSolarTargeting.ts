@@ -1,6 +1,7 @@
 import { isShipDefId } from '../../../data/ShipDefinitions.core';
 import { getShipDefinitionById } from '../../../data/ShipDefinitions.engine';
 import { ShipType, type ShipDefId } from '../../../types/ShipTypes.engine';
+import { getSimulacrumBlueCost, SIMULACRUM_COPIES } from '../../../data/ancientSimulacrumRules';
 import type { AncientManualSolarCast } from './ancientChargeDeclaration';
 import { buildExactMembershipSelectedTargetStates } from '../fleetPresentation';
 import type {
@@ -182,21 +183,13 @@ function getValidSimulacrumTargetDescriptor(
     return null;
   }
 
-  const definition = getShipDefinitionById(rawShipDefId);
-  const previewBlueCost = definition?.basicCost?.totalLines;
-  if (
-    definition?.type !== ShipType.BASIC ||
-    !Number.isFinite(previewBlueCost) ||
-    !Number.isInteger(previewBlueCost) ||
-    (previewBlueCost ?? 0) <= 0
-  ) {
-    return null;
-  }
+  const previewBlueCost = getSimulacrumBlueCost(rawShipDefId);
+  if (previewBlueCost === null) return null;
 
   return {
     targetInstanceId,
     copiedShipDefId: rawShipDefId,
-    previewBlueCost: previewBlueCost as number,
+    previewBlueCost,
     previewPermanentConfiguration: {},
   };
 }
@@ -284,7 +277,7 @@ export function deriveAncientSimulacrumTargetingState(args: {
     Partial<Record<ShipDefId, number>>
   >((counts, cast) => {
     if (cast.solarPowerId === 'SSIM' && isShipDefId(cast.copiedShipDefId)) {
-      counts[cast.copiedShipDefId] = (counts[cast.copiedShipDefId] ?? 0) + 1;
+      counts[cast.copiedShipDefId] = (counts[cast.copiedShipDefId] ?? 0) + SIMULACRUM_COPIES;
     }
     return counts;
   }, {});
@@ -292,7 +285,7 @@ export function deriveAncientSimulacrumTargetingState(args: {
     if (entry.solarPowerId !== 'SSIM') continue;
     const copiedShipDefId = entry.simulacrumPresentation.copiedShipDefId;
     selectedCopiesByShipDefId[copiedShipDefId] =
-      (selectedCopiesByShipDefId[copiedShipDefId] ?? 0) + 1;
+      (selectedCopiesByShipDefId[copiedShipDefId] ?? 0) + SIMULACRUM_COPIES;
   }
   const ownedCountByShipDefId = args.myShips.reduce<Partial<Record<ShipDefId, number>>>(
     (counts, ship) => {
@@ -337,7 +330,7 @@ export function deriveAncientSimulacrumTargetingState(args: {
         typeof definition?.maxQuantity === 'number' &&
         (ownedCountByShipDefId[descriptor.copiedShipDefId] ?? 0) +
           (selectedCopiesByShipDefId[descriptor.copiedShipDefId] ?? 0) +
-          1 >
+          SIMULACRUM_COPIES >
           definition.maxQuantity
       ) {
         return [];

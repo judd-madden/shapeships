@@ -331,7 +331,7 @@ Deno.test('accepted staged Simulacrum replay does not duplicate queues or progre
   assert.ok(strategy);
   const state = createState({
     gameId: 'ancient-staged-retry',
-    energy: { green: 0, red: 0, blue: 5 },
+    energy: { green: 0, red: 0, blue: 7 },
     botShips: nepFleet(3, 'retry-nep'),
     opponentShips: [
       { instanceId: 'retry-def', shipDefId: 'DEF' },
@@ -920,7 +920,7 @@ Deno.test('Vortex Simulacrum completes ordered 2-cost and 3-cost primary goals b
   const strategy = getAncientBotStrategyById('anc_vortex_simulacrum');
   assert.ok(strategy);
   const state = createState({
-    energy: { green: 9, red: 9, blue: 9 },
+    energy: { green: 9, red: 9, blue: 11 },
     botShips: nepFleet(3, 'vortex-main'),
     opponentShips: [
       { instanceId: 'fig-z', shipDefId: 'FIG' },
@@ -947,7 +947,7 @@ Deno.test('Vortex Simulacrum completes ordered 2-cost and 3-cost primary goals b
 
   const secondGoal = requirePayload(planAncientChargeDeclaration({
     state: createState({
-      energy: { green: 0, red: 0, blue: 3 },
+      energy: { green: 0, red: 0, blue: 4 },
       botShips: nepFleet(3, 'vortex-second-goal'),
       opponentShips: [
         { instanceId: 'second-def', shipDefId: 'DEF' },
@@ -989,7 +989,7 @@ Deno.test('Vortex Simulacrum completes ordered 2-cost and 3-cost primary goals b
 
   const runner = await runBotsUntilSettled({
     state: createState({
-      energy: { green: 0, red: 0, blue: 5 },
+      energy: { green: 0, red: 0, blue: 7 },
       botShips: Array.from({ length: 3 }, (_, index) => ({
         instanceId: `runner-nep-${index}`,
         shipDefId: 'NEP',
@@ -1024,7 +1024,7 @@ Deno.test('Vortex Simulacrum completes ordered 2-cost and 3-cost primary goals b
     materializedState.gameData.ships.bot
       .filter((ship: any) => ship.instanceId.startsWith('runner-copy-'))
       .map((ship: any) => ship.shipDefId),
-    ['DEF', 'FIG'],
+    ['DEF', 'DEF', 'FIG', 'FIG'],
   );
   materializedState.players.find((player: any) => player.id === 'bot').lines =
     20;
@@ -1094,7 +1094,7 @@ Deno.test('Silly Simulacrum ranks by value then instance ID and allows depleted 
   const strategy = getAncientBotStrategyById('anc_silly_simulacrum');
   assert.ok(strategy);
   const state = createState({
-    energy: { green: 0, red: 0, blue: 10 },
+    energy: { green: 0, red: 0, blue: 12 },
     botShips: nepFleet(6, 'silly-main'),
     opponentShips: [
       { instanceId: 'orb', shipDefId: 'ORB' },
@@ -1124,7 +1124,7 @@ Deno.test('Silly Simulacrum ranks by value then instance ID and allows depleted 
 
   const multiTurnRunner = await runBotsUntilSettled({
     state: createState({
-      energy: { green: 0, red: 0, blue: 6 },
+      energy: { green: 0, red: 0, blue: 7 },
       botShips: Array.from({ length: 6 }, (_, index) => ({
         instanceId: `silly-nep-${index}`,
         shipDefId: 'NEP',
@@ -1139,20 +1139,19 @@ Deno.test('Silly Simulacrum ranks by value then instance ID and allows depleted 
     nowMs: 101,
   });
   assert.equal(multiTurnRunner.botStepsApplied, 1);
+  let carrierIndex = 0;
   const materializedCarrier = materializeQueuedSimulacrumCopiesAtTurnStart(
     multiTurnRunner.state,
     4,
     102,
-    () => 'silly-copied-carrier',
+    () => `silly-copied-carrier-${carrierIndex++}`,
   );
   const materializedCarrierState: any = materializedCarrier.state;
   assert.equal(
-    materializedCarrierState.gameData.ships.bot.some((ship: any) =>
-      ship.instanceId === 'silly-copied-carrier' &&
-      ship.shipDefId === 'CAR' &&
-      ship.chargesCurrent === 6
-    ),
-    true,
+    materializedCarrierState.gameData.ships.bot.filter((ship: any) =>
+      ship.shipDefId === 'CAR' && ship.chargesCurrent === 6
+    ).length,
+    2,
   );
   materializedCarrierState.players.find((player: any) =>
     player.id === 'bot'
@@ -1171,7 +1170,7 @@ Deno.test('Silly Simulacrum ranks by value then instance ID and allows depleted 
 
   const depletedOnlyTarget = requirePayload(planAncientChargeDeclaration({
     state: createState({
-      energy: { green: 0, red: 0, blue: 4 },
+      energy: { green: 0, red: 0, blue: 5 },
       botShips: nepFleet(6, 'silly-no-target'),
       opponentShips: [{
         instanceId: 'depleted-only',

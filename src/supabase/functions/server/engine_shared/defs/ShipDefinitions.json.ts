@@ -1603,7 +1603,7 @@ export const SHIP_DEFINITIONS_JSON = [
     "powers": [
       {
         "subphase": "Charges",
-        "text": "Make a copy of a basic enemy ship.\\nX = Ship's line cost.",
+        "text": "Make TWO copies of a basic enemy ship.\\nX = Ship's line cost + 1.",
         "tags": ["makes_ships", "targets_ships"],
         "activationTiming": "turn_start_materialisation"
       }
@@ -1614,7 +1614,7 @@ export const SHIP_DEFINITIONS_JSON = [
       "blue": 0,
       "xBlue": true
     },
-    "extraRules": "Ship is created at the start of the NEXT turn. Each ship may only be targeted once per turn. Ships with charges are created like new, with all charges available. Copied ships CAN be upgraded.",
+    "extraRules": "Ships are created at the start of the NEXT turn. Each ship may only be targeted once per turn. Ancient ships cannot be copied. Ships with charges are created like new, with all charges available. Copied ships CAN be upgraded.",
     "stackCaption": "N/A",
     "colour": "N/A",
     "numberOfGraphics": 4

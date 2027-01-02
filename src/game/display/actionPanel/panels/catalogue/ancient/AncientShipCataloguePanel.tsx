@@ -29,6 +29,7 @@ import {
   ShipHoverCard,
   type ShipHoverActionHint,
 } from "../shared/ShipHoverCard";
+import { getSimulacrumGameCardModel } from "../shared/ShipCardModel";
 import { useShipCatalogueHover } from "../shared/useShipCatalogueHover";
 import {
   getCatalogueDisplayCost,
@@ -168,7 +169,7 @@ const SOLAR_POWER_SLOTS = [
   {
     id: 'SSIM',
     graphic: SimulacrumHuman,
-    costRows: [{ color: 'cyan', count: 2 }],
+    costRows: [{ color: 'cyan', count: 3 }],
     showPlus: true,
     position: { standard: { x: 777, y: 165 }, long: { x: 870, y: 165 } },
   },
@@ -553,6 +554,8 @@ export function AncientShipCataloguePanel({
   const solarHeaderPositions = SOLAR_HEADER_POSITIONS[catalogueLayout];
   const energyHeaderPosition = ANCIENT_ENERGY_HEADER_POSITION_BY_LAYOUT[catalogueLayout];
   const SimulacrumGraphic = SIMULACRUM_GRAPHICS[simulacrumSpecies] ?? SimulacrumHuman;
+  // Ancient v Ancient: there is nothing to copy, so Simulacrum is off for the whole game.
+  const isSimulacrumDisabled = simulacrumSpecies === 'ancient';
   const isDeclarationPresentation = presentation === 'declaration';
   const isLiveCatalogue =
     isDeclarationPresentation || buildCatalogue.context !== 'reference_only';
@@ -746,6 +749,7 @@ export function AncientShipCataloguePanel({
   })();
   const hoveredSolarUnavailableText =
     hoveredSolarPowerId === 'SSIM' &&
+    !isSimulacrumDisabled &&
     isActiveResolvedPowersStage &&
     !selectorOpen &&
     simulacrumSelector?.canOpen === false
@@ -1209,9 +1213,11 @@ export function AncientShipCataloguePanel({
                     : slot.id === 'SBLA'
                       ? canOpenBlackHoleSelector
                       : false;
+            const isDisabledForGame = slot.id === 'SSIM' && isSimulacrumDisabled;
             const isSolarDimmed =
-              isLiveCatalogue &&
-              (!isActiveResolvedPowersStage || !isSolarUsable);
+              isDisabledForGame ||
+              (isLiveCatalogue &&
+                (!isActiveResolvedPowersStage || !isSolarUsable));
 
             return (
               <div
@@ -1220,6 +1226,7 @@ export function AncientShipCataloguePanel({
                 data-solar-power-id={slot.id}
                 data-catalogue-graphic-hover={
                   !hoverDisabled &&
+                  !isDisabledForGame &&
                   (presentation === 'reference' ||
                     (isActiveResolvedPowersStage && isSolarUsable))
                     ? '1'
@@ -1310,6 +1317,11 @@ export function AncientShipCataloguePanel({
         hoveredShipEligibility && (
           <ShipHoverCard
             shipId={hover.presentState.activeShipId}
+            cardModel={
+              hover.presentState.activeShipId === 'SSIM'
+                ? getSimulacrumGameCardModel(isSimulacrumDisabled)
+                : undefined
+            }
             anchorRect={hover.presentState.anchorRect}
             eligibility={hoveredShipEligibility}
             actionHint={hoveredSolarActionHint}

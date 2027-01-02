@@ -1,12 +1,13 @@
 import { EffectKind } from '../../engine_shared/effects/Effect.ts';
 import { getShipById } from '../../engine_shared/defs/ShipDefinitions.core.ts';
-import {
-  getValidDestroyTargets,
-  isCanonicalBasicOnlyTargetShip,
-} from '../../engine_shared/resolve/destroyRules.ts';
+import { getValidDestroyTargets } from '../../engine_shared/resolve/destroyRules.ts';
 import { BLACK_HOLE_SOLAR_COST } from '../ancient/blackHoleSolarPower.ts';
 import { resolveSolarCastSequence } from '../ancient/manualSolarDeclaration.ts';
-import { SIMULACRUM_SOLAR_RESOLVER } from '../ancient/simulacrumSolarPower.ts';
+import {
+  getSimulacrumBlueCost,
+  isSimulacrumTargetShip,
+  SIMULACRUM_SOLAR_RESOLVER,
+} from '../ancient/simulacrumSolarPower.ts';
 import {
   buildMonoColourAutocastCasts,
   PRODUCTION_MONO_COLOUR_SOLAR_RESOLVERS,
@@ -294,7 +295,7 @@ function getOpponentSnapshotCandidates(args: {
     if (
       typeof ship?.instanceId !== 'string' ||
       typeof ship?.shipDefId !== 'string' ||
-      !isCanonicalBasicOnlyTargetShip(ship.shipDefId)
+      !isSimulacrumTargetShip(ship.shipDefId)
     ) {
       continue;
     }
@@ -600,7 +601,7 @@ export function planAncientChargeDeclaration(args: {
         const orderedCandidates = snapshotCandidates
           .filter((candidate) =>
             candidate.totalLineCost === goalCost &&
-            candidate.totalLineCost <= remainingEnergy.blue
+            getSimulacrumBlueCost(candidate.totalLineCost) <= remainingEnergy.blue
           )
           .sort(compareSimulacrumCandidates);
         let accepted = false;
@@ -629,7 +630,7 @@ export function planAncientChargeDeclaration(args: {
     } else {
       const orderedCandidates = snapshotCandidates
         .filter((candidate) =>
-          candidate.totalLineCost <= remainingEnergy.blue
+          getSimulacrumBlueCost(candidate.totalLineCost) <= remainingEnergy.blue
         )
         .sort(compareSimulacrumCandidates);
       const maximumCasts =
@@ -640,7 +641,7 @@ export function planAncientChargeDeclaration(args: {
       for (let castCount = 0; castCount < maximumCasts; castCount += 1) {
         let accepted = false;
         for (const candidate of orderedCandidates) {
-          if (candidate.totalLineCost > remainingEnergy.blue) continue;
+          if (getSimulacrumBlueCost(candidate.totalLineCost) > remainingEnergy.blue) continue;
           const trial = trialSimulacrumCandidate({
             state: solarEvaluationState,
             playerId,

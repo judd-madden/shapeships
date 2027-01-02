@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { getShipDefinitionUI } from '../../../../../data/ShipDefinitionsUI';
+import { getSimulacrumGameCardModel } from '../shared/ShipCardModel';
 import { AncientSolarPowerSlot } from './AncientSolarPowerSlot';
 
 type SimulacrumSelectorLayout = 'standard' | 'long';
@@ -37,7 +37,7 @@ const SIMULACRUM_SELECTOR_LAYOUT: Record<
 };
 
 const FALLBACK_SIMULACRUM_RULES = [
-  'Ship is created at the start of the NEXT turn.',
+  'Ships are created at the start of the NEXT turn.',
   'Each ship may only be targeted once per turn.',
   'Ships with charges are created like new, with all charges available.',
   'Copied ships CAN be upgraded.',
@@ -54,16 +54,13 @@ function splitSimulacrumRules(extraRules: string | undefined): string[] {
     .filter(Boolean);
 }
 
-const SIMULACRUM_RULE_PARAGRAPHS = splitSimulacrumRules(
-  getShipDefinitionUI('SSIM')?.extraRules
-);
-
 export function AncientSimulacrumSelector({
   graphic,
   blueAvailable,
   layout,
 }: AncientSimulacrumSelectorProps) {
   const selectorLayout = SIMULACRUM_SELECTOR_LAYOUT[layout];
+  const ruleParagraphs = splitSimulacrumRules(getSimulacrumGameCardModel(false)?.italicNotes);
 
   return (
     <div
@@ -77,7 +74,7 @@ export function AncientSimulacrumSelector({
       <div className="shrink-0">
         <AncientSolarPowerSlot
           graphic={graphic}
-          costRows={[{ color: 'cyan', count: 2 }]}
+          costRows={[{ color: 'cyan', count: 3 }]}
           showPlus
         />
       </div>
@@ -90,7 +87,7 @@ export function AncientSimulacrumSelector({
           </span>
         </div>
         <p className="text-[18px] text-[var(--shapeships-pastel-red)] font-bold leading-[1.2]">
-          Select a basic enemy ship on the battlefield to copy, up to the value of blue Energy available.
+          Select a basic enemy ship on the battlefield to make TWO copies, for its line cost + 1 in blue Energy.
         </p>
       </div>
 
@@ -101,7 +98,7 @@ export function AncientSimulacrumSelector({
           fontSize: `${selectorLayout.rulesFontSize}px`,
         }}
       >
-        {SIMULACRUM_RULE_PARAGRAPHS.map((paragraph) => (
+        {ruleParagraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
       </div>

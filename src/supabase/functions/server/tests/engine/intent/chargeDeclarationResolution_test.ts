@@ -38,7 +38,7 @@ Deno.test('disposable resolution reuses its input reference without publishing p
   const state = createState();
   state.gameData.ships.p2 = [{ instanceId: 'copy-target', shipDefId: 'DEF' }];
   state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId.p2 = state.gameData.ships.p2;
-  state.gameData.ancient.energyByPlayerId.p1.pool.blue = 2;
+  state.gameData.ancient.energyByPlayerId.p1.pool.blue = 3;
   const before = structuredClone(state);
   const disposable = resolveChargeDeclarationDisposable({
     state, playerId: 'p1',
@@ -587,7 +587,7 @@ Deno.test('production Simulacrum commits ordered queue records, exact blue payme
   state.gameData.ancient.energyByPlayerId.p1.pool = {
     green: 0,
     red: 0,
-    blue: 8,
+    blue: 10,
   };
 
   const declaration = payload({
@@ -639,7 +639,7 @@ Deno.test('production Simulacrum commits ordered queue records, exact blue payme
     [
       {
         solarPowerId: 'SSIM',
-        paidEnergy: { green: 0, red: 0, blue: 6 },
+        paidEnergy: { green: 0, red: 0, blue: 7 },
         target: { playerId: 'p2', shipInstanceId: 'enemy-car' },
         simulacrum: {
           sourceTargetInstanceId: 'enemy-car',
@@ -650,7 +650,7 @@ Deno.test('production Simulacrum commits ordered queue records, exact blue payme
       },
       {
         solarPowerId: 'SSIM',
-        paidEnergy: { green: 0, red: 0, blue: 2 },
+        paidEnergy: { green: 0, red: 0, blue: 3 },
         target: { playerId: 'p2', shipInstanceId: 'enemy-def' },
         simulacrum: {
           sourceTargetInstanceId: 'enemy-def',
@@ -1831,8 +1831,8 @@ Deno.test('multiple Cubes do not change ordinary Simulacrum primary casts and re
   ];
   state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId.p2 =
     structuredClone(state.gameData.ships.p2);
-  const defCost = getShipById('DEF')!.totalLineCost as number;
-  const figCost = getShipById('FIG')!.totalLineCost as number;
+  const defCost = (getShipById('DEF')!.totalLineCost as number) + 1;
+  const figCost = (getShipById('FIG')!.totalLineCost as number) + 1;
   state.gameData.ancient.energyByPlayerId.p1.pool = {
     green: 0,
     red: 0,
@@ -1883,22 +1883,22 @@ Deno.test('multiple Cubes do not change ordinary Simulacrum primary casts and re
   assert.deepEqual(retry.state.gameData.ancient.pendingSimulacrumCopies, exactPending);
 });
 
-Deno.test('multiple Cubes do not force an extra Simulacrum copy at canonical capacity', () => {
+Deno.test('multiple Cubes add no Simulacrum copies when only two fit', () => {
   const state = createState();
   state.gameData.ships.p1.push(
     { instanceId: 'cube-1', shipDefId: 'CUB' },
     { instanceId: 'cube-2', shipDefId: 'CUB' },
-    { instanceId: 'spi-owned-1', shipDefId: 'SPI' },
-    { instanceId: 'spi-owned-2', shipDefId: 'SPI' },
+    { instanceId: 'vig-owned-1', shipDefId: 'VIG' },
+    { instanceId: 'vig-owned-2', shipDefId: 'VIG' },
   );
-  state.gameData.ships.p2 = [{ instanceId: 'enemy-spi', shipDefId: 'SPI' }];
+  state.gameData.ships.p2 = [{ instanceId: 'enemy-vig', shipDefId: 'VIG' }];
   state.gameData.turnData.chargeDeclarationFleetSnapshotByPlayerId.p2 =
     structuredClone(state.gameData.ships.p2);
-  const spiCost = getShipById('SPI')!.totalLineCost as number;
+  const vigCost = (getShipById('VIG')!.totalLineCost as number) + 1;
   state.gameData.ancient.energyByPlayerId.p1.pool = {
     green: 0,
     red: 0,
-    blue: spiCost,
+    blue: vigCost,
   };
   const result = resolveChargeDeclarationSubmission({
     state,
@@ -1910,7 +1910,7 @@ Deno.test('multiple Cubes do not force an extra Simulacrum copy at canonical cap
         sourceInstanceId: 'int-1',
         choiceId: 'damage',
       }],
-      solarCasts: [{ solarPowerId: 'SSIM', targetInstanceId: 'enemy-spi' }],
+      solarCasts: [{ solarPowerId: 'SSIM', targetInstanceId: 'enemy-vig' }],
     }),
     nowMs: 1000,
   });
@@ -1920,6 +1920,6 @@ Deno.test('multiple Cubes do not force an extra Simulacrum copy at canonical cap
       record.copiedShipDefId,
       record.sourceMode,
     ]),
-    [['SPI', 'primary']],
+    [['VIG', 'primary']],
   );
 });

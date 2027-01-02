@@ -5,12 +5,16 @@ import {
   isFixedAncientManualSolarPowerId,
   type ImplementedAncientManualSolarPowerId,
 } from '../../../client/gameSession/ancient/ancientChargeDeclaration';
-import { getShipCardModel } from '../../actionPanel/panels/catalogue/shared/ShipCardModel';
+import {
+  getShipCardModel,
+  getSimulacrumGameCardModel,
+} from '../../actionPanel/panels/catalogue/shared/ShipCardModel';
 import { ShipPowerTagBadgeRow } from '../../shared/ShipPowerTagBadgeRow';
 import { ShipPowerRow } from '../../shared/ShipPowerRow';
 
 interface MobileSolarPowerModalProps {
   solarPowerId: ImplementedAncientManualSolarPowerId;
+  isAncientMirror: boolean;
   declarationVm?: ActionPanelViewModel['ancientChargeDeclaration'];
   isDeclarationStageActive: boolean;
   actions: Pick<
@@ -27,6 +31,7 @@ type FooterAction =
 
 export function MobileSolarPowerModal({
   solarPowerId,
+  isAncientMirror,
   declarationVm,
   isDeclarationStageActive,
   actions,
@@ -34,7 +39,9 @@ export function MobileSolarPowerModal({
   onClose,
 }: MobileSolarPowerModalProps) {
   const [rulesExpanded, setRulesExpanded] = useState(false);
-  const model = getShipCardModel(solarPowerId);
+  const model = solarPowerId === 'SSIM'
+    ? getSimulacrumGameCardModel(isAncientMirror)
+    : getShipCardModel(solarPowerId);
   const headingValue = declarationVm?.solarHoverValuesById[solarPowerId];
 
   useEffect(() => {
@@ -77,7 +84,7 @@ export function MobileSolarPowerModal({
       };
     }
 
-    if (!declarationAvailable || !declarationVm) {
+    if (!declarationAvailable || !declarationVm || model.restriction) {
       return { kind: 'unavailable', label: 'Power unavailable' };
     }
 
@@ -178,6 +185,12 @@ export function MobileSolarPowerModal({
                   </ShipPowerRow>
                 ))}
               </div>
+            ) : null}
+
+            {model.restriction ? (
+              <p className="text-[16px] font-normal leading-[20px] text-[var(--shapeships-pastel-red)]">
+                {model.restriction}
+              </p>
             ) : null}
 
             {hasRulesNote && model.italicNotes ? (

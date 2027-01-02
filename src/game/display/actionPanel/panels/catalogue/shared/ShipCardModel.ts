@@ -1,5 +1,6 @@
 import type { ShipDefId } from '../../../../../types/ShipTypes.engine';
 import { SHIP_DEFINITIONS_MAP } from '../../../../../data/ShipDefinitionsUI';
+import { ANCIENT_SHIPS_CANNOT_BE_COPIED } from '../../../../../data/ancientSimulacrumRules';
 import {
   getShipPhaseLabel,
   getShipPowerPresentation,
@@ -18,6 +19,8 @@ export interface ShipCardModel {
   powerTagLabels: readonly ShipPowerTagLabel[];
   powers: ShipPowerPresentation[];
   italicNotes?: string;
+  /** Shown in red, when the power can't be used in this game. */
+  restriction?: string;
   componentShipIds: readonly string[];
 }
 
@@ -57,6 +60,27 @@ export function getShipCardModel(shipId: ShipDefId): ShipCardModel | null {
     italicNotes,
     componentShipIds,
   };
+}
+
+/**
+ * Simulacrum's card during a game. The rule about Ancient ships matters only in Ancient v Ancient.
+ * There it replaces the whole card. In every other game it's left out.
+ */
+export function getSimulacrumGameCardModel(isAncientMirror: boolean): ShipCardModel | null {
+  const model = getShipCardModel('SSIM');
+  if (!model) return null;
+  return isAncientMirror
+    ? {
+        ...model,
+        powerTagLabels: [],
+        powers: [],
+        italicNotes: undefined,
+        restriction: ANCIENT_SHIPS_CANNOT_BE_COPIED,
+      }
+    : {
+        ...model,
+        italicNotes: model.italicNotes?.replace(`${ANCIENT_SHIPS_CANNOT_BE_COPIED} `, ''),
+      };
 }
 
 export function groupShipCounts(shipTokens: readonly string[]): GroupedShipToken[] {

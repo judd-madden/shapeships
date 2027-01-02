@@ -18,6 +18,21 @@ const SIMULACRUM_IMMEDIATE_CONSEQUENCE_POLICY = {
   producedShips: "suppress",
 } as const;
 
+/** Every cast makes this many copies. A Chronoswarm does not add more. */
+const SIMULACRUM_COPIES = 2;
+/** Blue Energy on top of the ship's line cost. */
+const SIMULACRUM_EXTRA_BLUE = 1;
+
+/** A basic ship of any species except Ancient. */
+export function isSimulacrumTargetShip(shipDefId: string): boolean {
+  return isCanonicalBasicOnlyTargetShip(shipDefId) &&
+    getShipById(shipDefId)?.species !== "Ancient";
+}
+
+export function getSimulacrumBlueCost(totalLineCost: number): number {
+  return totalLineCost + SIMULACRUM_EXTRA_BLUE;
+}
+
 type ExpectedSimulacrumQueueRejectionReason =
   | "duplicate_target"
   | "quantity_limit";
@@ -126,26 +141,15 @@ function capturePermanentConfiguration(
   return structuredClone({ selectedNumber });
 }
 
-function playerControlsLiveChronoswarm(
-  state: Readonly<any>,
-  playerId: string,
-): boolean {
-  return getFleet(state, playerId).some((ship) => ship.shipDefId === "CHR");
-}
-
-function getQueuedReservationMultiplicity(
-  state: Readonly<any>,
+/** A record without a count was queued before every cast made two copies. It stays one ship. */
+function getRecordedCopyCount(
   record: Readonly<AncientPendingSimulacrumCopy>,
 ): 1 | 2 {
-  if (
-    record.materializationMultiplicity === 2 ||
-    isNonEmptyString(record.repeatedMaterializedInstanceId) ||
-    !!record.repeatedMaterializationOutcome
-  ) {
-    return 2;
-  }
-  if (record.materializationMultiplicity === 1) return 1;
-  return playerControlsLiveChronoswarm(state, record.ownerPlayerId) ? 2 : 1;
+  return record.materializationMultiplicity === 2 ||
+      isNonEmptyString(record.repeatedMaterializedInstanceId) ||
+      !!record.repeatedMaterializationOutcome
+    ? 2
+    : 1;
 }
 
 function countRepresentedQueuedSlots(
@@ -199,7 +203,7 @@ export function assertSimulacrumQuantityAvailable(args: {
       )
       .reduce((count: number, record: AncientPendingSimulacrumCopy) =>
         count + Math.max(
-          getQueuedReservationMultiplicity(args.state, record) -
+          getRecordedCopyCount(record) -
             countRepresentedQueuedSlots(args.state, record),
           0,
         ), 0)
@@ -246,7 +250,7 @@ function requireSimulacrumTarget(context: Parameters<
   if (!definition) {
     throw new Error(`Unknown Simulacrum ship definition: ${target.shipDefId}`);
   }
-  if (!isCanonicalBasicOnlyTargetShip(target.shipDefId)) {
+  if (!isSimulacrumTargetShip(target.shipDefId)) {
     throw new Error(`Illegal Simulacrum target definition: ${target.shipDefId}`);
   }
   if (
@@ -279,7 +283,7 @@ export function queueSimulacrumCopy(args: {
   if (!definition) {
     throw new Error(`Unknown Simulacrum ship definition: ${args.target.shipDefId}`);
   }
-  if (!isCanonicalBasicOnlyTargetShip(args.target.shipDefId)) {
+  if (!isSimulacrumTargetShip(args.target.shipDefId)) {
     throw new Error(
       `Illegal Simulacrum target definition: ${args.target.shipDefId}`,
     );
@@ -317,17 +321,11 @@ export function queueSimulacrumCopy(args: {
     );
   }
 
-  const requiredMultiplicity = playerControlsLiveChronoswarm(
-    candidateState,
-    args.ownerPlayerId,
-  )
-    ? 2
-    : 1;
   assertSimulacrumQuantityAvailable({
     state: candidateState,
     ownerPlayerId: args.ownerPlayerId,
     copiedShipDefId: args.target.shipDefId,
-    proposedCount: requiredMultiplicity,
+    proposedCount: SIMULACRUM_COPIES,
   });
 
   const pendingSourceMode = "primary";
@@ -367,6 +365,7 @@ export function queueSimulacrumCopy(args: {
     permanentConfiguration: structuredClone(permanentConfiguration),
     sourceMode: pendingSourceMode,
     status: "queued",
+    materializationMultiplicity: SIMULACRUM_COPIES,
   };
   ancient.pendingSimulacrumCopies = [
     ...ancient.pendingSimulacrumCopies,
@@ -408,7 +407,7 @@ export function resolveCubeDestructionSimulacrum(args: {
 
   const candidates = liveFleet
     .filter((ship: ShipInstance) =>
-      isCanonicalBasicOnlyTargetShip(ship.shipDefId)
+      isSimulacrumTargetShip(ship.shipDefId)
     )
     .flatMap((target: ShipInstance) => {
       const definition = getShipById(target.shipDefId);
@@ -532,7 +531,7 @@ export const SIMULACRUM_SOLAR_RESOLVER: ManualSolarResolverDescriptor = {
       paidEnergy: {
         green: 0,
         red: 0,
-        blue: definition.totalLineCost as number,
+        blue: getSimulacrumBlueCost(definition.totalLineCost as number),
       },
       effects: [],
       ledgerMetadata: {
@@ -555,6 +554,7 @@ function validateQueuedMaterializationInputs(
   record: Readonly<AncientPendingSimulacrumCopy>,
 ): NonNullable<ReturnType<typeof getShipById>> {
   const definition = getShipById(record.copiedShipDefId);
+  // Any basic ship: an Ancient copy queued before the rule changed must still arrive.
   if (!definition || !isCanonicalBasicOnlyTargetShip(record.copiedShipDefId)) {
     throw new Error(
       `Invalid queued Simulacrum definition: ${record.copiedShipDefId}`,
@@ -707,11 +707,6 @@ export function materializeQueuedSimulacrumCopiesAtTurnStart(
     left.queueOrder - right.queueOrder ||
     left.pendingCopyId.localeCompare(right.pendingCopyId)
   );
-  const chronoswarmQualifiedOwnerIds = new Set(
-    getActivePlayerIds(workingState).filter((playerId) =>
-      playerControlsLiveChronoswarm(workingState, playerId)
-    ),
-  );
 
   type MaterializationSlotPlan = {
     record: AncientPendingSimulacrumCopy;
@@ -738,21 +733,12 @@ export function materializeQueuedSimulacrumCopiesAtTurnStart(
       }
     }
 
-    const inferredMultiplicity: 1 | 2 =
-      record.materializationMultiplicity === 2 ||
-        isNonEmptyString(record.repeatedMaterializedInstanceId) ||
-        !!record.repeatedMaterializationOutcome
-        ? 2
-        : record.status === "materialized" || record.materializationMultiplicity === 1
-        ? 1
-        : chronoswarmQualifiedOwnerIds.has(record.ownerPlayerId)
-        ? 2
-        : 1;
+    const copyCount = getRecordedCopyCount(record);
     const plannedRecord = record.status === "materialized"
       ? record
-      : { ...record, materializationMultiplicity: inferredMultiplicity };
+      : { ...record, materializationMultiplicity: copyCount };
 
-    for (let slot = 1; slot <= inferredMultiplicity; slot += 1) {
+    for (let slot = 1; slot <= copyCount; slot += 1) {
       const materializationSlot = slot as 1 | 2;
       const recordedDirectInstanceId = materializationSlot === 1
         ? record.materializedInstanceId

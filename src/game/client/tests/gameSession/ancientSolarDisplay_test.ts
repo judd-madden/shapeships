@@ -116,7 +116,7 @@ Deno.test('manual Solar preview candidates preserve order and fall back as a who
   }), null, 'removing all manual casts must restore ordinary Base/Autocast selection');
 });
 
-Deno.test('Simulacrum local previews use fresh full-charge graphics and preserve selected numbers', () => {
+Deno.test('Simulacrum local previews use fresh full-charge graphics and leave Ancient ships out', () => {
   const targeting = deriveAncientSimulacrumTargetingState({
     opponentShipsVisible: [
       { instanceId: 'depleted-int', shipDefId: 'INT' },
@@ -155,10 +155,10 @@ Deno.test('Simulacrum local previews use fresh full-charge graphics and preserve
   });
   const intPreview = targeting.eligibleTargetsByStackKey['int-depleted'][0];
   const carPreview = targeting.eligibleTargetsByStackKey['car-partial'][0];
-  const quaPreview = targeting.eligibleTargetsByStackKey['qua-configured'][0];
   assertEquals(intPreview.previewCapturedStartOfBattleCharges, 1);
   assertEquals(carPreview.previewCapturedStartOfBattleCharges, 6);
-  assertEquals(quaPreview.previewPermanentConfiguration, { selectedNumber: 5 });
+  assertEquals([intPreview.previewBlueCost, carPreview.previewBlueCost], [5, 7], 'line cost + 1');
+  assertEquals(Object.keys(targeting.eligibleTargetsByStackKey), ['int-depleted', 'car-partial']);
 
   const entries = deriveAncientSolarDisplayEntries({
     playerId: 'p1',
@@ -168,7 +168,6 @@ Deno.test('Simulacrum local previews use fresh full-charge graphics and preserve
     localPreviewCasts: [
       { solarPowerId: 'SSIM', ...intPreview },
       { solarPowerId: 'SSIM', ...carPreview },
-      { solarPowerId: 'SSIM', ...quaPreview },
     ],
     isAuthoritativelyReady: false,
   });
@@ -183,7 +182,6 @@ Deno.test('Simulacrum local previews use fresh full-charge graphics and preserve
     [
       ['INT', 1, null],
       ['CAR', 6, null],
-      ['QUA', 0, 5],
     ],
   );
 

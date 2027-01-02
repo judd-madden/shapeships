@@ -177,6 +177,8 @@ A second Drawing-prelude pass may therefore contain automatic work only. It must
 
 ### 6.2 Simulacrum repetition
 
+> **Superseded by Pass 26.27 (1 January 2027).** Every Simulacrum cast makes two copies, for the ship's line cost + 1 in blue Energy. A Chronoswarm no longer adds copies. Ancient ships cannot be copied. This also replaces the other mentions of Simulacrum repetition in this document.
+
 An Ancient player facing Xenite may copy eligible Xenite Basics, build into Chronoswarm, and retain Simulacrum as an Ancient Solar Power.
 
 In that rare legal state, Simulacrum may occur twice because it is tagged `MAKES SHIPS`.

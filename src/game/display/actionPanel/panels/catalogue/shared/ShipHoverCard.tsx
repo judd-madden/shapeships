@@ -14,7 +14,11 @@ import type { ActionPanelBuildCatalogueViewModel } from '../../../../../client/g
 import type { ShipDefId } from '../../../../../types/ShipTypes.engine';
 import type { ShipEligibility } from './ShipBuildEligibility';
 import type { CatalogueChallengeCondition } from './CatalogueShipSlot';
-import { getShipCardModel, groupShipCounts as groupShipTokenCounts } from './ShipCardModel';
+import {
+  getShipCardModel,
+  groupShipCounts as groupShipTokenCounts,
+  type ShipCardModel,
+} from './ShipCardModel';
 import { SHIP_DEFINITIONS_MAP } from '../../../../../data/ShipDefinitionsUI';
 import { parseShipToken } from '../../../../graphics/shipToken';
 import { resolveShipGraphic } from '../../../../graphics/resolveShipGraphic';
@@ -42,6 +46,8 @@ export type ShipHoverActionHint =
 
 interface ShipHoverCardProps {
   shipId: ShipDefId;
+  /** Replaces the ship's standard card. */
+  cardModel?: ShipCardModel | null;
   anchorRect: DOMRect;
   eligibility: ShipEligibility;
   actionHint?: Exclude<ShipHoverActionHint, 'build'>;
@@ -293,6 +299,7 @@ function PowerText({ text }: { text: string }) {
  */
 export function ShipHoverCard({
   shipId,
+  cardModel,
   anchorRect,
   eligibility,
   actionHint,
@@ -303,7 +310,7 @@ export function ShipHoverCard({
   showPhaseLabel = true,
   catalogueChallengeIndicator = null,
 }: ShipHoverCardProps) {
-  const model = getShipCardModel(shipId);
+  const model = cardModel ?? getShipCardModel(shipId);
   const challengeCondition = catalogueChallengeIndicator?.shipDefId === shipId
     ? catalogueChallengeIndicator.condition
     : null;
@@ -429,6 +436,12 @@ export function ShipHoverCard({
           </div>
         )}
         
+        {model.restriction ? (
+          <p className="text-[16px] font-normal leading-[20px] text-[var(--shapeships-pastel-red)]">
+            {model.restriction}
+          </p>
+        ) : null}
+
         {/* Italic Notes */}
         {model.italicNotes && (
           <div className="content-stretch flex items-center relative shrink-0 w-full">
