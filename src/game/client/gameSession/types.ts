@@ -911,6 +911,7 @@ export interface ActionPanelTabVm {
   label: string;              // e.g. "[Species 1]" "[Species 2]" "Menu"
   visible: boolean;           // opponent tab hidden when same species
   targetPanelId: ActionPanelId; // which panel this tab jumps to
+  needsAttention?: boolean;    // pulses: a ship in this catalogue can be built now
 }
 
 export type HealthResolutionValueTone = 'damage' | 'heal' | 'neutral';

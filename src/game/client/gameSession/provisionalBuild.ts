@@ -633,6 +633,16 @@ function deriveCatalogueState(args: {
   };
 }
 
+/** Whether any ship of this species can be added to the build right now. */
+export function canBuildShipOfSpecies(
+  species: SpeciesId,
+  canAddShipById: ProvisionalBuildResult['canAddShipById']
+): boolean {
+  return ENGINE_SHIP_DEFINITIONS.some((shipDef) =>
+    canAddShipById[shipDef.id] === true && shipDef.species.toLowerCase() === species
+  );
+}
+
 function applyEvolverPreviewParity(args: {
   entries: InternalFleetEntry[];
   evolverChoiceSourceRowIds: string[];

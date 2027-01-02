@@ -191,6 +191,7 @@ import {
 } from './gameSession/historyRecovery';
 import {
   addShipToBuildDraft,
+  canBuildShipOfSpecies,
   canProvisionallyAddShip,
   evaluateProvisionalBuild,
   getDraftPreviewFrigateRowIds,
@@ -1134,6 +1135,7 @@ export function useGameSession(
   // Client-only active panel tracking
   const [activePanelId, setActivePanelId] = useState<ActionPanelId>(STARTING_PANEL_ID);
   const firstPanelGameIdRef = useRef<string | null>(null);
+  const [opponentTabSeenTurnKey, setOpponentTabSeenTurnKey] = useState<string | null>(null);
   const [centaurChargeSubTabByPhaseInstanceKey, setCentaurChargeSubTabByPhaseInstanceKey] =
     useState<Record<string, CentaurChargeSubTabId>>({});
   const [buildDrawingFamilyByPhaseInstanceKey, setBuildDrawingFamilyByPhaseInstanceKey] =
@@ -6482,6 +6484,30 @@ useEffect(() => {
         ? normalizedMissionChallenge.challenge
         : null,
   } as const;
+
+  // The opponent's tab pulses while one of its ships can be built, such as an upgrade from
+  // copied ships. Opening the tab stops the pulse for the rest of the turn.
+  const opponentTabTurnKey = `${effectiveGameId ?? 'nogame'}:${turnNumber}`;
+  const isOpponentTabOpen = opponentSpecies != null && activeCatalogueSpecies === opponentSpecies;
+  const canBuildOpponentSpeciesShip =
+    !isFinished &&
+    myRole === 'player' &&
+    opponentSpecies != null &&
+    opponentSpecies !== mySpecies &&
+    phaseKey === 'build.drawing' &&
+    canEditCurrentDrawingBuild &&
+    buildEconomyForMe != null &&
+    currentTurnDicePresentationSettled &&
+    canBuildShipOfSpecies(opponentSpecies, provisionalBuild.canAddShipById);
+  const opponentTabNeedsAttention =
+    canBuildOpponentSpeciesShip &&
+    !isOpponentTabOpen &&
+    opponentTabSeenTurnKey !== opponentTabTurnKey;
+  const presentedTabs = opponentTabNeedsAttention
+    ? tabs.map((tab) =>
+        tab.tabId === 'tab.catalog.opponent' ? { ...tab, needsAttention: true } : tab
+      )
+    : tabs;
   
   // ============================================================================
   // CHUNK 5: READY BUTTON GATING
@@ -7163,7 +7189,7 @@ const p2ClockFormatted = isUntimedAuthoritative
     allPlayers,
 
     activePanelId: presentedActivePanelId,
-    tabs,
+    tabs: presentedTabs,
     buildCatalogue,
     drawingStage,
 
@@ -7911,6 +7937,11 @@ const p2ClockFormatted = isUntimedAuthoritative
     
     onActionPanelTabClick: (tabId: ActionPanelTabId) => {
       console.log('[useGameSession] Action panel tab clicked:', tabId);
+
+      // Opening the opponent's tab, or leaving it, means the player has seen what can be built.
+      if (canBuildOpponentSpeciesShip && (isOpponentTabOpen || tabId === 'tab.catalog.opponent')) {
+        setOpponentTabSeenTurnKey(opponentTabTurnKey);
+      }
 
       if (
         tabId === 'tab.actions' &&

@@ -635,6 +635,21 @@ html:not(.app-ready) #root {
   color: var(--shapeships-white);
 }
 
+@keyframes ssTabAttentionPulse {
+  0%,
+  100% {
+    background-color: var(--shapeships-grey-90);
+  }
+
+  50% {
+    background-color: var(--shapeships-grey-50);
+  }
+}
+
+.ss-tabAttention {
+  animation: ssTabAttentionPulse 2.4s ease-in-out infinite;
+}
+
 .ss-hoverPanelMotion {
   --ss-hover-panel-offset-x: 0px;
   --ss-hover-panel-offset-y: 0px;
@@ -682,6 +697,11 @@ html:not(.app-ready) #root {
   .ss-catalogueActionHint {
     animation: none;
     color: var(--shapeships-white);
+  }
+
+  .ss-tabAttention {
+    animation: none;
+    background-color: var(--shapeships-grey-50) !important;
   }
 
   .ss-hoverPanelMotion {

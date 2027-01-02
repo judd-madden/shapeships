@@ -8,6 +8,8 @@ interface TabProps {
   selected?: boolean;
   onClick?: () => void;
   disabled?: boolean;
+  /** Slowly pulses the background, to draw the eye. */
+  attention?: boolean;
   className?: string;
 }
 
@@ -16,6 +18,7 @@ export function Tab({
   selected = false, 
   onClick, 
   disabled = false, 
+  attention = false,
   className = "" 
 }: TabProps) {
   const bgColor = selected ? 'var(--shapeships-grey-70)' : 'var(--shapeships-grey-90)'; // Grey 70 selected, Grey 90 default
@@ -29,6 +32,7 @@ export function Tab({
         group
         cursor-pointer
         disabled:opacity-50 disabled:cursor-not-allowed
+        ${attention ? 'ss-tabAttention' : ''}
         ${className}
       `}
       style={{ backgroundColor: bgColor }}

@@ -85,16 +85,22 @@ const ROW_SETS_BY_SPECIES: Record<SpeciesKey, RowSets> = {
   ancient: ANCIENT_ROW_SETS,
 };
 
-function getRowFromSets(
+export function getFleetRow(
   shipDefId: ShipDefId,
-  rowSets: RowSets,
   species: SpeciesKey,
   liveRowOverrides?: FleetRowOverrides
 ): FleetRow {
+  const rowSets = ROW_SETS_BY_SPECIES[species];
+
   if (species === 'ancient') {
     if (rowSets[1].has(shipDefId)) return 1;
     if (rowSets[2].has(shipDefId)) return 2;
-    return 3;
+    // Copied ships go below Ancient's own. Their own species' top two rows become
+    // row 3, and its bottom two become row 4.
+    const isFromBottomRows = Object.values(ROW_SETS_BY_SPECIES).some(
+      (sets) => sets[3].has(shipDefId) || sets[4].has(shipDefId)
+    );
+    return isFromBottomRows ? 4 : 3;
   }
 
   const overrideRow = liveRowOverrides?.[shipDefId];
@@ -149,7 +155,6 @@ function sortByPersistentOrder<T extends { shipDefId: string; renderKey: string 
 function groupShipsIntoRows<T extends { shipDefId: string; renderKey: string }>(
     ships: T[],
     order: string[] | undefined,
-    rowSets: RowSets,
     species: SpeciesKey,
     liveRowOverrides?: FleetRowOverrides
 ) {
@@ -162,7 +167,7 @@ function groupShipsIntoRows<T extends { shipDefId: string; renderKey: string }>(
 
     for (const s of sorted) {
         const id = s.shipDefId as ShipDefId;
-        const row = getRowFromSets(id, rowSets, species, liveRowOverrides);
+        const row = getFleetRow(id, species, liveRowOverrides);
         if (row === 1) row1.push(s);
         else if (row === 2) row2.push(s);
         else if (row === 3) row3.push(s);
@@ -174,7 +179,7 @@ function groupShipsIntoRows<T extends { shipDefId: string; renderKey: string }>(
         row1: sortAncientNativeRow(row1, ANCIENT_ROW_1_ORDER, order),
         row2: sortAncientNativeRow(row2, ANCIENT_ROW_2_ORDER, order),
         row3,
-        row4: [],
+        row4,
       };
     }
 
@@ -592,17 +597,17 @@ export function FleetArea({
   onShipEffectImpact?: (key: string) => void;
   onShipEffectComplete?: (key: string, instanceId: string) => void;
 }) {
-  const rowSets = ROW_SETS_BY_SPECIES[species];
   const grouped =
     species === 'ancient' || (ships && ships.length > 0) || ancientSolarEntries.length > 0
-      ? groupShipsIntoRows(ships ?? [], order, rowSets, species, liveRowOverrides)
+      ? groupShipsIntoRows(ships ?? [], order, species, liveRowOverrides)
       : null;
   const isCompactAncientLayout =
     species === 'ancient' && liveRowsLayout === 'ancientFourRows';
   const usesPairedBandFlip =
     liveRowsLayout === 'pairedRows' || isCompactAncientLayout;
   const hasCopiedShipBand =
-    isCompactAncientLayout && grouped !== null && grouped.row3.length > 0;
+    isCompactAncientLayout && grouped !== null &&
+    grouped.row3.length + grouped.row4.length > 0;
 
   // FLIP layout animation for smooth repositioning (live fleet only)
   // Derive keys from rendered ships in stable order
@@ -867,9 +872,9 @@ export function FleetArea({
                             liveLayoutCanvasClassName
                           )}
                         >
-                          {renderLiveRow(
+                          {renderPairedBand(
                             grouped.row3,
-                            'justify-center gap-[18px]',
+                            grouped.row4,
                             getBottomPairedBandFlipRef
                           )}
                         </div>
@@ -907,6 +912,7 @@ export function FleetArea({
                     {grouped.row1.length > 0 ? renderLiveRow(grouped.row1) : null}
                     {grouped.row2.length > 0 ? renderLiveRow(grouped.row2) : null}
                     {grouped.row3.length > 0 ? renderLiveRow(grouped.row3) : null}
+                    {grouped.row4.length > 0 ? renderLiveRow(grouped.row4) : null}
                     <div onMouseDown={(event) => event.stopPropagation()}>
                       <AncientSolarLedgerRow
                         entries={ancientSolarEntries}

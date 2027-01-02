@@ -13,6 +13,7 @@ interface MobileBottomTabRenderItem {
   label: string;
   selected: boolean;
   disabled: boolean;
+  attention?: boolean;
   tabId?: ActionPanelViewModel['tabs'][number]['tabId'];
   onClick?: () => void;
 }
@@ -61,6 +62,7 @@ export function MobileBottomTabs({
       label: tab.label,
       selected: !voidTabSelected && vm.activePanelId === tab.targetPanelId,
       disabled: tabsLocked,
+      attention: tab.needsAttention,
       tabId: tab.tabId,
     })),
     ...(showVoidTab
@@ -82,7 +84,9 @@ export function MobileBottomTabs({
         const tabId = tab.tabId;
         const baseClasses = tab.selected
           ? 'bg-[var(--shapeships-grey-70)] text-white'
-          : 'bg-[var(--shapeships-grey-90)] text-[var(--shapeships-grey-50)]';
+          : tab.attention
+            ? 'ss-tabAttention text-white'
+            : 'bg-[var(--shapeships-grey-90)] text-[var(--shapeships-grey-50)]';
         const interactionClasses = tab.disabled
           ? 'cursor-not-allowed opacity-80'
           : 'cursor-pointer';

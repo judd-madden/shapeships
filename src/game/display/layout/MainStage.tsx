@@ -447,6 +447,7 @@ export function MainStage({
                 key={tab.tabId}
                 label={tab.label}
                 selected={actionPanelVm.activePanelId === tab.targetPanelId}
+                attention={tab.needsAttention}
                 onClick={() => actions.onActionPanelTabClick(tab.tabId)}
               />
             ))}
