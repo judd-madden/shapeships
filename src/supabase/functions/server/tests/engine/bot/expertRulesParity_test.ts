@@ -10,11 +10,12 @@ import { buildPayload } from '../../../engine/bot/expert/expertBot.ts';
 import { parseLine, playLine, type StrategyLine } from '../../../engine/bot/expert/expertLines.ts';
 import {
   BLACK_HOLE_WEIGHT as BLACK_HOLE,
+  COPY_WANTED,
   copySide,
-
   HEALTH,
   JOINING_LINES,
   LINES,
+  MOST_COPIES,
   resolveBattle,
   SHIP,
   SHIP_COUNT,
@@ -113,6 +114,8 @@ Deno.test('the fast rules copy predicts the real engine', async () => {
             after[seat][BLACK_HOLE] = species[seat] === 'ANC' ? 2 : 0;
             // It also spends every charge.
             after[seat][SINGLE_CHARGES_TO_SPEND] = SPEND_ALL;
+            // And it copies nothing.
+            after[seat].fill(0, COPY_WANTED, COPY_WANTED + MOST_COPIES);
           }
           const payloads = {
             a: buildPayload(before.a, after.a, getDie(state, 'a')),

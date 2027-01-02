@@ -41,6 +41,12 @@ function shipIndex(id: string): number {
 }
 
 export const LINE_COST = SHIPS.map((ship) => ship.totalLineCost ?? 0);
+/** Blue Energy to copy each ship with Simulacrum, which makes two. Infinity if it can't be copied. */
+export const COPY_COST = SHIPS.map((ship) =>
+  ship.shipType.startsWith('Basic') && ship.species !== 'Ancient'
+    ? (ship.totalLineCost ?? 0) + 1
+    : Infinity
+);
 export const JOIN_COST = SHIPS.map((ship) => ship.joiningLineCost ?? 0);
 export const IS_UPGRADE = SHIPS.map((ship) => ship.componentShips.length > 0);
 /** Component ships of each upgrade as [ship, must have no charges, count]. */
@@ -120,9 +126,13 @@ const LAST_TURN_SLOT = NEW_DREADNOUGHTS;
 const CONVERT_LINES = slot();
 /** Ancient: twice the worth given to a ship destroyed by Black Hole (0 = never cast). */
 export const BLACK_HOLE_WEIGHT = slot();
-/** Ships copied by destroyed Cubes, arriving next turn (index + 1). */
-const CUBE_COPY_A = slot();
-const CUBE_COPY_B = slot();
+export const MOST_COPIES = 8;
+/** Ships copied this turn (index + 1). Two of each arrive next turn. */
+const COPIED = nextSlot;
+nextSlot += MOST_COPIES;
+/** Ships to copy when there is the blue for it, best first (index + 1). */
+export const COPY_WANTED = nextSlot;
+nextSlot += MOST_COPIES;
 /** Ships of each type built so far this game: BUILT + ship. */
 export const BUILT = nextSlot;
 nextSlot += SHIP_COUNT;
@@ -255,6 +265,33 @@ export function undoDraw(side: Side, ship: number): void {
   side[LINES] += LINE_COST[ship];
 }
 
+/** Whether both copies of a ship would fit, with any already on their way. */
+function hasRoomToCopy(side: Side, ship: number, alsoCopied = 0): boolean {
+  let pairs = alsoCopied;
+  for (let i = COPIED; i < COPIED + MOST_COPIES && side[i]; i++) if (side[i] === ship + 1) pairs++;
+  return side[ship] + 2 * pairs + 2 <= SHIP_LIMIT[ship];
+}
+
+/** Two of `ship` will arrive at the start of the next turn. */
+export function noteCopied(side: Side, ship: number): void {
+  const free = side.indexOf(0, COPIED);
+  if (free < COPIED + MOST_COPIES) side[free] = ship + 1;
+}
+
+/** Which of the wanted ships this much blue can copy. Each enemy ship once. */
+export function affordableCopies(side: Side, opponent: Side, blue: number): number[] {
+  const copies: number[] = [];
+  for (let i = COPY_WANTED; i < COPY_WANTED + MOST_COPIES && side[i]; i++) {
+    const ship = side[i] - 1;
+    let same = 0;
+    for (const copy of copies) if (copy === ship) same++;
+    if (COPY_COST[ship] > blue || opponent[ship] <= same || !hasRoomToCopy(side, ship, same)) continue;
+    copies.push(ship);
+    blue -= COPY_COST[ship];
+  }
+  return copies;
+}
+
 // ---------------------------------------------------------------------------
 // Start of turn
 // ---------------------------------------------------------------------------
@@ -271,13 +308,12 @@ export type TurnDice = {
 /** Lines and free ships. Returns the side's effective die. */
 export function startTurn(side: Side, dice: TurnDice): number {
   for (let i = FIRST_TURN_SLOT; i <= LAST_TURN_SLOT; i++) side[i] = 0;
-  if (side[CUBE_COPY_A]) {
-    makeShip(side, side[CUBE_COPY_A] - 1);
-    side[CUBE_COPY_A] = 0;
-    if (side[CUBE_COPY_B]) {
-      makeShip(side, side[CUBE_COPY_B] - 1);
-      side[CUBE_COPY_B] = 0;
-    }
+  for (let i = COPIED; i < COPIED + MOST_COPIES && side[i]; i++) {
+    const ship = side[i] - 1;
+    side[i] = 0;
+    makeShip(side, ship);
+    makeShip(side, ship);
+    if (ship === LEG) side[JOINING_LINES] += 8;
   }
 
   let die = side[LEV] ? 6 : dice.main;
@@ -422,19 +458,17 @@ function removeShip(side: Side, ship: number): void {
 
 function destroyShip(owner: Side, ship: number, destroyer?: Side): void {
   if (ship === CUB && destroyer) {
-    // A destroyed Cube copies the cheapest enemy basic ship.
+    // A destroyed Cube copies the cheapest enemy ship that can be copied.
     let cheapest = -1;
     for (let i = 0; i < SHIP_COUNT; i++) {
       if (
-        !IS_UPGRADE[i] && destroyer[i] > 0 &&
-        (cheapest < 0 || LINE_COST[i] < LINE_COST[cheapest])
+        destroyer[i] > 0 && COPY_COST[i] < (cheapest < 0 ? Infinity : COPY_COST[cheapest]) &&
+        hasRoomToCopy(owner, i)
       ) {
         cheapest = i;
       }
     }
-    if (cheapest >= 0) {
-      owner[owner[CUBE_COPY_A] ? CUBE_COPY_B : CUBE_COPY_A] = cheapest + 1;
-    }
+    if (cheapest >= 0) noteCopied(owner, cheapest);
   }
   removeShip(owner, ship);
   if (ship === ZEN) {
@@ -899,8 +933,16 @@ const mysticHealing = (side: Side, die: number): number => die === 6 ? 5 * side[
 const NO_SOLAR: SolarPlan = { damage: 0, healing: 0, blueLeft: 0, vortexes: 0, blackHoles: 0 };
 function useSolarPowers(side: Side, opponent: Side, die: number, known?: Energy): SolarPlan {
   if (!(side[MER] | side[PLU] | side[NEP] | side[SOL] | side[QUA])) return NO_SOLAR;
-  const energy = known ?? energyThisTurn(side, die);
+  let energy = known ?? energyThisTurn(side, die);
   if (!known) spendCharges(side, SOL, chargedSolarGrids(side));
+  if (side[COPY_WANTED]) {
+    let { blue } = energy;
+    for (const ship of affordableCopies(side, opponent, blue)) {
+      noteCopied(side, ship);
+      blue -= COPY_COST[ship];
+    }
+    energy = { ...energy, blue };
+  }
   const plan = planSolarPowers(side, opponent, die, energy);
   side[CONVERT_LINES] = plan.blueLeft;
   plan.healing += mysticHealing(side, die);

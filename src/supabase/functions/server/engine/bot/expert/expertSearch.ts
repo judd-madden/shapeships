@@ -17,11 +17,13 @@ import {
   carrierChooser,
   evolveXenites,
   keepPlansHidden,
+  noteCopies,
   parseLine,
   playLine,
   type StrategyLine,
 } from './expertLines.ts';
 import {
+  affordableCopies,
   automaticPowers,
   BLACK_HOLE_WEIGHT,
   BUILT,
@@ -163,6 +165,15 @@ function linesFor(species: BotSpeciesId, opponent: BotSpeciesId): StrategyLine[]
   ].slice(0, MOST_LINES);
 }
 
+/**
+ * Ancient's copying lines count only once it owns a copied ship. Until then it
+ * draws for its own ships, and chooseCharges() decides whether a first copy is
+ * worth it.
+ */
+function canFollow(line: StrategyLine, side: Side, opponent: BotSpeciesId): boolean {
+  return !line.copiesShips || SPECIES_SHIPS[opponent].some((ship) => side[ship] > 0);
+}
+
 /** How often winning players draw each ship when they can, by stage of game. */
 type Habits = { upgrades: Array<[number, number]>; basics: Array<[number, number]> };
 const habitsBySpecies = Object.fromEntries(
@@ -285,6 +296,7 @@ function moreOfTheSame(side: Side, species: BotSpeciesId): StrategyLine | null {
     spare: spent[0].ship,
     carriers: 0,
     blackHoleWeight: species === 'ANC' ? 2 : 0,
+    copiesShips: false,
   };
 }
 const MORE_OF_THE_SAME_WEIGHT = 0.05;
@@ -497,6 +509,7 @@ export function chooseDraw(position: Position, budget = DRAW_BUDGET): DrawDecisi
 
   seedRandom(seed || 1);
   for (const line of linesFor(species, opponentSpecies)) {
+    if (!canFollow(line, me, opponentSpecies)) continue;
     const side = copySide(me);
     playLine(side, opponent, line, die, opponentDie);
     addDraw(side, line);
@@ -631,7 +644,12 @@ function addDetours(
   add: (side: Side, line: StrategyLine) => void,
 ): void {
   const lines = bestLines.filter((line): line is StrategyLine => line !== null).slice(0, 2);
-  for (const ship of SPECIES_SHIPS[position.species]) {
+  const { species, opponentSpecies } = position;
+  // Ancient can also draw the opponent's upgrades, once it has copied the parts.
+  const ships = species === 'ANC'
+    ? [...SPECIES_SHIPS.ANC, ...SPECIES_SHIPS[opponentSpecies].filter((ship) => IS_UPGRADE[ship])]
+    : SPECIES_SHIPS[species];
+  for (const ship of ships) {
     for (const line of lines) {
       for (const [most, least] of [[1, 1], [2, 2], [9, 3]]) {
         const side = copySide(me);
@@ -658,8 +676,9 @@ function linesToContinue(side: Side, position: Position, most: number): Strategy
   const { species, opponentSpecies, turn } = position;
   const fitting = likelyLines(side, species, opponentSpecies, turn).lines
     .map((entry) => entry.line)
-    .filter((line) => line.order.length > 0);
-  return [...new Set([...fitting.slice(0, 2), ...linesFor(species, opponentSpecies)])].slice(0, most);
+    .filter((line) => line.order.length > 0 && canFollow(line, side, opponentSpecies));
+  const usual = linesFor(species, opponentSpecies).filter((line) => canFollow(line, side, opponentSpecies));
+  return [...new Set([...fitting.slice(0, 2), ...usual])].slice(0, most);
 }
 
 /** Tries each way of using every Carrier this turn and keeps the best. */
@@ -717,7 +736,12 @@ export function chooseCarriers(position: Position, budget = CARRIER_BUDGET): Car
  */
 const CHARGE_CONFIDENCE = 1.5;
 
-export type ChargeDecision = { plan: ChargePlan; blackHoleWeight: number };
+export type ChargeDecision = {
+  plan: ChargePlan;
+  blackHoleWeight: number;
+  /** Ancient: copy the ships this line wants. */
+  copyFor?: StrategyLine | null;
+};
 type ChargeOption = ChargeDecision & { results: number[] };
 
 /** Every sensible way to use the charges on the board. */
@@ -746,9 +770,10 @@ function chargePlans(side: Side): ChargePlan[] {
 }
 
 /**
- * Damage or healing for charges, which Interceptors and Antlions to keep, and
- * how freely to cast Black Hole. Both fleets have been revealed by now, so
- * only the opponent's own charges are a guess.
+ * Damage or healing for charges, which Interceptors and Antlions to keep, how
+ * freely to cast Black Hole, and which ships to copy with Simulacrum. Both
+ * fleets have been revealed by now, so only the opponent's own charges are a
+ * guess.
  */
 export function chooseCharges(
   position: Position,
@@ -768,16 +793,30 @@ export function chooseCharges(
   const usual: ChargeOption = {
     plan: standardChargePlan(me, opponent, die, opponentDie, energy, opponentEnergy),
     blackHoleWeight: 2,
+    copyFor: null,
     results: [],
   };
   if (!thinking) return usual;
 
   let options = [usual];
   if ([INT, ANT, WIS, FAM].some((ship) => shipsWithCharge(me, ship) > 0)) {
-    options.push(...chargePlans(me).map((plan) => ({ plan, blackHoleWeight: 2, results: [] })));
+    options.push(...chargePlans(me).map((plan) => ({ ...usual, plan, results: [] })));
   }
   if (energy && Math.min(energy.red, energy.green, energy.blue) >= 4) {
     options.push(...[0, 4].map((blackHoleWeight) => ({ ...usual, blackHoleWeight, results: [] })));
+  }
+  if (species === 'ANC' && energy?.blue) {
+    const { blue } = energy;
+    const copiesFor = (line: StrategyLine | null): string => {
+      noteCopies(me, opponent, line);
+      return affordableCopies(me, opponent, blue).join();
+    };
+    const tried = new Set([copiesFor(null)]);
+    for (const line of linesFor(species, opponentSpecies)) {
+      const copies = copiesFor(line);
+      if (!tried.has(copies)) options.push({ ...usual, copyFor: line, results: [] });
+      tried.add(copies);
+    }
   }
   if (options.length === 1) return usual;
 
@@ -790,13 +829,15 @@ export function chooseCharges(
   for (let round = 0; round < rounds && options.length > 1; round++) {
     const games = Math.max(6, Math.floor(budget / rounds / options.length));
     for (const last = game + games; game < last && performance.now() < deadline; game++) {
-      const line = lines[game % lines.length];
       for (const option of options) {
+        // Half the games follow the line the copies are for.
+        const line = option.copyFor && game % 2 === 0 ? option.copyFor : lines[game % lines.length];
         seedGame(seed, game);
         const opponentLine = imagineOpponentLine(opponentLines);
         const a = copySide(me);
         const b = copySide(opponent);
         a[BLACK_HOLE_WEIGHT] = option.blackHoleWeight;
+        noteCopies(a, b, option.copyFor);
         const order = { plan: option.plan, energy };
         const result = resolveCharges(a, b, die, opponentDie, order, opponentOrder);
         option.results.push(playOut(a, b, line, opponentLine, position, result));

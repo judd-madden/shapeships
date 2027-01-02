@@ -47,10 +47,13 @@ import {
   DRAW_BUDGET,
   type Position,
 } from './expertSearch.ts';
+import { noteCopies } from './expertLines.ts';
 import {
+  affordableCopies,
   BLACK_HOLE_WEIGHT,
   BUILT,
   type ChargePlan,
+  COPY_COST,
   copySide,
   frigateNumber,
   IS_UPGRADE,
@@ -473,7 +476,7 @@ function chooseEqualityTrade({ state, playerId, phaseKey }: Step): PowerActionPa
 
 /**
  * Uses the existing Ancient planner for legality, Siphon and autocast, with
- * our own number of Vortexes and Black Holes, targets and ordinary charges.
+ * our own copies, number of Vortexes and Black Holes, targets and ordinary charges.
  */
 function declareAncientCharges(step: Step, position: Position): IntentBody | null {
   const { state, playerId, budget = FULL_BUDGET } = step;
@@ -482,7 +485,12 @@ function declareAncientCharges(step: Step, position: Position): IntentBody | nul
   const decision = chooseCharges(position, energy, readEnergy(state, opponentId), budget.charges);
   const side = copySide(position.side);
   side[BLACK_HOLE_WEIGHT] = decision.blackHoleWeight;
-  const { vortexes, blackHoles } = planSolarPowers(side, position.opponent, position.die, energy);
+  noteCopies(side, position.opponent, decision.copyFor);
+  const copies = affordableCopies(side, position.opponent, energy.blue);
+  const blue = copies.reduce((left, ship) => left - COPY_COST[ship], energy.blue);
+  const { vortexes, blackHoles } = planSolarPowers(
+    side, position.opponent, position.die, { ...energy, blue },
+  );
   const strategy: AncientBotStrategy = {
     id: 'expert',
     workingName: 'Expert',
@@ -504,14 +512,23 @@ function declareAncientCharges(step: Step, position: Position): IntentBody | nul
     targetScope: 'opponent',
     restriction: 'basic_only',
   }).sort(byValue(before, opponentId).compare).map((target) => target.instanceId);
+  const enemyShips = [...before.gameData.ships[opponentId]].sort(byInstanceId);
+  const copyCasts = copies.map((ship) => {
+    const index = enemyShips.findIndex((enemy) => enemy.shipDefId === SHIP_IDS[ship]);
+    const [target] = enemyShips.splice(index, 1);
+    return { solarPowerId: 'SSIM' as const, targetInstanceId: target.instanceId };
+  });
   return {
     intentType: 'CHARGE_DECLARATION_SUBMIT',
     payload: {
       ...plan.payload,
       ordinaryChargeActions: chargeActions(step, decision.plan),
-      solarCasts: plan.payload.solarCasts.map((cast) =>
-        cast.solarPowerId === 'SBLA' ? { ...cast, targetInstanceIds: targets.splice(0, 2) } : cast
-      ),
+      solarCasts: [
+        ...copyCasts,
+        ...plan.payload.solarCasts.map((cast) =>
+          cast.solarPowerId === 'SBLA' ? { ...cast, targetInstanceIds: targets.splice(0, 2) } : cast
+        ),
+      ],
     },
   };
 }

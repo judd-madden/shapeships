@@ -14,6 +14,8 @@ import {
   canDraw,
   type CarrierChooser,
   chargedDamage,
+  COPY_COST,
+  COPY_WANTED,
   copySide,
   countTypes,
   drawShip,
@@ -26,6 +28,7 @@ import {
   JOINING_LINES,
   LINE_COST,
   LINES,
+  MOST_COPIES,
   PARTS,
   SAVED_LINES_LIMIT,
   SHIP,
@@ -51,6 +54,8 @@ export type StrategyLine = {
   readonly carriers: CarrierHabit;
   /** Ancient: twice the worth of a ship destroyed by Black Hole. */
   readonly blackHoleWeight: number;
+  /** Ancient: has other species' ships, which it gets by copying. */
+  readonly copiesShips: boolean;
 };
 
 /** [build order, repeating tail, safety turns, spare ship, Carriers, Black Hole] */
@@ -65,15 +70,19 @@ function shipList(ids: string): number[] {
 }
 
 export function parseLine(species: BotSpeciesId, name: string, data: LineData): StrategyLine {
+  const order = shipList(data[0]);
+  const tail = shipList(data[1]);
   return {
     name,
     species,
-    order: shipList(data[0]),
-    tail: shipList(data[1]),
+    order,
+    tail,
     safetyTurns: data[2],
     spare: shipList(data[3])[0],
     carriers: data[4],
     blackHoleWeight: data[5],
+    copiesShips: species === 'ANC' &&
+      [...order, ...tail].some((ship) => IS_UPGRADE[ship] || COPY_COST[ship] < Infinity),
   };
 }
 
@@ -188,6 +197,64 @@ function canWait(side: Side, ship: number, upgrade: number): boolean {
     (upgrade < 0 || linesStillNeeded(side, upgrade) <= SAVED_LINES_LIMIT);
 }
 
+/** Ancient gets another species' ships by copying them, then upgrading the copies. */
+const isForeign = (line: StrategyLine, ship: number): boolean =>
+  line.copiesShips && (IS_UPGRADE[ship] || COPY_COST[ship] < Infinity);
+
+const hasParts = (side: Side, upgrade: number): boolean =>
+  PARTS[upgrade].every(([part, mustBeEmpty, count]) =>
+    (mustBeEmpty ? emptyShips(side, part) : side[part]) >= count
+  );
+
+/**
+ * Lists the ships an Ancient line wants to copy next: other species' ships it
+ * asks for, and parts of their upgrades. It looks as far ahead as the second
+ * Ancient ship the line is still waiting for. No line means no copies.
+ */
+export function noteCopies(side: Side, opponent: Side, line?: StrategyLine | null): void {
+  side.fill(0, COPY_WANTED, COPY_WANTED + MOST_COPIES);
+  if (!line?.copiesShips) return;
+  needed.fill(0);
+  const spare = side.slice(0, SHIP_COUNT);
+  const secondCopy = new Set<number>();
+  let wanted = 0;
+  let waitingFor = 0;
+  const want = (ship: number) => {
+    // Every cast makes two, so the second time this ship is asked for is free.
+    if (secondCopy.delete(ship)) return;
+    secondCopy.add(ship);
+    if (wanted < MOST_COPIES && opponent[ship] > 0) side[COPY_WANTED + wanted++] = ship + 1;
+  };
+  for (let i = 0; i < line.order.length + 60 && wanted < MOST_COPIES; i++) {
+    const ship = shipAt(line, i);
+    if (++needed[ship] <= side[BUILT + ship] || side[ship] >= SHIP_LIMIT[ship]) continue;
+    if (!isForeign(line, ship)) {
+      if (++waitingFor > 1) return;
+    } else if (!IS_UPGRADE[ship]) {
+      want(ship);
+    } else {
+      for (const [part, , count] of PARTS[ship]) {
+        for (let n = 0; n < count; n++) {
+          if (spare[part] > 0) spare[part]--;
+          else want(part);
+        }
+      }
+    }
+  }
+}
+
+/** The upgrade an Ancient line is collecting parts for, or -1. */
+function foreignUpgradeAhead(side: Side, line: StrategyLine): number {
+  needed.fill(0);
+  for (let i = 0; i < line.order.length + 60; i++) {
+    const ship = shipAt(line, i);
+    if (++needed[ship] > side[BUILT + ship] && side[ship] < SHIP_LIMIT[ship] && IS_UPGRADE[ship]) {
+      return ship;
+    }
+  }
+  return -1;
+}
+
 const shipAt = ({ order, tail }: StrategyLine, index: number): number =>
   index < order.length ? order[index] : tail[(index - order.length) % tail.length];
 
@@ -292,11 +359,13 @@ function nextShip(side: Side, line: StrategyLine): number {
   for (let i = 0; i < line.order.length + 60; i++) {
     const ship = shipAt(line, i);
     if (++needed[ship] > side[BUILT + ship] && side[ship] < SHIP_LIMIT[ship]) {
+      // Copied, not drawn, so draw something else until the parts are here.
+      if (isForeign(line, ship) && !(IS_UPGRADE[ship] && hasParts(side, ship))) continue;
       if (gainsNothingYet(side, ship) && canWait(side, ship, upgradeUsing(line, ship, i))) continue;
       return ship;
     }
   }
-  return line.tail[0];
+  return isForeign(line, line.tail[0]) ? line.spare : line.tail[0];
 }
 
 /** Evolvers: turns Xenites into the parts `goal` needs, or what health needs. */
@@ -331,8 +400,8 @@ export function carrierChooser(line: StrategyLine): CarrierChooser {
       const damageIn = automaticPowers(opponent, side, 3).damage + CORE_VALUE * opponent[MER];
       if (side[HEALTH] + (side[DEF] - damageIn) * line.safetyTurns <= 0) return DEF;
     }
-    const goal = nextShip(side, line);
-    if (IS_UPGRADE[goal]) {
+    const goal = line.copiesShips ? foreignUpgradeAhead(side, line) : nextShip(side, line);
+    if (goal >= 0 && IS_UPGRADE[goal]) {
       let defenders = 0;
       let fighters = 0;
       for (const [part, , count] of PARTS[goal]) {
@@ -402,6 +471,7 @@ export function playLine(
     drawShip(side, line.spare, die);
   }
   side[SINGLE_CHARGES_TO_SPEND] = antlionsToEmpty(side, line);
+  if (line.species === 'ANC') noteCopies(side, opponent, line);
 }
 
 /** A component of `goal` that is missing and can be drawn now, or -1. */

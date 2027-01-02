@@ -20,6 +20,7 @@ import {
   HEALTH,
   JOINING_LINES,
   LINES,
+  noteCopied,
   noteNewShip,
   QUEEN_MADE,
   createSide,
@@ -135,6 +136,13 @@ export function readChargePosition(state: any, playerId: string): Position {
   position.side[SHIPS_MADE] = made?.[playerId] ?? position.side[SHIPS_MADE];
   const opponentId = getOpponentId(state, playerId);
   position.opponent[SHIPS_MADE] = made?.[opponentId] ?? position.opponent[SHIPS_MADE];
+  // Ships already on their way, from Cubes destroyed in First Strike.
+  const snapshot = state.gameData.turnData?.chargeDeclarationVisibilitySnapshot;
+  for (const copy of snapshot?.ancientPendingSimulacrumCopies ?? []) {
+    if (copy.status !== 'queued') continue;
+    const side = copy.ownerPlayerId === playerId ? position.side : position.opponent;
+    noteCopied(side, SHIP[copy.copiedShipDefId]);
+  }
   return position;
 }
 

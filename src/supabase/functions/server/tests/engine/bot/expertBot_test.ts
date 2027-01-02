@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { takeExpertBotStep } from '../../../engine/bot/expert/expertBot.ts';
-import { antlionsToEmpty, parseLine, playLine } from '../../../engine/bot/expert/expertLines.ts';
+import { antlionsToEmpty, noteCopies, parseLine, playLine } from '../../../engine/bot/expert/expertLines.ts';
 import { chooseCharges, chooseDraw, countBuilt } from '../../../engine/bot/expert/expertSearch.ts';
 import {
   addShip,
+  affordableCopies,
   canDraw,
+  COPY_COST,
   createSide,
   HEALTH,
+  JOINING_LINES,
   LINES,
+  resolveCharges,
   SHIP,
   type Side,
+  startTurn,
 } from '../../../engine/bot/expert/expertRules.ts';
 import { readDrawingPosition } from '../../../engine/bot/expert/expertState.ts';
 import { createRandom, playGame, SPECIES, withDice } from './expertBotTestGames.ts';
@@ -230,4 +235,61 @@ Deno.test('a Bug Breeder is rarely left for next turn when there are lines for i
   }
   // Saving is still allowed when it is clearly better. It was 20 of 60 by luck.
   assert.ok(saved <= 8, `saved ${saved} of 60`);
+});
+
+Deno.test('Simulacrum in the fast rules makes two ships, for the line cost + 1', () => {
+  const line = parseLine('ANC', 'test', ['LEG', 'PLU', 0, 'PLU', 0, 0]);
+  const side = sideWith(Array(10).fill('NEP').join(' '), 0);
+  const opponent = sideWith('LEG FEA', 0);
+  noteCopies(side, opponent, line);
+  assert.deepEqual(affordableCopies(side, opponent, 8), []);
+  assert.deepEqual(affordableCopies(side, opponent, 9), [SHIP.LEG]);
+
+  resolveCharges(side, opponent, 3, 3);
+  const before = side[JOINING_LINES];
+  assert.equal(side[SHIP.LEG], 0);
+  startTurn(side, { main: 3, chronoswarm: [1, 1, 1] });
+  assert.equal(side[SHIP.LEG], 2);
+  assert.equal(side[JOINING_LINES] - before, 8);
+
+  // Both copies have to fit, and Ancient ships can't be copied.
+  const vigors = parseLine('ANC', 'test', ['VIG VIG VIG VIG', 'PLU', 0, 'PLU', 0, 0]);
+  for (const [owned, copies] of [['VIG VIG', 1], ['VIG VIG VIG', 0]] as const) {
+    const full = sideWith(owned, 0);
+    const enemy = sideWith('VIG VIG VIG', 0);
+    noteCopies(full, enemy, vigors);
+    assert.equal(affordableCopies(full, enemy, 50).length, copies, owned);
+  }
+  for (const id of ['PLU', 'MER', 'NEP', 'QUA', 'SPI', 'SOL', 'CUB']) {
+    assert.equal(COPY_COST[SHIP[id]], Infinity, id);
+  }
+});
+
+Deno.test('Expert copies ships with Simulacrum, and both copies arrive', async () => {
+  let casts = 0;
+  await withDice(createRandom(8), async () => {
+    for (let game = 0; game < 10; game++) {
+      const b = game % 5 ? 'HUM' : 'ANC';
+      await playGame({
+        species: { a: 'ANC', b },
+        gameId: `copies-${game}`,
+        budget: QUICK,
+        onTurn: (state) => {
+          const { turnNumber, ships, ancient } = state.gameData;
+          for (const copy of ancient?.pendingSimulacrumCopies ?? []) {
+            if (copy.materializationTurnNumber !== turnNumber) continue;
+            assert.notEqual(b, 'ANC', 'Ancient ships cannot be copied');
+            const arrived = [copy.materializedInstanceId, copy.repeatedMaterializedInstanceId]
+              .map((id) => ships[copy.ownerPlayerId].find((ship: any) => ship.instanceId === id));
+            assert.deepEqual(
+              arrived.map((ship) => ship?.shipDefId),
+              [copy.copiedShipDefId, copy.copiedShipDefId],
+            );
+            casts++;
+          }
+        },
+      });
+    }
+  });
+  assert.ok(casts > 0, 'never copied anything');
 });

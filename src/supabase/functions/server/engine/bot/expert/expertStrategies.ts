@@ -75,6 +75,14 @@ export const STRATEGY_LINES: Readonly<
     [0.24, ['NEP PLU NEP PLU PLU NEP NEP PLU PLU PLU PLU PLU PLU PLU PLU', 'MER PLU MER MER', 5, 'SOL', 0, 4]],
   ],
   'ANC-HUM': [
+    // These copy Human ships with Simulacrum. The same idea made Ancient weaker
+    // against Centaur and Xenite, so there are none for them.
+    [0.17, ['CUB CUB CUB QUA CUB GUA QUA CUB QUA SCI GUA COM NEP BAT', 'NEP TAC', 6, 'PLU', 0, 2]],
+    [0.17, ['NEP DEF NEP PLU TAC PLU FRI TAC SOL INT MER NEP', 'MER COM', 3, 'PLU', 0, 2]],
+    [0.17, ['CAR NEP NEP PLU PLU NEP PLU CAR CAR NEP QUA NEP CUB SOL NEP', 'INT SPI TAC', 5, 'SOL', 0, 3]],
+    [0.17, ['NEP ORB TAC NEP TAC NEP PLU FIG PLU FRI SCI SOL MER SOL SPI', 'STA INT CAR', 0, 'SOL', 0, 2]],
+    [0.17, ['NEP NEP PLU PLU PLU NEP NEP NEP NEP CAR CAR CAR CAR TAC TAC', 'CAR CAR TAC', 5, 'PLU', 1, 2]],
+    [0.17, ['NEP NEP TAC NEP PLU PLU FRI SCI SOL MER SOL NEP CAR NEP EAR', 'STA INT SPI', 2, 'PLU', 0, 2]],
     [0.37, ['MER', 'MER', 0, 'SPI', 2, 1]],
     [0.35, ['NEP NEP PLU PLU PLU NEP NEP PLU PLU PLU PLU', 'MER MER', 5, 'QUA', 0, 4]],
     [0.11, ['MER', 'MER', 1, 'SPI', 2, 2]],
